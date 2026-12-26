@@ -18,6 +18,8 @@ interface ResizableLayoutProps {
   maxSplit?: number;
   /** The panes are cards with a gap between them: show a grip, not a full-length line. */
   gutter?: boolean;
+  /** Give the second pane all the room. It stays mounted, so it keeps its state. */
+  firstHidden?: boolean;
   className?: string;
 }
 
@@ -30,6 +32,7 @@ export default function ResizableLayout({
   minSplit: propMinSplit,
   maxSplit: propMaxSplit,
   gutter = false,
+  firstHidden = false,
   className,
 }: ResizableLayoutProps) {
   const [internalSplit, setInternalSplit] = useState(defaultSplit);
@@ -54,6 +57,8 @@ export default function ResizableLayout({
     minSplit,
     maxSplit
   );
+
+  const secondSize = `${firstHidden ? 100 : 100 - splitPosition}%`;
 
   const commitSplit = useCallback(
     (next: number) => {
@@ -119,64 +124,64 @@ export default function ResizableLayout({
       ref={containerRef}
       className={cn('flex h-full', isHorizontal ? 'flex-row' : 'flex-col', className)}
     >
-      <div
-        style={isHorizontal ? { width: `${splitPosition}%` } : { height: `${splitPosition}%` }}
-        className="min-h-0 min-w-0 overflow-hidden flex flex-col"
-      >
-        {children[0]}
-      </div>
+      {!firstHidden && (
+        <div
+          style={isHorizontal ? { width: `${splitPosition}%` } : { height: `${splitPosition}%` }}
+          className="min-h-0 min-w-0 overflow-hidden flex flex-col"
+        >
+          {children[0]}
+        </div>
+      )}
       {/* ARIA separator resize handle: keyboard-operable splitter */}
+      {!firstHidden && (
+        <div
+          className={cn(
+            'hover:bg-sp-accent/50 transition-colors duration-200 shrink-0 relative z-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            // The visible divider stays a 1px hairline; an invisible ::before
+            // overlay enlarges the pointer hit area (without adding a visible gap)
+            // so the divider is actually grabbable — mirrors the console handle.
+            'before:absolute before:content-[""] before:z-50',
+            'touch-none',
+            // Between cards the gap itself divides; a short grip marks where to drag.
+            gutter
+              ? 'after:absolute after:rounded-full after:bg-sp-line-strong after:content-[""]'
+              : 'bg-sp-line',
+            isDraggingState && 'bg-sp-accent/60',
+            isHorizontal
+              ? 'w-px cursor-col-resize before:inset-y-0 before:-inset-x-2 before:cursor-col-resize'
+              : 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-2 before:cursor-row-resize',
+            gutter &&
+              (isHorizontal
+                ? 'after:top-1/2 after:-left-[5px] after:h-8 after:w-[3px] after:-translate-y-1/2'
+                : 'after:left-1/2 after:-top-[5px] after:h-[3px] after:w-8 after:-translate-x-1/2')
+          )}
+          onPointerDown={handleResizeStart}
+          onDoubleClick={() => commitSplit(defaultSplit)}
+          title="Drag to resize. Double-click to reset."
+          onKeyDown={(e) => {
+            // Shift for a coarse step; Home/End jump to the limits (WAI-ARIA splitter).
+            const step = e.shiftKey ? 15 : 5;
+            let next: number | null = null;
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = splitPosition - step;
+            else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = splitPosition + step;
+            else if (e.key === 'Home') next = minSplit;
+            else if (e.key === 'End') next = maxSplit;
+            if (next === null) return;
+            e.preventDefault();
+            commitSplit(next);
+          }}
+          role="separator"
+          aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
+          aria-label="Resize panels"
+          aria-valuenow={Math.round(splitPosition)}
+          aria-valuetext={`${Math.round(splitPosition)}% / ${Math.round(100 - splitPosition)}%`}
+          aria-valuemin={minSplit}
+          aria-valuemax={maxSplit}
+          tabIndex={0}
+        />
+      )}
       <div
-        className={cn(
-          'hover:bg-sp-accent/50 transition-colors duration-200 shrink-0 relative z-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-          // The visible divider stays a 1px hairline; an invisible ::before
-          // overlay enlarges the pointer hit area (without adding a visible gap)
-          // so the divider is actually grabbable — mirrors the console handle.
-          'before:absolute before:content-[""] before:z-50',
-          'touch-none',
-          // Between cards the gap itself divides; a short grip marks where to drag.
-          gutter
-            ? 'after:absolute after:rounded-full after:bg-sp-line-strong after:content-[""]'
-            : 'bg-sp-line',
-          isDraggingState && 'bg-sp-accent/60',
-          isHorizontal
-            ? 'w-px cursor-col-resize before:inset-y-0 before:-inset-x-2 before:cursor-col-resize'
-            : 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-2 before:cursor-row-resize',
-          gutter &&
-            (isHorizontal
-              ? 'after:top-1/2 after:-left-[5px] after:h-8 after:w-[3px] after:-translate-y-1/2'
-              : 'after:left-1/2 after:-top-[5px] after:h-[3px] after:w-8 after:-translate-x-1/2')
-        )}
-        onPointerDown={handleResizeStart}
-        onDoubleClick={() => commitSplit(defaultSplit)}
-        title="Drag to resize · double-click to reset"
-        onKeyDown={(e) => {
-          // Shift for a coarse step; Home/End jump to the limits (WAI-ARIA splitter).
-          const step = e.shiftKey ? 15 : 5;
-          let next: number | null = null;
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = splitPosition - step;
-          else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = splitPosition + step;
-          else if (e.key === 'Home') next = minSplit;
-          else if (e.key === 'End') next = maxSplit;
-          if (next === null) return;
-          e.preventDefault();
-          commitSplit(next);
-        }}
-        role="separator"
-        aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
-        aria-label="Resize panels"
-        aria-valuenow={Math.round(splitPosition)}
-        aria-valuetext={`${Math.round(splitPosition)}% / ${Math.round(100 - splitPosition)}%`}
-        aria-valuemin={minSplit}
-        aria-valuemax={maxSplit}
-        tabIndex={0}
-      />
-      <div
-        style={
-          isHorizontal
-            ? { width: `${100 - splitPosition}%` }
-            : { height: `${100 - splitPosition}%` }
-        }
+        style={isHorizontal ? { width: secondSize } : { height: secondSize }}
         className="min-h-0 min-w-0 overflow-hidden flex flex-col"
       >
         {children[1]}

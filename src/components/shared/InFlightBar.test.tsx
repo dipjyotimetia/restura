@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
@@ -33,37 +33,36 @@ describe('InFlightBar', () => {
     useUiStore.setState({ inFlightByTab: {} });
   });
 
-  it('ticks the elapsed time and cancels the request in flight on this tab', () => {
-    const cancel = vi.fn();
-    useUiStore.getState().setInFlight({ tabId: 'tab-1', startedAt: Date.now(), cancel });
+  it('ticks the elapsed time and leaves Cancel to the target bar', () => {
+    useUiStore.getState().setInFlight({ tabId: 'tab-1', startedAt: Date.now() });
     render(<InFlightBar />);
     act(() => {
       vi.advanceTimersByTime(1500);
     });
     expect(screen.getByText(/Waiting for response/)).toHaveTextContent('1.50s');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('stays hidden when nothing is in flight or it belongs to another tab', () => {
     const { container, rerender } = render(<InFlightBar />);
     expect(container).toBeEmptyDOMElement();
     act(() => {
-      useUiStore.getState().setInFlight({ tabId: 'other', startedAt: Date.now(), cancel: vi.fn() });
+      useUiStore.getState().setInFlight({ tabId: 'other', startedAt: Date.now() });
     });
     rerender(<InFlightBar />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("keeps each tab's timer when two tabs are in flight at once", () => {
-    const cancelA = vi.fn();
     const ui = useUiStore.getState();
-    ui.setInFlight({ tabId: 'tab-1', startedAt: Date.now(), cancel: cancelA });
+    ui.setInFlight({ tabId: 'tab-1', startedAt: Date.now() });
     // A second tab starts its own request; tab-1's entry must survive.
-    ui.setInFlight({ tabId: 'tab-2', startedAt: Date.now(), cancel: vi.fn() });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    ui.setInFlight({ tabId: 'tab-2', startedAt: Date.now() });
     render(<InFlightBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(cancelA).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Waiting for response/)).toHaveTextContent('1.00s');
     // Clearing tab-2 leaves tab-1 alone.
     act(() => {
       useUiStore.getState().clearInFlight('tab-2');
@@ -73,7 +72,7 @@ describe('InFlightBar', () => {
 
   it('follows a download from the save dialog to the last byte', () => {
     const ui = useUiStore.getState();
-    ui.setInFlight({ tabId: 'tab-1', startedAt: Date.now(), cancel: vi.fn() });
+    ui.setInFlight({ tabId: 'tab-1', startedAt: Date.now() });
     render(<InFlightBar />);
     act(() => ui.setDownloadProgress('tab-1', { phase: 'choosing', received: 0 }));
     expect(screen.getByText(/Choose where to save the response/)).toBeInTheDocument();

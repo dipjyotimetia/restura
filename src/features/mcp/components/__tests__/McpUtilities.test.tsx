@@ -24,7 +24,7 @@ describe('McpTemplatesPanel', () => {
 
   it('shows an empty state', () => {
     render(<McpTemplatesPanel templates={[]} selected={null} onSelect={vi.fn()} />);
-    expect(screen.getByText('No templates')).toBeTruthy();
+    expect(screen.getByText('This server has no resource templates')).toBeTruthy();
   });
 });
 
@@ -34,7 +34,7 @@ describe('McpTemplateForm', () => {
   it('substitutes escaped parameters, previews, and reads the expanded URI', async () => {
     const onRead = vi.fn().mockResolvedValue(undefined);
     render(<McpTemplateForm template={template} onRead={onRead} />);
-    const [id, page] = screen.getAllByPlaceholderText('string') as HTMLInputElement[];
+    const [id, page] = screen.getAllByRole('textbox') as HTMLInputElement[];
     fireEvent.change(id as HTMLInputElement, { target: { value: 'a b/c' } });
     expect(screen.getByTestId('mcp-template-preview').textContent).toBe('users://a%20b%2Fc/docs');
     fireEvent.change(page as HTMLInputElement, { target: { value: '2' } });
@@ -64,7 +64,7 @@ describe('McpTemplateForm', () => {
           onComplete={onComplete}
         />
       );
-      const [a, b] = screen.getAllByPlaceholderText('string') as HTMLInputElement[];
+      const [a, b] = screen.getAllByRole('textbox') as HTMLInputElement[];
       fireEvent.change(a as HTMLInputElement, { target: { value: 'one' } });
       fireEvent.focus(b as HTMLInputElement);
       await act(async () => {
@@ -82,7 +82,7 @@ describe('McpTemplateForm', () => {
 
   it('renders a placeholder when nothing is selected', () => {
     render(<McpTemplateForm template={null} onRead={vi.fn()} />);
-    expect(screen.getByText(/select a resource template/i)).toBeTruthy();
+    expect(screen.getByText('Choose a template')).toBeTruthy();
   });
 });
 
@@ -98,7 +98,7 @@ describe('completion in argument fields', () => {
     const { rerender } = render(
       <McpArgumentField field={field} value="" onChange={onChange} complete={complete} />
     );
-    const input = screen.getByPlaceholderText('string');
+    const input = screen.getByRole('textbox', { name: 'q' });
     fireEvent.focus(input);
     rerender(<McpArgumentField field={field} value="a" onChange={onChange} complete={complete} />);
     rerender(<McpArgumentField field={field} value="al" onChange={onChange} complete={complete} />);

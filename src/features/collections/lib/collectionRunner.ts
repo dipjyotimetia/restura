@@ -16,6 +16,7 @@ import { type ContractCheck, formatViolations } from '@shared/contracts/check';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
+import { requestChipProps } from '@/components/ui/spatial/RequestChip';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
@@ -69,6 +70,8 @@ export interface CollectionRequestResult {
   itemId: string;
   itemName: string;
   protocol: string;
+  /** What the request's chip shows. Absent in runs recorded without it. */
+  chip?: ReturnType<typeof requestChipProps>;
   /** 0-based iteration index (data row or repeat). */
   iteration: number;
   status: 'success' | 'failed' | 'skipped';
@@ -176,6 +179,17 @@ function dispatchProtocolId(request: Request): string {
   return request.type;
 }
 
+/** Which request a result is about, whether it ran or not. */
+export function identityOf({ itemId, name, request }: RunnableRequest, iteration: number) {
+  return {
+    itemId,
+    itemName: name,
+    protocol: request.type,
+    chip: requestChipProps(request),
+    iteration,
+  };
+}
+
 function isProtocolOk(response: ApiResponse): boolean {
   // MCP: the envelope is always 200; a JSON-RPC error or a tool result with
   // `isError: true` fails unless the test script's assertions decide.
@@ -273,6 +287,7 @@ async function runCollectionWithPool(
 
     const step = async (runnable: RunnableRequest): Promise<StepOutcome> => {
       const protocolId = runnable.request.type;
+      const identity = identityOf(runnable, iter);
       // A saved GraphQL request is an HTTP-shaped request with a `graphql` body:
       // it must go through the GraphQL module, which shapes the `{ query,
       // variables }` envelope (the HTTP module would send the raw document).
@@ -284,10 +299,7 @@ async function runCollectionWithPool(
       // and the row then says so: run lists read summary.failed.
       const skip = (reason: string, failed = false): StepOutcome => {
         results.push({
-          itemId: runnable.itemId,
-          itemName: runnable.name,
-          protocol: protocolId,
-          iteration: iter,
+          ...identity,
           status: failed ? 'failed' : 'skipped',
           assertions: [],
           ...(failed ? { error: reason } : { skippedReason: reason }),
@@ -368,10 +380,7 @@ async function runCollectionWithPool(
 
       const startedReq = Date.now();
       const result: CollectionRequestResult = {
-        itemId: runnable.itemId,
-        itemName: runnable.name,
-        protocol: protocolId,
-        iteration: iter,
+        ...identity,
         status: 'failed',
         assertions: [],
       };
@@ -404,10 +413,7 @@ async function runCollectionWithPool(
         if (traits.honorsSkipRequest && preExecution?.skipRequested) {
           const failed = !skipVerdict(fold).passed;
           results.push({
-            itemId: runnable.itemId,
-            itemName: runnable.name,
-            protocol: protocolId,
-            iteration: iter,
+            ...identity,
             status: failed ? 'failed' : 'skipped',
             assertions: fold.assertions,
             skippedReason: 'Skipped by pm.execution.skipRequest()',
@@ -510,10 +516,7 @@ async function runCollectionWithPool(
       onEnd: () => iterScope.end(),
       onFlowError: (runnable, error) => {
         results.push({
-          itemId: runnable.itemId,
-          itemName: runnable.name,
-          protocol: runnable.request.type,
-          iteration: iter,
+          ...identityOf(runnable, iter),
           status: 'failed',
           assertions: [],
           error,

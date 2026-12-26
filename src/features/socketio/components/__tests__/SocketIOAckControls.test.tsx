@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/features/socketio/lib/emitWithVariables', () => ({
@@ -75,29 +76,36 @@ describe('SocketIOEmitOptionsMenu', () => {
     useSocketIOStore.getState().updateConnectionField(id, 'emitOptions', options);
     function Harness() {
       const opts = useSocketIOStore((s) => s.connections[id]!.emitOptions);
-      return <SocketIOEmitOptionsMenu connectionId={id} options={opts} />;
+      const [ack, setAck] = useState(false);
+      return (
+        <SocketIOEmitOptionsMenu
+          connectionId={id}
+          options={opts}
+          requestAck={ack}
+          onRequestAckChange={setAck}
+        />
+      );
     }
     const utils = render(<Harness />);
     const current = () => useSocketIOStore.getState().connections[id]!.emitOptions;
     return { ...utils, current };
   }
 
-  it('marks the trigger only when a non-default modifier is set', () => {
-    const { container, current } = setup();
+  it('counts the options that differ from the default on the button', () => {
+    const { current } = setup();
     const trigger = screen.getByRole('button', { name: 'Emit options' });
-    expect(trigger.querySelector('span[aria-hidden="true"]')).toBeNull();
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('switch', { name: 'Volatile emit' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Volatile' }));
     expect(current().volatile).toBe(true);
-    expect(
-      container.querySelector('button[aria-label="Emit options"] span[aria-hidden="true"]')
-    ).not.toBeNull();
+    expect(trigger).toHaveTextContent('Emit options (1)');
+    fireEvent.click(screen.getByRole('switch', { name: 'Request acknowledgement' }));
+    expect(trigger).toHaveTextContent('Emit options (2)');
   });
 
   it('toggles compress and clamps the ack timeout', () => {
     const { current } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Emit options' }));
-    fireEvent.click(screen.getByRole('switch', { name: 'Compress emit' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Compress' }));
     expect(current().compress).toBe(false);
 
     const timeout = screen.getByLabelText('Ack timeout (ms)');
@@ -109,12 +117,11 @@ describe('SocketIOEmitOptionsMenu', () => {
     expect(current().ackTimeoutMs).toBe(1);
     fireEvent.change(timeout, { target: { value: '' } });
     expect(current().ackTimeoutMs).toBe(1);
-    expect(screen.getByText(/Binary args/)).toBeInTheDocument();
+    expect(screen.getByText('Binary arguments')).toBeInTheDocument();
   });
 
-  it('shows the marker for compress off', () => {
+  it('counts compress off', () => {
     setup({ volatile: false, compress: false, ackTimeoutMs: 100 });
-    const trigger = screen.getByRole('button', { name: 'Emit options' });
-    expect(trigger.querySelector('span[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Emit options (1)' })).toBeInTheDocument();
   });
 });

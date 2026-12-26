@@ -80,8 +80,8 @@ test('collection auth and variables reach the wire, also from History and a dupl
   await page.getByRole('menuitem', { name: 'Collection settings' }).click();
   const settings = page.getByRole('dialog', { name: /Collection settings/ });
   await settings.getByRole('button', { name: 'Bearer', exact: true }).click();
-  await settings.getByPlaceholder(/token/i).pressSequentially('from-collection');
-  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await settings.getByLabel('Token', { exact: true }).pressSequentially('from-collection');
+  await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings).toBeHidden();
 
   if (!(await tree.getByText('List users', { exact: true }).isVisible())) {
@@ -165,7 +165,7 @@ test('Stop marks the cancelled request as stopped, not failed', async ({ app: pa
 
     await expect(dialog.getByText('Stopped', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Stopped before it finished')).toBeVisible();
-    await expect(dialog.getByText('0 failed')).toBeVisible();
+    await expect(dialog.getByText(/^\d+ failed$/)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Runs', exact: true }).click();
     await expect(page.getByRole('button', { name: /Hanging spec.*Stopped/s })).toBeVisible();
@@ -192,7 +192,7 @@ test('Bruno export gets its own folder and asks before replacing it', async ({
     await page.getByRole('menuitem', { name: 'Export' }).hover();
     await page.getByRole('menuitem', { name: /^Bruno/ }).hover();
     await page.getByRole('menuitem', { name: /^Bruno/ }).click();
-    await page.getByRole('button', { name: 'Export redacted' }).click();
+    await page.getByRole('button', { name: 'Export without secrets' }).click();
   };
   await exportBruno();
   const file = join(picked, 'Bruno spec', 'bruno.json');

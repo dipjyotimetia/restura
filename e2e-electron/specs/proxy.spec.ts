@@ -35,13 +35,16 @@ async function configureProxy(
   const isOn = (await toggle.getAttribute('aria-checked')) === 'true';
   if (isOn !== opts.enabled) await toggle.click();
   if (opts.enabled) {
-    if (opts.type) await drawer.getByRole('radio', { name: opts.type, exact: true }).click();
-    if (opts.pacUrl) await drawer.getByLabel('PAC file address').fill(opts.pacUrl);
+    if (opts.type) {
+      await drawer.getByRole('combobox', { name: 'Proxy type' }).click();
+      await page.getByRole('option', { name: opts.type, exact: true }).click();
+    }
+    if (opts.pacUrl) await drawer.getByLabel('PAC file address', { exact: true }).fill(opts.pacUrl);
     if (opts.host !== undefined) await drawer.getByPlaceholder('proxy.example.com').fill(opts.host);
     if (opts.port !== undefined) await drawer.getByRole('spinbutton').fill(String(opts.port));
     if (opts.auth) {
       await drawer.getByPlaceholder('proxy-user').fill(opts.auth.username);
-      await drawer.getByPlaceholder('Proxy password').fill(opts.auth.password);
+      await drawer.getByLabel('Password', { exact: true }).fill(opts.auth.password);
     }
   }
   await page.getByRole('button', { name: 'Close settings' }).click();
@@ -177,7 +180,7 @@ test.describe('Desktop gRPC through a proxy', () => {
       await switchMode(page, 'grpc');
       const url = `http://upstream.localhost:${target.port}`;
       await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(url);
-      await page.getByRole('button', { name: 'Discover', exact: true }).click();
+      await page.getByRole('button', { name: 'Load services', exact: true }).click();
       await expect(page.getByText('acme.orders.v1.Orders').first()).toBeVisible();
       // The answer, trailers and end of a call arrive in one packet: only the
       // Electron runtime lost them, so no unit test can stand in for this.

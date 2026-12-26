@@ -14,9 +14,9 @@ These steps use the web app at [restura.dev](https://restura.dev/app/). The desk
 
 <Steps>
 
-1. **Open Restura.** The welcome screen lists every protocol under **Start blank**. Click **HTTP** to open an empty request tab.
+1. **Open Restura.** On the welcome screen, choose **New request**, then **HTTP**, to open an empty request tab.
 
-   <Screenshot src={welcomeShot} alt="Restura web app welcome screen with a live demo request, a sample collection card, an import card, and a Start blank list of protocols." caption="The welcome screen. Start blank opens an empty request for any protocol." />
+   <Screenshot src={welcomeShot} alt="Restura web app welcome screen, with a sample request to send and buttons to open the sample collection, import a collection or create a request." caption="The welcome screen." />
 
 2. **Type a URL.** Try `https://echo.restura.dev/get?hello=world`. It's Restura's public echo server, which reflects whatever you send it.
 
@@ -46,8 +46,8 @@ An environment holds variables such as `{{base_url}}`, so one request can point 
 
 <Steps>
 
-1. Click the environment selector (at the top of the window, says "No environment").
-2. Choose **Manage environments**, then **New environment**, and name it `local`.
+1. Click the environment selector (at the right end of the tab row, says "No environment").
+2. Choose **New environment** and name it `local`.
 3. Add a variable: name `base_url`, value `https://echo.restura.dev`.
 4. Back in the request, change the URL to `{{base_url}}/get` and send it.
 

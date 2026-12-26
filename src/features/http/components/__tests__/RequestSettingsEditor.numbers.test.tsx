@@ -78,7 +78,7 @@ describe('RequestSettingsEditor — hosts the custom proxy skips', () => {
     const user = userEvent.setup();
     render(<Editor start={{ proxy }} />);
     expect(screen.getByTestId('proxy-bypass-note')).toHaveTextContent(
-      /Not used for localhost, 127\.0\.0\.1\. This is the bypass list from Settings → Proxy/
+      /Not used for localhost, 127\.0\.0\.1, copied from Settings > Proxy/
     );
     await user.click(screen.getByRole('button', { name: 'Use it for every host' }));
     expect(latest.mock.lastCall?.[0].proxy?.bypassList).toEqual([]);

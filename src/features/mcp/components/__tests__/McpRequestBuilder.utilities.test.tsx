@@ -28,19 +28,10 @@ vi.mock('@/features/mcp/lib/mcpClient', async (importOriginal) => {
 });
 
 vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
-  McpConnectionPanel: ({
-    onConnect,
-    onToggleCatalog,
-  }: {
-    onConnect: () => Promise<void>;
-    onToggleCatalog: () => void;
-  }) => (
+  McpConnectionPanel: ({ onConnect }: { onConnect: () => Promise<void> }) => (
     <div>
       <button type="button" onClick={() => void onConnect()}>
         Connect
-      </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse
       </button>
     </div>
   ),
@@ -78,7 +69,6 @@ function setup(caps: McpServerCapabilities) {
 async function connect() {
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(useMcpStore.getState().connections.c1?.status).toBe('connected'));
-  fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
 }
 
 describe('McpRequestBuilder utilities wiring', () => {
@@ -95,7 +85,7 @@ describe('McpRequestBuilder utilities wiring', () => {
     await connect();
     fireEvent.click(screen.getByRole('tab', { name: /templates/i }));
     fireEvent.click(screen.getByText('User'));
-    const input = screen.getByPlaceholderText('string');
+    const input = screen.getByRole('textbox', { name: 'id' });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'a b' } });
     await waitFor(() =>

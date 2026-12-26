@@ -88,7 +88,7 @@ export function SidebarResizeHandle({
       aria-valuemax={SIDEBAR_MAX_WIDTH}
       aria-valuetext={`${width} pixels`}
       tabIndex={0}
-      title="Drag to resize · double-click to reset"
+      title="Drag to resize. Double-click to reset."
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

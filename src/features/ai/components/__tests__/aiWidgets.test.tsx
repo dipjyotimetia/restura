@@ -126,13 +126,10 @@ describe('Composer', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('when disabled explains why and blocks sending', () => {
+  it('blocks sending when disabled', () => {
     const onSend = vi.fn();
     render(<Composer disabled onSend={onSend} />);
-    expect(box()).toHaveAttribute(
-      'placeholder',
-      'Chat is unavailable until an AI provider is set up.'
-    );
+    expect(box()).toBeDisabled();
     fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
     expect(onSend).not.toHaveBeenCalled();
   });
@@ -157,7 +154,7 @@ describe('ContextPill', () => {
     expect(screen.getByText('No active tab')).toBeInTheDocument();
   });
 
-  it('shows protocol, method, URL and last status', () => {
+  it('shows the method, URL and last status', () => {
     useRequestStore.setState({
       tabs: [
         {
@@ -168,25 +165,25 @@ describe('ContextPill', () => {
       ] as never,
       activeTabId: 't1',
     });
-    render(<ContextPill />);
-    expect(screen.getByText('HTTP · POST https://api.example/x · 201')).toBeInTheDocument();
+    const { container } = render(<ContextPill />);
+    expect(container.textContent).toBe('POSThttps://api.example/x201');
   });
 
   it('prefers the mode override and marks a missing URL', () => {
     const request = { ...defaultRequestForType('http'), url: '' };
     const tab = createTabFromRequest(request, { modeOverride: 'websocket' });
     useRequestStore.setState({ tabs: [{ ...tab, id: 't1' }], activeTabId: 't1' });
-    render(<ContextPill />);
-    // A real mode tab carries the HTTP default method.
-    expect(screen.getByText('WEBSOCKET · GET (no URL)')).toBeInTheDocument();
+    const { container } = render(<ContextPill />);
+    // A real mode tab carries the HTTP default method, which says nothing about it.
+    expect(container.textContent).toBe('WSNo URL');
   });
 
   it('falls back to HTTP when the request has no type, method or URL', () => {
     // Deliberately malformed (no type/method/url): only the request is cast.
     const tab = createTabFromRequest({} as unknown as Request);
     useRequestStore.setState({ tabs: [{ ...tab, id: 't1' }], activeTabId: 't1' });
-    render(<ContextPill />);
-    expect(screen.getByText('HTTP · (no URL)')).toBeInTheDocument();
+    const { container } = render(<ContextPill />);
+    expect(container.textContent).toBe('HTTPNo URL');
   });
 });
 
@@ -203,7 +200,7 @@ describe('AiActionButton', () => {
     render(<AiActionButton action="enrich-docs" showLabel />);
     const btn = screen.getByRole('button', { name: 'Enrich docs' });
     expect(btn).not.toHaveAttribute('aria-disabled');
-    expect(btn).toHaveAttribute('title', expect.stringContaining('proposes an action you approve'));
+    expect(btn).toHaveAttribute('title', 'Enrich docs');
     expect(btn).toHaveTextContent('Enrich docs');
     fireEvent.click(btn);
     const queued = useAiChatStore.getState().queuedAction;
@@ -232,11 +229,11 @@ describe('AiActionsMenu', () => {
     render(<AiActionsMenu />);
     expect(screen.getByRole('button', { name: 'AI actions' })).toHaveAttribute(
       'title',
-      'AI actions — propose a fix, tests, or docs you approve'
+      'AI actions'
     );
     open();
     expect(await screen.findByRole('menuitem', { name: 'Generate tests' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Configure an AI provider/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Set up an AI provider/ })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Fix request' }));
     expect(useAiChatStore.getState().queuedAction?.userText).toContain('update_http_request');
   });
@@ -244,7 +241,7 @@ describe('AiActionsMenu', () => {
   it('unconfigured: offers settings and disables the actions', async () => {
     render(<AiActionsMenu />);
     open();
-    const configure = await screen.findByRole('menuitem', { name: 'Configure an AI provider…' });
+    const configure = await screen.findByRole('menuitem', { name: 'Set up an AI provider' });
     for (const name of ['Fix request', 'Generate tests', 'Enrich docs']) {
       expect(screen.getByRole('menuitem', { name })).toHaveAttribute('data-disabled');
     }

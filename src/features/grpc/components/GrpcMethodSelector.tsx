@@ -1,4 +1,4 @@
-import { AlertCircle, Laptop } from 'lucide-react';
+import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import {
   Select,
   SelectContent,
@@ -10,6 +10,7 @@ import { TextField } from '@/components/ui/spatial';
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { ReflectionMethodInfo, ReflectionServiceInfo } from '@/types';
+import { GRPC_DESKTOP_ONLY_HINT } from './GrpcMethodContext';
 
 interface FieldValidation {
   valid: boolean;
@@ -33,9 +34,9 @@ interface GrpcMethodSelectorProps {
 }
 
 const streamingLabel = (method: ReflectionMethodInfo): string | null => {
-  if (method.clientStreaming && method.serverStreaming) return '(bidi)';
-  if (method.serverStreaming) return '(server stream)';
-  if (method.clientStreaming) return '(client stream)';
+  if (method.clientStreaming && method.serverStreaming) return 'bidirectional';
+  if (method.serverStreaming) return 'server streaming';
+  if (method.clientStreaming) return 'client streaming';
   return null;
 };
 
@@ -77,7 +78,7 @@ export function GrpcMethodSelector({
 
   return (
     <>
-      <div className={cn('relative flex-1', !hasReflectionServices && 'min-w-44')}>
+      <div className="min-w-0 flex-1">
         {hasReflectionServices ? (
           <Select
             value={selectedService?.fullName || ''}
@@ -97,11 +98,7 @@ export function GrpcMethodSelector({
             </SelectTrigger>
             <SelectContent>
               {reflectionServices.map((service) => (
-                <SelectItem
-                  key={service.fullName}
-                  value={service.fullName}
-                  className="font-mono text-sp-12"
-                >
+                <SelectItem key={service.fullName} value={service.fullName}>
                   {service.fullName}
                 </SelectItem>
               ))}
@@ -112,25 +109,20 @@ export function GrpcMethodSelector({
             mono
             value={serviceValue}
             onChange={(e) => onServiceTextChange(e.target.value)}
-            placeholder="Service (e.g., greet.v1.GreetService)"
+            placeholder="Service, e.g. greet.Greeter"
             aria-label="gRPC service"
             aria-invalid={!serviceValidation.valid || undefined}
-            className={cn('w-full [&>input]:min-w-0', !serviceValidation.valid && 'border-danger')}
+            className={cn('w-full', !serviceValidation.valid && 'border-danger')}
           />
         )}
         {!serviceValidation.valid && serviceValidation.error && (
-          <div
-            role="alert"
-            className="text-sp-11 mt-1 flex items-center gap-1 font-mono"
-            style={{ color: 'var(--color-danger)' }}
-          >
-            <AlertCircle className="h-3 w-3" />
+          <p role="alert" className="mt-1 text-sp-11 text-danger">
             {serviceValidation.error}
-          </div>
+          </p>
         )}
       </div>
 
-      <div className={cn('relative flex-1', !hasReflectionMethods && 'min-w-44')}>
+      <div className="min-w-0 flex-1">
         {hasReflectionMethods ? (
           <Select
             value={selectedMethod?.name || ''}
@@ -153,22 +145,10 @@ export function GrpcMethodSelector({
                 const label = streamingLabel(method);
                 const desktopOnly = requiresDesktop(method);
                 return (
-                  <SelectItem
-                    key={method.name}
-                    value={method.name}
-                    className="font-mono text-sp-12"
-                  >
+                  <SelectItem key={method.name} value={method.name}>
                     {method.name}
-                    {label && <span className="ml-2 text-sp-10 text-sp-muted">{label}</span>}
-                    {desktopOnly && (
-                      <span
-                        className="ml-2 inline-flex items-center gap-1 rounded-sp-chip bg-warning/15 px-1 py-0.5 text-sp-9 font-medium text-warning"
-                        title="Client-streaming and bidirectional methods require the Restura desktop app"
-                      >
-                        <Laptop className="size-2.5" />
-                        Desktop only
-                      </span>
-                    )}
+                    {label && <span className="ml-2 text-sp-11 text-sp-muted">{label}</span>}
+                    {desktopOnly && <DesktopOnlyBadge title={GRPC_DESKTOP_ONLY_HINT} />}
                   </SelectItem>
                 );
               })}
@@ -179,21 +159,16 @@ export function GrpcMethodSelector({
             mono
             value={methodValue}
             onChange={(e) => onMethodTextChange(e.target.value)}
-            placeholder="Method (e.g., Greet)"
+            placeholder="Method, e.g. Greet"
             aria-label="gRPC method"
             aria-invalid={!methodValidation.valid || undefined}
-            className={cn('w-full [&>input]:min-w-0', !methodValidation.valid && 'border-danger')}
+            className={cn('w-full', !methodValidation.valid && 'border-danger')}
           />
         )}
         {!methodValidation.valid && methodValidation.error && (
-          <div
-            role="alert"
-            className="text-sp-11 mt-1 flex items-center gap-1 font-mono"
-            style={{ color: 'var(--color-danger)' }}
-          >
-            <AlertCircle className="h-3 w-3" />
+          <p role="alert" className="mt-1 text-sp-11 text-danger">
             {methodValidation.error}
-          </div>
+          </p>
         )}
       </div>
     </>

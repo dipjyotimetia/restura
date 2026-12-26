@@ -69,7 +69,7 @@ import { makeFetchFetcher } from './fetch-fetcher';
 
 const SECRET_SCOPE = 'internal:s3-sync';
 /**
- * The user's Security settings (Allow localhost / Allow private IPs) live in
+ * The user's Security settings (Allow localhost / Allow private network addresses) live in
  * the renderer's settings store, which main cannot read; the renderer sends
  * them with each bind / sync, as it does for HTTP requests. Without them the
  * app defaults apply (localhost yes, private ranges no). Cloud metadata

@@ -37,7 +37,7 @@ export function SkipToMainLink() {
 /**
  * The window's single viewport-height column: app-wide banners (update,
  * keychain) sit in a slot at the top and take real layout space, and the
- * routed app fills what remains — so a banner never pushes the status bar
+ * routed app fills what remains — so a banner never pushes the panes
  * below the fold or makes the page scroll.
  */
 export function AppFrame({ banners, children }: { banners: ReactNode; children: ReactNode }) {

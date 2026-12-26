@@ -97,7 +97,7 @@ test.describe('Desktop gRPC against a Node server with @grpc/reflection', () => 
   }) => {
     await switchMode(page, 'grpc');
     await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(server.url);
-    await page.getByRole('button', { name: 'Discover', exact: true }).click();
+    await page.getByRole('button', { name: 'Load services', exact: true }).click();
     await expect(page.getByText('acme.orders.v1.Orders').first()).toBeVisible({ timeout: 15_000 });
     // Types from the imported file are in the template.
     await expect.poll(() => shown(message(page))).toContain('"currency"');

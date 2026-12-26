@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { OpenApiGenDialog } from '../OpenApiGenDialog';
 import { RedteamGenDialog } from '../RedteamGenDialog';
+import { DialogHarness } from './dialogHarness';
 
 const completeLlm = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/llmClient', async (original) => ({ ...(await original()), completeLlm }));
@@ -37,8 +38,7 @@ const DIALOGS = [
   {
     name: 'red-team',
     Dialog: RedteamGenDialog,
-    trigger: /Red-team/,
-    field: 'System under test',
+    field: 'What the prompt does',
     text: 'A billing assistant',
     dataset: 'Red-team: jailbreak',
     options: () => pick('Focus', 'Jailbreak'),
@@ -47,8 +47,7 @@ const DIALOGS = [
   {
     name: 'OpenAPI',
     Dialog: OpenApiGenDialog,
-    trigger: /From OpenAPI/,
-    field: 'OpenAPI spec (JSON)',
+    field: 'OpenAPI or Swagger spec (JSON)',
     text: SPEC,
     dataset: 'Pets (generated)',
     options: () => type('Extra instructions (optional)', ' errors only '),
@@ -58,8 +57,8 @@ const DIALOGS = [
 
 describe.each(DIALOGS)('$name dataset generator', (d) => {
   const open = (onCreated?: (id: string) => void) => {
-    render(<d.Dialog {...(onCreated ? { onCreated } : {})} />);
-    fireEvent.click(button(d.trigger));
+    render(<DialogHarness Dialog={d.Dialog} {...(onCreated ? { onCreated } : {})} />);
+    fireEvent.click(button('Open dialog'));
     type(d.field, d.text);
   };
   const datasets = () => Object.values(useAiLabStore.getState().datasets);
@@ -76,7 +75,7 @@ describe.each(DIALOGS)('$name dataset generator', (d) => {
     const onCreated = vi.fn();
     open(onCreated);
     d.options();
-    pick('Generate with', 'Cloud · m1');
+    pick('Generate with', 'm1 (Cloud)');
     fireEvent.click(button('Generate dataset'));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     const [saved] = datasets();
@@ -90,11 +89,11 @@ describe.each(DIALOGS)('$name dataset generator', (d) => {
   it.each([
     [{ ok: false, error: { message: 'bad key' } }, 'Generation failed: bad key'],
     [{ ok: false }, 'Generation failed: unknown error'],
-    [reply([]), 'Model returned no usable cases.'],
+    [reply([]), 'The model returned no usable cases.'],
   ])('keeps the dialog open when the model gives nothing usable (%#)', async (result, message) => {
     completeLlm.mockResolvedValue(result);
     open();
-    pick('Generate with', 'Cloud · m1');
+    pick('Generate with', 'm1 (Cloud)');
     fireEvent.click(button('Generate dataset'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
     expect(datasets()).toEqual([]);
@@ -110,11 +109,11 @@ describe.each(DIALOGS)('$name dataset generator', (d) => {
     completeLlm.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const onCreated = vi.fn();
     open(onCreated);
-    pick('Generate with', 'Cloud · m1');
+    pick('Generate with', 'm1 (Cloud)');
     fireEvent.click(button('Generate dataset'));
-    expect(screen.getByText(/closing discards its result/)).toBeInTheDocument();
+    expect(screen.getByText(/Closing discards its result/)).toBeInTheDocument();
     fireEvent.click(button(close));
-    if (reopen) fireEvent.click(button(d.trigger));
+    if (reopen) fireEvent.click(button('Open dialog'));
     await act(async () => finish(reply([{ vars: { q: 'late' } }])));
     expect(datasets()).toEqual([]);
     expect(onCreated).not.toHaveBeenCalled();
@@ -123,9 +122,9 @@ describe.each(DIALOGS)('$name dataset generator', (d) => {
 });
 
 it('refuses a spec that is not JSON', () => {
-  render(<OpenApiGenDialog />);
-  fireEvent.click(button(/From OpenAPI/));
-  type('OpenAPI spec (JSON)', 'openapi: 3.0.0');
+  render(<DialogHarness Dialog={OpenApiGenDialog} />);
+  fireEvent.click(button('Open dialog'));
+  type('OpenAPI or Swagger spec (JSON)', 'openapi: 3.0.0');
   fireEvent.click(button('Generate dataset'));
   expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/must be valid JSON/));
 });

@@ -25,6 +25,18 @@ const globals = {
   verifySsl: true,
 } as GlobalSettings;
 
+function renderInherited(over: Partial<GlobalSettings>) {
+  return render(
+    <RequestSettingsEditor
+      settings={undefined}
+      globalSettings={{ ...globals, ...over }}
+      onSettingsChange={vi.fn()}
+      onToggleOverride={vi.fn()}
+      onProxyOverrideChange={vi.fn()}
+    />
+  );
+}
+
 function renderEditor() {
   return render(
     <RequestSettingsEditor
@@ -37,6 +49,47 @@ function renderEditor() {
   );
 }
 
+describe('RequestSettingsEditor: a request without its own settings', () => {
+  const proxy: ProxyConfig = { enabled: true, type: 'http', host: 'p.corp', port: 8080 };
+  beforeEach(() => {
+    platform.electron = true;
+  });
+
+  it('says nothing while Settings holds no risk and no proxy', () => {
+    renderInherited({ proxy: { ...proxy, enabled: false } });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+
+  it('warns when Settings turns certificate checks off', () => {
+    renderInherited({ verifySsl: false });
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Verify SSL certificates is off in Settings'
+    );
+  });
+
+  it.each([
+    [proxy, 'Proxy from Settings: p.corp:8080'],
+    [{ ...proxy, type: 'system' as const, host: '' }, 'Proxy from Settings: System'],
+    [{ ...proxy, type: 'pac' as const, host: '' }, 'Proxy from Settings: PAC'],
+  ])('names the proxy it goes through', (inherited, line) => {
+    renderInherited({ proxy: inherited });
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('names no proxy while its host is empty, because none is used', () => {
+    renderInherited({ proxy: { ...proxy, host: ' ' } });
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+
+  it('says nothing on web, where neither setting takes effect', () => {
+    platform.electron = false;
+    renderInherited({ verifySsl: false, proxy });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+});
+
 describe('RequestSettingsEditor — per-request proxy', () => {
   beforeEach(() => {
     platform.electron = false;
@@ -46,19 +99,20 @@ describe('RequestSettingsEditor — per-request proxy', () => {
     expect(CAPABILITIES['http.proxy.perRequest']).toMatchObject({ web: false, desktop: true });
   });
 
-  it('web: flags "Custom proxy for this request" as desktop-only instead of silently dropping it', () => {
+  it('web: flags the proxy and TLS settings as desktop-only instead of silently dropping them', () => {
     renderEditor();
-    const heading = screen.getByText('Custom proxy for this request');
-    const badge = heading.parentElement?.querySelector('[aria-label="Desktop only feature"]');
-    expect(badge).not.toBeNull();
-    expect(badge?.getAttribute('title')).toBe(CAPABILITIES['http.proxy.perRequest'].notes);
+    const badge = screen.getByRole('button', { name: 'Desktop only feature' });
+    expect(badge.closest('section')).toContainElement(
+      screen.getByRole('switch', { name: 'Custom proxy for this request' })
+    );
+    expect(badge.getAttribute('aria-description')).toMatch(/take effect in the desktop app/);
   });
 
-  it('desktop: shows no desktop-only badge on the proxy override', () => {
+  it('desktop: shows no desktop-only badge', () => {
     platform.electron = true;
     renderEditor();
-    const heading = screen.getByText('Custom proxy for this request');
-    expect(heading.parentElement?.querySelector('[aria-label="Desktop only feature"]')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Custom proxy for this request' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Desktop only feature' })).toBeNull();
   });
 
   it('sets the sign-in method, keeping the password it cannot show', () => {

@@ -1,11 +1,6 @@
 import { switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
-async function showCatalog(page: Parameters<typeof switchMode>[0]): Promise<void> {
-  const catalog = page.getByRole('button', { name: 'Tools', exact: true });
-  if ((await catalog.getAttribute('aria-pressed')) !== 'true') await catalog.click();
-}
-
 /**
  * Desktop MCP: renderer → IPC → mcp-handler → official
  * @modelcontextprotocol/client (StreamableHTTPClientTransport, pinned fetch)
@@ -25,8 +20,7 @@ test.describe('Desktop MCP (official SDK client)', () => {
     await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcp.url);
     await page.getByRole('button', { name: /Connect/i }).click();
 
-    // Reveal the catalog and wait for the discovered tools.
-    await showCatalog(page);
+    // Wait for the discovered tools.
     await expect(page.getByRole('tab', { name: /Tools\s+3/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('echo', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('add', { exact: true }).first()).toBeVisible();
@@ -46,7 +40,6 @@ test.describe('Desktop MCP (official SDK client)', () => {
     await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcpV2.url);
     await page.getByRole('button', { name: /Connect/i }).click();
 
-    await showCatalog(page);
     await expect(page.getByRole('tab', { name: /Tools\s+7/ })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('confirm-deploy', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('header-echo', { exact: true }).first()).toBeVisible();
@@ -60,7 +53,6 @@ test.describe('Desktop MCP (official SDK client)', () => {
 
     await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcpV2.url);
     await page.getByRole('button', { name: /Connect/i }).click();
-    await showCatalog(page);
     await expect(page.getByRole('tab', { name: /Tools\s+7/ })).toBeVisible({ timeout: 15_000 });
 
     // Modern era: Subscribe opens a subscriptions/listen stream in main.

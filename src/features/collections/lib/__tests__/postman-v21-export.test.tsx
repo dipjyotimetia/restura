@@ -58,8 +58,8 @@ describe('Postman v2.1 export — renderer', () => {
 
   it('the Export submenu lists Postman v3 first, then v2.1 (Newman), with the new format id', () => {
     expect(EXPORT_MENU_ITEMS.slice(0, 2)).toEqual([
-      { format: 'postman-v3', label: 'Postman v3 (folder / zip)' },
-      { format: 'postman-v21', label: 'Postman v2.1 (single file · Newman)' },
+      { format: 'postman-v3', label: 'Postman v3 (folder or zip)' },
+      { format: 'postman-v21', label: 'Postman v2.1 (single file, for Newman)' },
     ]);
     expect(EXPORT_MENU_ITEMS.map((i) => i.format)).not.toContain('postman');
   });
@@ -80,7 +80,7 @@ describe('Postman v2.1 export — renderer', () => {
     expect(savePostmanV21Export(collection())).toBe(true);
     expect(click).toHaveBeenCalledTimes(1);
     expect(h.toast.warning).toHaveBeenCalledWith(
-      'Exported Shop API.postman_collection.json — 1 item not exported as-is',
+      'Exported Shop API.postman_collection.json. 1 item changed or left out',
       expect.anything()
     );
   });

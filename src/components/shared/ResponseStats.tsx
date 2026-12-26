@@ -2,7 +2,7 @@ import { Stat } from '@/components/ui/spatial';
 import { formatBytes, formatTime } from '@/lib/shared/utils';
 import type { Response } from '@/types';
 
-/** The numbers explain themselves ("251ms", "378 Bytes") when the pane is narrow. */
+/** The numbers explain themselves ("251ms", "378 B") when the pane is narrow. */
 const NARROW_LABEL = '@max-[460px]:sr-only';
 
 function alpnLabel(alpn?: 'h1.1' | 'h2' | 'h3'): string {

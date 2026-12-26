@@ -37,13 +37,13 @@ test('reads past 10 MB, shows the start, and keeps working', async ({ app: page,
   await sendButton(page).click();
   const pane = page.getByTestId('response-pane');
   await expect(pane.getByText('12 MB', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(pane.getByText(/showing only the first 256 KB/)).toBeVisible();
+  await expect(pane.getByText(/^Showing the first 256 KB of 12 MB/)).toBeVisible();
 
   await setUrl(page, `${servers.http.url}/large?mb=12&kind=json`);
   await sendButton(page).click();
-  await expect(pane.getByText(/showing only the first 2 MB/)).toBeVisible({ timeout: 20_000 });
+  await expect(pane.getByText(/^Showing the first 2 MB of/)).toBeVisible({ timeout: 20_000 });
   await pane.getByRole('button', { name: 'Show all' }).click();
-  await expect(pane.getByText(/shown unformatted/)).toBeVisible();
+  await expect(pane.getByText(/^Not formatted because the body is large/)).toBeVisible();
 });
 
 test('a response over the limit offers the limit and a download', async ({

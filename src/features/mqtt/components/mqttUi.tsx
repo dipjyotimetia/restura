@@ -1,4 +1,6 @@
-import { DesktopAppDownloadLink } from '@/components/shared/messageLog/MessageLogControls';
+import { type ReactNode, useId } from 'react';
+import { OptionField } from '@/components/shared/StreamSplit';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -6,96 +8,100 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Floater } from '@/components/ui/spatial';
-import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { MqttQoS } from '@/features/mqtt/store/useMqttStore';
 
-export const MQTT_GREEN = 'var(--color-proto-mqtt)';
+export const FIELD_CLASS = 'h-8 text-xs font-mono';
 
-const QOS_VALUES: MqttQoS[] = [0, 1, 2];
+const QOS_LABELS: ReadonlyArray<{ value: MqttQoS; label: string }> = [
+  { value: 0, label: '0 (at most once)' },
+  { value: 1, label: '1 (at least once)' },
+  { value: 2, label: '2 (exactly once)' },
+];
 
-export function QosPill({ qos }: { qos: MqttQoS }) {
-  const colors = [
-    'var(--color-neutral)',
-    'var(--color-method-put)',
-    'var(--color-method-patch)',
-  ] as const;
-  const color = colors[qos];
-  return (
-    <span
-      className="inline-flex items-center justify-center h-5 px-1.5 font-mono font-bold text-sp-10 rounded-sp-chip"
-      style={{
-        color,
-        background: `color-mix(in srgb, ${color} 15%, transparent)`,
-        border: `1px solid color-mix(in srgb, ${color} 25%, transparent)`,
-      }}
-    >
-      Q{qos}
-    </span>
-  );
-}
-
-/** Compact 0/1/2 QoS picker. The publish view uses its own labelled variant. */
-export function QosSelect({
+export function QosField({
   value,
   onChange,
-  triggerClassName = 'h-8 text-xs',
   id,
+  className,
 }: {
   value: MqttQoS;
   onChange: (qos: MqttQoS) => void;
-  triggerClassName?: string;
-  /** Lets a <Label htmlFor> name the trigger. */
-  id?: string;
+  id: string;
+  className?: string;
 }) {
   return (
-    <Select value={String(value)} onValueChange={(next) => onChange(Number(next) as MqttQoS)}>
-      <SelectTrigger id={id} className={triggerClassName}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {QOS_VALUES.map((qos) => (
-          <SelectItem key={qos} value={String(qos)}>
-            {String(qos)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <OptionField label="QoS" htmlFor={id} {...(className ? { className } : {})}>
+      <Select value={String(value)} onValueChange={(next) => onChange(Number(next) as MqttQoS)}>
+        <SelectTrigger id={id} className="h-8 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {QOS_LABELS.map((qos) => (
+            <SelectItem key={qos.value} value={String(qos.value)}>
+              {qos.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </OptionField>
   );
 }
 
-export function DesktopOnlyPanel() {
+function optionalNumber(value: string): number | undefined {
+  return value.trim() === '' || Number.isNaN(Number(value)) ? undefined : Number(value);
+}
+
+/** An optional number: empty means "not sent". */
+export function NumberField({
+  label,
+  value,
+  onChange,
+  min = 0,
+  help,
+}: {
+  label: string;
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+  min?: number;
+  help?: ReactNode;
+}) {
+  const id = useId();
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <Floater radius="panel" className="max-w-md p-6 text-center space-y-3">
-        <h2 className="text-lg font-semibold text-sp-text">MQTT is a desktop-only feature</h2>
-        <p className="text-sm text-sp-muted">
-          The MQTT client opens raw TCP/TLS sockets to your broker, which the browser cannot do.
-          Download the Restura desktop app to publish and subscribe over MQTT.
-        </p>
-        <DesktopAppDownloadLink />
-      </Floater>
-    </div>
+    <OptionField label={label} htmlFor={id} help={help}>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        value={value ?? ''}
+        onChange={(event) => onChange(optionalNumber(event.target.value))}
+        className={FIELD_CLASS}
+      />
+    </OptionField>
   );
 }
 
-/** Raised card for a fieldset; the legend floats so it sits inside the border, not on it. */
-export const FIELDSET_CARD =
-  'space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3 [&>legend+*]:clear-both';
-export const FIELDSET_LEGEND = 'sp-label float-left mb-2 w-full text-xs';
-
-export function MqttTabStrip({
-  messages,
-  subscriptions,
-}: Record<'messages' | 'subscriptions', number>) {
+/** An optional text: empty means "not sent". */
+export function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+  placeholder?: string;
+}) {
+  const id = useId();
   return (
-    <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
-      <TabsList className="bg-transparent">
-        <TabsTrigger value="messages">Messages ({messages})</TabsTrigger>
-        <TabsTrigger value="publish">Publish</TabsTrigger>
-        <TabsTrigger value="subscribe">Subscribe ({subscriptions})</TabsTrigger>
-        <TabsTrigger value="connection">Connection</TabsTrigger>
-      </TabsList>
-    </Floater>
+    <OptionField label={label} htmlFor={id}>
+      <Input
+        id={id}
+        value={value ?? ''}
+        onChange={(event) => onChange(event.target.value || undefined)}
+        placeholder={placeholder}
+        className={FIELD_CLASS}
+      />
+    </OptionField>
   );
 }

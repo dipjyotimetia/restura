@@ -20,12 +20,14 @@ import { expect, test } from '@playwright/test';
 test.describe('AI chat — web build gating', () => {
   test('does not expose the AI toggle in the web build', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('button', { name: /toggle ai chat/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /toggle ai assistant/i })).toHaveCount(0);
   });
 
   test('does not mount the AI chat panel in the web build', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('complementary', { name: /ai panel|ai chat/i })).toHaveCount(0);
+    await expect(
+      page.getByRole('complementary', { name: /ai panel|ai chat|ai assistant/i })
+    ).toHaveCount(0);
   });
 });
 

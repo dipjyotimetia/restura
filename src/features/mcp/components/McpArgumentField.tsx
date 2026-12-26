@@ -1,4 +1,4 @@
-import { CodeEditorFrame, TextField } from '@/components/ui/spatial';
+import { CodeEditorFrame, HelpTip, TextField } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { useMcpCompletionField } from '@/features/mcp/components/McpCompletionSuggestions';
 import type { McpCompleteFn } from '@/features/mcp/hooks/useMcpCompletion';
@@ -38,7 +38,16 @@ export function mcpNumberRangeError(field: McpArgumentField, value: unknown): st
 }
 
 const SELECT_CLASS =
-  'h-8 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)]';
+  'h-8 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)]';
+
+/** "integer, 1 to 10": what a value may be, in one line beside the name. */
+function describeValue(field: McpArgumentField): string {
+  const { type, minimum: min, maximum: max } = field;
+  if (min !== undefined && max !== undefined) return `${type}, ${min} to ${max}`;
+  if (min !== undefined) return `${type}, at least ${min}`;
+  if (max !== undefined) return `${type}, at most ${max}`;
+  return type;
+}
 
 interface McpArgumentFieldProps {
   field: McpArgumentField;
@@ -46,7 +55,9 @@ interface McpArgumentFieldProps {
   error?: string;
   onChange: (value: string) => void;
   /** `completion/complete` lookup (prompt / resource-template arguments only). */
-  complete?: McpCompleteFn;
+  complete?: McpCompleteFn | undefined;
+  /** Print the description instead of offering it in a tip: a server's question to the user. */
+  showDescription?: boolean;
 }
 
 export function McpArgumentField({
@@ -55,6 +66,7 @@ export function McpArgumentField({
   error,
   onChange,
   complete,
+  showDescription = false,
 }: McpArgumentFieldProps) {
   const completion = useMcpCompletionField(complete, value, onChange);
   // Text goes out as typed; every other type is parsed.
@@ -62,22 +74,17 @@ export function McpArgumentField({
   const roundedNote = parsesNumbers ? roundedNumberNote(value) : null;
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-mono font-bold text-sp-12 text-sp-text">{field.name}</span>
-        <span className="font-mono text-sp-11 text-sp-dim">{field.type}</span>
-        {field.required && (
-          <span
-            className="inline-flex items-center px-1.5 h-4 rounded-sp-chip font-mono font-bold text-sp-9"
-            style={{
-              color: 'var(--color-danger)',
-              background: 'color-mix(in srgb, var(--color-danger) 14%, transparent)',
-            }}
-          >
-            REQUIRED
-          </span>
+      <div className="flex min-h-5 flex-wrap items-center gap-x-2 text-sp-11 text-sp-muted">
+        <span className="font-mono font-semibold text-sp-12 text-sp-text">{field.name}</span>
+        <span>{describeValue(field)}</span>
+        {field.required && <span>required</span>}
+        {field.description && !showDescription && (
+          <HelpTip label={field.name}>{field.description}</HelpTip>
         )}
       </div>
-      {field.description && <div className="text-sp-11-5 text-sp-muted">{field.description}</div>}
+      {field.description && showDescription && (
+        <div className="text-sp-12 text-sp-muted">{field.description}</div>
+      )}
       {field.enumValues && field.enumValues.length > 0 ? (
         <select
           aria-label={field.name}
@@ -88,7 +95,7 @@ export function McpArgumentField({
           className={SELECT_CLASS}
         >
           {(!field.required || !field.enumValues.includes(value)) && (
-            <option value="">{field.required ? 'Choose…' : '(not set)'}</option>
+            <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
           )}
           {field.enumValues.map((option, index) => (
             <option key={option} value={option}>
@@ -105,9 +112,9 @@ export function McpArgumentField({
             checked={value === 'true'}
             onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
           />
-          <span className="font-mono text-sp-11 text-sp-dim">
-            {value === 'true' || value === 'false' ? value : 'not set'}
-          </span>
+          {value !== 'true' && value !== 'false' && (
+            <span className="text-sp-12 text-sp-muted">Not set</span>
+          )}
         </div>
       ) : field.isComplex ? (
         <CodeEditorFrame gutter={false} className="min-h-[100px]">
@@ -139,7 +146,6 @@ export function McpArgumentField({
                 inputMode: field.type === 'integer' ? ('numeric' as const) : ('decimal' as const),
               }
             : {})}
-          placeholder={field.type}
           className="w-full"
           {...completion.focusProps}
         />
@@ -152,15 +158,6 @@ export function McpArgumentField({
       {roundedNote && (
         <p className="text-sp-11-5 text-warning" role="note">
           {roundedNote}
-        </p>
-      )}
-      {(field.minimum !== undefined || field.maximum !== undefined) && (
-        <p className="text-sp-11 text-sp-dim">
-          {field.minimum !== undefined && field.maximum !== undefined
-            ? `Between ${field.minimum} and ${field.maximum}`
-            : field.minimum !== undefined
-              ? `At least ${field.minimum}`
-              : `At most ${field.maximum}`}
         </p>
       )}
       {!field.isComplex && !field.enumValues && field.type !== 'boolean' && completion.suggestions}

@@ -100,7 +100,7 @@ describe('SocketIOClient — disconnected connection bar', () => {
     const id = seed({ url: '' });
     const { rerender } = render(<SocketIOClient />);
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Disconnected');
+    expect(screen.queryByTestId('socketio-status')).toBeNull();
 
     act(() => {
       useSocketIOStore.getState().updateConnectionField(id, 'url', 'https://srv.example.com');
@@ -185,33 +185,25 @@ describe('SocketIOClient — disconnected connection bar', () => {
     expect(screen.getByTestId('socketio-connection-options')).toBeInTheDocument();
   });
 
-  it('labels transports as "auto" when none is pinned and joins them otherwise', () => {
-    const id = seed({ url: 'https://srv', transports: [] });
-    const { rerender } = render(<SocketIOClient />);
-    expect(screen.getByText('auto')).toBeInTheDocument();
-    act(() => {
-      useSocketIOStore.getState().updateConnectionField(id, 'transports', ['websocket', 'polling']);
-    });
-    rerender(<SocketIOClient />);
-    expect(screen.getByText('websocket+polling')).toBeInTheDocument();
-  });
-
   it('toggles auto-reconnect while disconnected', () => {
     const id = seed({ url: 'https://srv', autoReconnect: true });
     render(<SocketIOClient />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Auto-reconnect' }));
     expect(conn(id).autoReconnect).toBe(false);
+    expect(screen.getByRole('button', { name: 'Options (1)' })).toBeInTheDocument();
   });
 });
 
 describe('SocketIOClient — live status', () => {
-  it('shows Connecting with the read-only URL and cancels via the manager', () => {
+  it('shows the read-only URL while connecting, locks the options and cancels via the manager', () => {
     const id = seed({ url: 'https://srv', namespace: '/chat', status: 'connecting' });
     render(<SocketIOClient />);
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Connecting');
     expect(screen.queryByRole('textbox', { name: 'Namespace' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Options/ })).toBeNull();
     expect(screen.getByText('https://srv/chat')).toBeInTheDocument();
+    expect(screen.queryByTestId('socketio-connection-options')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    expect(screen.getByRole('switch', { name: 'Auto-reconnect' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(socketioManager.disconnect).toHaveBeenCalledWith(id);
   });
@@ -225,34 +217,6 @@ describe('SocketIOClient — live status', () => {
     });
     render(<SocketIOClient />);
     expect(screen.getByTestId('socketio-status')).toHaveTextContent('Reconnecting (3)');
-  });
-
-  it('shows uptime once connected', () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    const now = Date.UTC(2026, 0, 1, 12, 0, 0);
-    vi.setSystemTime(now);
-    seed({ url: 'https://srv', status: 'connected', lastConnectedAt: now - 3_725_000 });
-    render(<SocketIOClient />);
-    expect(screen.getByText('1h 2m')).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(1_000);
-    });
-    expect(screen.getByText('1h 2m')).toBeInTheDocument();
-  });
-
-  it('formats short uptimes as minutes+seconds and seconds', () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-    const now = Date.UTC(2026, 0, 1, 12, 0, 0);
-    vi.setSystemTime(now);
-    const id = seed({ url: 'https://srv', status: 'connected', lastConnectedAt: now - 125_000 });
-    const { unmount } = render(<SocketIOClient />);
-    expect(screen.getByText('2m 5s')).toBeInTheDocument();
-    unmount();
-    act(() => {
-      useSocketIOStore.getState().updateConnectionField(id, 'lastConnectedAt', now - 9_000);
-    });
-    render(<SocketIOClient />);
-    expect(screen.getByText('9s')).toBeInTheDocument();
   });
 });
 
@@ -281,28 +245,39 @@ describe('SocketIOClient — event log', () => {
     render(<SocketIOClient />);
     const rows = screen.getAllByTestId('socketio-event-row');
     expect(rows).toHaveLength(7);
-    expect(rows[0]).toHaveTextContent('→ tx');
-    expect(rows[0]).toHaveTextContent('ack:pending "hi"');
-    expect(rows[1]).toHaveTextContent('← rx');
+    expect(rows[0]).toHaveTextContent('Sent');
+    expect(rows[0]).toHaveTextContent('Waiting for ack"hi"');
+    expect(rows[1]).toHaveTextContent('Received');
     expect(rows[1]).toHaveTextContent('KB');
     expect(rows[1]).toHaveTextContent('…');
-    expect(rows[2]).toHaveTextContent('ack:ok [1,2]');
-    expect(rows[3]).toHaveTextContent('sys');
+    expect(rows[2]).toHaveTextContent('Ack');
+    expect(rows[2]).toHaveTextContent('[1,2]');
+    expect(rows[3]).toHaveTextContent('System');
     expect(rows[3]).toHaveTextContent('2 B');
-    expect(rows[4]).toHaveTextContent('ACK?');
-    expect(rows[5]).toHaveTextContent('ACKED');
+    expect(rows[4]).toHaveTextContent('Needs ack');
+    expect(rows[5]).toHaveTextContent('Ack sent');
     expect(rows[6]).toHaveTextContent('MB');
-    // Stats count sent vs received (acks/system excluded).
-    expect(screen.getByText('(7)')).toBeInTheDocument();
+  });
+
+  it('connects on Ctrl+Enter while disconnected, and only then', async () => {
+    const id = seed({ url: 'https://srv' });
+    render(<SocketIOClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledOnce());
+    expect(vi.mocked(connectWithVariables).mock.calls[0]?.[0]).toBe(id);
+    act(() => {
+      seed({ status: 'connected' });
+    });
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await act(async () => {});
+    expect(connectWithVariables).toHaveBeenCalledOnce();
   });
 
   it('shows the no-events hint when empty, and a filter hint when nothing matches', () => {
     const id = seed({ url: 'https://srv' });
     const { rerender } = render(<SocketIOClient />);
-    expect(
-      screen.getByText('No events yet. Connect to start sending and receiving events.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear events' })).toBeDisabled();
+    expect(screen.getByText('No events yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear events' })).toBeNull();
 
     act(() => {
       useSocketIOStore.setState((s) => ({
@@ -314,7 +289,7 @@ describe('SocketIOClient — event log', () => {
       }));
     });
     rerender(<SocketIOClient />);
-    expect(screen.getByText('No events match the current filter.')).toBeInTheDocument();
+    expect(screen.getByText('No events match the current filter')).toBeInTheDocument();
   });
 
   it('exports the filtered events as JSON', async () => {
@@ -352,7 +327,7 @@ describe('SocketIOClient — event log', () => {
       events: [ev({ eventName: 'alpha' }), ev({ eventName: 'beta' })],
     });
     render(<SocketIOClient />);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search events' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search events' }), {
       target: { value: 'beta' },
     });
     expect(useSocketIOStore.getState().searchQuery).toBe('beta');
@@ -369,25 +344,25 @@ describe('SocketIOClient — event log', () => {
       ],
     });
     const { container } = render(<SocketIOClient />);
-    expect(screen.getByText('Select an event to inspect it.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Selected event' })).toBeNull();
     const rows = screen.getAllByTestId('socketio-event-row');
     const inspected = () => container.querySelector('pre')?.textContent;
 
     fireEvent.click(rows[0]!);
     expect(inspected()).toBe('{\n  "a": 1\n}');
-    expect(screen.getByText(/one ·/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Selected event' })).toHaveTextContent('one');
     fireEvent.click(rows[1]!);
     expect(inspected()).toBe('[\n  1,\n  "two"\n]');
     fireEvent.click(rows[2]!);
-    expect(inspected()).toBe('(no args)');
+    expect(inspected()).toBe('(no arguments)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close selected event' }));
-    expect(screen.getByText('Select an event to inspect it.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Selected event' })).toBeNull();
 
     fireEvent.click(rows[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Clear events' }));
     expect(conn(id).events).toHaveLength(0);
-    expect(screen.getByText('Select an event to inspect it.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Selected event' })).toBeNull();
   });
 
   it('falls back to String() for args that cannot be JSON-serialised', () => {
@@ -413,7 +388,7 @@ describe('SocketIOClient — event log', () => {
   it('freezes the view and reports events that arrived since', () => {
     const id = seed({ url: 'https://srv', events: [ev({ eventName: 'first' })] });
     const { rerender } = render(<SocketIOClient />);
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     act(() => {
       useSocketIOStore.setState((s) => ({
         connections: {
@@ -430,7 +405,7 @@ describe('SocketIOClient — event log', () => {
     });
     rerender(<SocketIOClient />);
     expect(screen.getAllByTestId('socketio-event-row')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(screen.getAllByTestId('socketio-event-row')).toHaveLength(2);
   });
 
@@ -464,10 +439,8 @@ describe('SocketIOClient — compose', () => {
     });
     const args = screen.getByRole('textbox', { name: 'Emit arguments (JSON)' });
     fireEvent.change(args, { target: { value: '[1,2]' } });
-    expect(screen.getByText('5 B')).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('switch', { name: 'Request acknowledgement for emitted events' })
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Emit options' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Request acknowledgement' }));
     fireEvent.click(screen.getByRole('button', { name: /Emit$/ }));
     expect(emitWithVariables).toHaveBeenCalledWith(id, {
       eventName: 'chat',
@@ -508,7 +481,7 @@ describe('SocketIOClient — compose', () => {
     expect(savedToggle).toHaveTextContent('(1)');
     fireEvent.click(savedToggle);
     const list = screen.getByTestId('message-template-list');
-    expect(within(list).getByText(/ping · ack · \{"x":1\}/)).toBeInTheDocument();
+    expect(within(list).getByText('ping {"x":1}')).toBeInTheDocument();
 
     fireEvent.click(within(list).getByRole('button', { name: 'Send Ping' }));
     expect(emitWithVariables).toHaveBeenCalledWith(id, {
@@ -522,7 +495,7 @@ describe('SocketIOClient — compose', () => {
     expect(screen.getByRole('textbox', { name: 'Event name' })).toHaveValue('ping');
     expect(screen.getByRole('textbox', { name: 'Emit arguments (JSON)' })).toHaveValue('{"x":1}');
 
-    fireEvent.click(within(list).getByRole('button', { name: /Save current/ }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Save this event' }));
     expect(conn(id).templates).toHaveLength(2);
     expect(conn(id).templates[1]).toMatchObject({ eventName: 'ping', args: '{"x":1}', ack: true });
 
@@ -537,7 +510,7 @@ describe('SocketIOClient — compose', () => {
       target: { value: ' ' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Saved/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this event' }));
     expect(conn(id).templates).toHaveLength(0);
   });
 });
@@ -557,7 +530,7 @@ describe('SocketIOClient event assertions (#936)', () => {
       ],
     });
     render(<SocketIOClient />);
-    expect(screen.getByTestId('message-assertion-badge')).toHaveTextContent('! err');
+    expect(screen.getByTestId('message-assertion-badge')).toHaveTextContent('Script error');
     fireEvent.click(screen.getByTestId('socketio-event-row'));
     expect(screen.getByLabelText('Assertion results')).toHaveTextContent('ReferenceError');
 

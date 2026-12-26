@@ -1,26 +1,7 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import {
-  Columns,
-  Copy,
-  FileCode2,
-  FolderOpen,
-  Gauge,
-  Globe,
-  Keyboard,
-  Moon,
-  PanelLeft,
-  Rocket,
-  RotateCcw,
-  Search,
-  Send,
-  Settings2,
-  Sun,
-  Terminal,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +10,7 @@ import {
   collectionRequestItems,
   densityToggleItem,
   groupItems,
+  groupLabelId,
   hint,
   LISTBOX_ID,
   openTabItems,
@@ -39,12 +21,13 @@ import {
   shellActionItems,
   treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { PALETTE_FRAME, PALETTE_PLACE } from '@/components/shared/CommandPaletteSkeleton';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { rankPaletteItems } from '@/components/shared/lib/rankPaletteItems';
-import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Kbd } from '@/components/ui/spatial';
+import { toggleConsole } from '@/features/http/components/NetworkConsole/consoleTab';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -57,7 +40,6 @@ import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useActiveResponse, useActiveTab } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -72,7 +54,7 @@ interface CommandPaletteProps {
   onOpenShortcuts?: () => void;
   onOpenImport?: () => void;
   onSendRequest?: () => void;
-  /** Toggles the AI chat panel (desktop only; listed disabled on web). */
+  /** Toggles the AI assistant (desktop only; listed disabled on web). */
   onToggleAi?: () => void;
   onOpenBugReport?: () => void;
   /** Toggles the sidebar the way ⌘B does (overlay-aware on narrow windows). */
@@ -80,6 +62,8 @@ interface CommandPaletteProps {
   // Hands off to Home's `handleRequestModeChange`, which understands the full
   // RequestMode union (graphql lives under modeOverride, not as a tab type).
   onChangeMode?: (mode: RequestMode) => void;
+  onShowWelcome?: () => void;
+  onRequestOpened?: () => void;
   // Optional controlled mode — when both are provided the palette becomes
   // controlled (e.g. opened by the chrome Search pill). When omitted the
   // palette keeps its internal Cmd+K listener as the sole open source.
@@ -97,6 +81,8 @@ export default function CommandPalette({
   onOpenBugReport,
   onToggleSidebar,
   onChangeMode,
+  onShowWelcome,
+  onRequestOpened,
   open: openProp,
   onOpenChange,
 }: CommandPaletteProps) {
@@ -158,7 +144,7 @@ export default function CommandPalette({
   }, [isControlled, setOpen]);
 
   // Reset transient state on open; drop a pending confirm when the palette
-  // closes by any route (e.g. its own Cmd+K toggle) so it can't be orphaned.
+  // closes by any route (e.g. its own Cmd+K toggle).
   useEffect(() => {
     if (open) {
       setQuery('');
@@ -175,27 +161,18 @@ export default function CommandPalette({
       if (item.disabledReason) return;
       if (!item.keepOpen) close();
       item.onSelect();
+      if (item.kind === 'request') onRequestOpened?.();
     },
-    [close]
+    [close, onRequestOpened]
   );
-
-  // Recent request IDs (history is most-recent-first)
-  const recentRequestIds = useMemo(() => {
-    const seen = new Set<string>();
-    for (const h of history.slice(0, 8)) seen.add(h.request.id);
-    return seen;
-  }, [history]);
 
   // Apart from the other rows: thousands of requests, and tabs change far more often.
-  const requestItems = useMemo(
-    () => collectionRequestItems(collections, recentRequestIds),
-    [collections, recentRequestIds]
-  );
+  const requestItems = useMemo(() => collectionRequestItems(collections), [collections]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [];
 
-    items.push(...recentItems(history));
+    items.push(...recentItems(history, tabs));
     items.push(...openTabItems(tabs, activeTab?.id, switchTab));
 
     for (const item of requestItems) items.push(item);
@@ -207,7 +184,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Send request',
-        icon: Send,
         shortcut: hint('send'),
         onSelect: onSendRequest,
       });
@@ -219,7 +195,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Copy response body',
-        icon: Copy,
         onSelect: () => navigator.clipboard.writeText(currentResponse.body),
       });
     }
@@ -229,7 +204,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Generate code for current request',
-        icon: FileCode2,
         onSelect: () => useUiStore.getState().setCodeGenOpen(true),
       });
       items.push({
@@ -237,7 +211,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Copy as cURL',
-        icon: Copy,
         onSelect: () => {
           const tab = useRequestStore.getState().getActiveTab();
           if (tab?.request.type !== 'http') return;
@@ -257,7 +230,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Run load test on current request',
-        icon: Gauge,
         onSelect: () => useUiStore.getState().setLoadTestOpen(true),
       });
     }
@@ -267,7 +239,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Import collection',
-        icon: FolderOpen,
         onSelect: onOpenImport,
       });
     }
@@ -277,7 +248,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Close tab',
-        icon: X,
         shortcut: hint('close-tab'),
         onSelect: () => window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT)),
       });
@@ -286,7 +256,6 @@ export default function CommandPalette({
         kind: 'action',
         group: 'Actions',
         name: 'Duplicate tab',
-        icon: Copy,
         onSelect: () => useRequestStore.getState().duplicateTab(activeTab.id),
       });
     }
@@ -295,7 +264,6 @@ export default function CommandPalette({
       kind: 'action',
       group: 'Actions',
       name: 'Reopen closed tab',
-      icon: RotateCcw,
       shortcut: hint('reopen-tab'),
       onSelect: () => useRequestStore.getState().reopenClosedTab(),
     });
@@ -304,7 +272,6 @@ export default function CommandPalette({
       kind: 'action',
       group: 'Actions',
       name: 'Toggle sidebar',
-      icon: PanelLeft,
       shortcut: hint('toggle-sidebar'),
       onSelect: () => {
         if (onToggleSidebar) return onToggleSidebar();
@@ -316,8 +283,7 @@ export default function CommandPalette({
       id: 'toggle-layout',
       kind: 'action',
       group: 'Actions',
-      name: 'Toggle side-by-side / stacked layout',
-      icon: Columns,
+      name: 'Toggle side-by-side or stacked layout',
       ...(isNarrowWorkspace && { disabledReason: NARROW_LAYOUT_REASON }),
       onSelect: () => {
         const settings = useSettingsStore.getState();
@@ -331,13 +297,9 @@ export default function CommandPalette({
       id: 'toggle-console',
       kind: 'action',
       group: 'Actions',
-      name: 'Toggle network console',
-      icon: Terminal,
+      name: 'Toggle console',
       shortcut: hint('toggle-console'),
-      onSelect: () => {
-        const consoleState = useConsoleStore.getState();
-        consoleState.setExpanded(!consoleState.isExpanded);
-      },
+      onSelect: toggleConsole,
     });
     items.push(...shellActionItems({ onToggleAi, onOpenBugReport }));
     items.push({
@@ -345,7 +307,6 @@ export default function CommandPalette({
       kind: 'action',
       group: 'Actions',
       name: 'Clear history',
-      icon: Trash2,
       keepOpen: true,
       onSelect: () => setConfirmClearOpen(true),
     });
@@ -386,7 +347,6 @@ export default function CommandPalette({
         group: 'Environments',
         name: 'No environment',
         keywords: 'switch environment',
-        icon: Globe,
         activeMarker: activeEnvironmentId === null,
         onSelect: () => setActiveEnvironment(null),
       });
@@ -397,7 +357,6 @@ export default function CommandPalette({
           group: 'Environments',
           name: env.name,
           keywords: 'switch environment',
-          icon: Globe,
           activeMarker: env.id === activeEnvironmentId,
           onSelect: () => setActiveEnvironment(env.id),
         });
@@ -410,7 +369,6 @@ export default function CommandPalette({
       kind: 'setting',
       group: 'Settings',
       name: resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
-      icon: resolvedTheme === 'dark' ? Sun : Moon,
       onSelect: () =>
         withViewTransition(() => {
           const next = resolvedTheme === 'dark' ? 'light' : 'dark';
@@ -427,26 +385,25 @@ export default function CommandPalette({
         kind: 'setting',
         group: 'Settings',
         name: 'Keyboard shortcuts',
-        icon: Keyboard,
         shortcut: hint('shortcuts'),
         onSelect: onOpenShortcuts,
       });
     }
-    items.push({
-      id: 'welcome-tour',
-      kind: 'setting',
-      group: 'Settings',
-      name: 'Show welcome tour',
-      icon: Rocket,
-      onSelect: () => window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT)),
-    });
+    if (onShowWelcome) {
+      items.push({
+        id: 'show-welcome',
+        kind: 'setting',
+        group: 'Settings',
+        name: 'Show welcome screen',
+        onSelect: onShowWelcome,
+      });
+    }
     if (onOpenSettings) {
       items.push({
         id: 'open-settings',
         kind: 'setting',
         group: 'Settings',
         name: 'Open settings',
-        icon: Settings2,
         shortcut: hint('settings'),
         onSelect: onOpenSettings,
       });
@@ -457,7 +414,6 @@ export default function CommandPalette({
         kind: 'setting',
         group: 'Settings',
         name: 'Manage environments',
-        icon: Globe,
         onSelect: onOpenEnvironments,
       });
     }
@@ -482,6 +438,7 @@ export default function CommandPalette({
     onOpenSettings,
     onOpenShortcuts,
     onChangeMode,
+    onShowWelcome,
     currentResponse,
     activeTab,
     variables,
@@ -511,13 +468,13 @@ export default function CommandPalette({
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setHighlighted((h) => Math.max(0, h - 1));
-      } else if (isKeyPress(e, 'Enter')) {
+      } else if (isKeyPress(e, 'Enter') && !confirmClearOpen) {
         e.preventDefault();
         const target = shown[highlighted];
         if (target) run(target);
       }
     },
-    [shown, highlighted, run]
+    [shown, highlighted, run, confirmClearOpen]
   );
 
   // Scroll the highlighted row into view
@@ -528,150 +485,122 @@ export default function CommandPalette({
   }, [highlighted]);
 
   return (
-    <>
-      <ConfirmDialog
-        open={confirmClearOpen}
-        onOpenChange={(next) => {
-          setConfirmClearOpen(next);
-          if (!next) close();
-        }}
-        title="Clear history?"
-        description="This permanently removes every entry from your request history."
-        confirmText="Clear history"
-        variant="destructive"
-        onConfirm={clearHistory}
-      />
-      <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay
-            className={cn(
-              'fixed inset-0 z-50 bg-scrim',
-              'data-[state=open]:animate-in data-[state=closed]:animate-out',
-              'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
-            )}
-          />
-          <ReturnFocusDialogContent
-            aria-label="Command palette"
-            onKeyDown={onKeyDown}
-            className={cn(
-              'fixed left-1/2 z-50 -translate-x-1/2',
-              'w-[640px] max-w-[calc(100vw-32px)]',
-              'rounded-sp-window sp-overlay',
-              'flex flex-col overflow-hidden',
-              'data-[state=open]:animate-in data-[state=closed]:animate-out',
-              'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
-            )}
-            style={{
-              // Phones on their side are 390px tall: keep the footer on screen.
-              top: 'min(100px, 12dvh)',
-              maxHeight: 'min(480px, 80dvh)',
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          className={cn(
+            'fixed inset-0 z-50 bg-scrim',
+            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
+          )}
+        />
+        <ReturnFocusDialogContent
+          aria-label="Command palette"
+          onKeyDown={onKeyDown}
+          className={cn(
+            PALETTE_FRAME,
+            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
+          )}
+          style={PALETTE_PLACE}
+        >
+          <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="sr-only">
+            Choose a result with the arrow keys and press Enter.
+          </DialogPrimitive.Description>
+
+          {/* Header */}
+          <div className="flex h-13 shrink-0 items-center gap-3 border-b border-sp-line px-4">
+            <Search size={15} className="text-sp-dim shrink-0" aria-hidden="true" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setHighlighted(0);
+              }}
+              role="combobox"
+              aria-expanded={shown.length > 0}
+              aria-controls={LISTBOX_ID}
+              aria-autocomplete="list"
+              {...(shown[highlighted] && {
+                'aria-activedescendant': optionId(shown[highlighted].id),
+              })}
+              aria-label="Search requests and commands"
+              placeholder="Search requests and commands"
+              className="flex-1 bg-transparent outline-none text-sp-text placeholder:text-sp-dim text-sp-14"
+              // The palette is the focus container; the global :focus-visible
+              // outline (unlayered) would box the field inside it, so the
+              // inline style opts out.
+              style={{ outline: 'none' }}
+            />
+            <Kbd size="xs">Esc</Kbd>
+          </div>
+
+          <InlineConfirm
+            open={confirmClearOpen}
+            onOpenChange={(next) => {
+              setConfirmClearOpen(next);
+              if (!next) close();
             }}
+            title="Clear history?"
+            description="Every request in your history is deleted, favorites included. You can't undo this."
+            confirmText="Clear history"
+            variant="destructive"
+            onConfirm={clearHistory}
+            className="m-2 mb-0 shrink-0"
+          />
+
+          {/* List */}
+          <div
+            ref={listRef}
+            id={LISTBOX_ID}
+            role="listbox"
+            aria-label="Results"
+            className="flex-1 overflow-y-auto py-2"
+            style={{ minHeight: 0 }}
           >
-            <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
-            <DialogPrimitive.Description className="sr-only">
-              Search for requests, actions, or settings
-            </DialogPrimitive.Description>
-
-            {/* Header */}
-            <div
-              className="flex items-center gap-3 border-b border-sp-line"
-              style={{ padding: '14px 16px' }}
-            >
-              <Search size={15} className="text-sp-dim shrink-0" aria-hidden="true" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setHighlighted(0);
-                }}
-                role="combobox"
-                aria-expanded={shown.length > 0}
-                aria-controls={LISTBOX_ID}
-                aria-autocomplete="list"
-                {...(shown[highlighted] && {
-                  'aria-activedescendant': optionId(shown[highlighted].id),
-                })}
-                aria-label="Search requests, actions, settings"
-                placeholder="Search requests, actions, settings..."
-                className="flex-1 bg-transparent outline-none text-sp-text placeholder:text-sp-dim text-sp-14"
-                // The palette is the focus container; the global :focus-visible
-                // outline (unlayered) would box the field inside it, so the
-                // inline style opts out.
-                style={{ fontFamily: 'Geist, var(--font-sans, sans-serif)', outline: 'none' }}
-              />
-              <Kbd size="xs">ESC</Kbd>
-            </div>
-
-            {/* List */}
-            <div
-              ref={listRef}
-              id={LISTBOX_ID}
-              role="listbox"
-              aria-label="Results"
-              className="flex-1 overflow-y-auto py-2"
-              style={{ minHeight: 0 }}
-            >
-              {shown.length === 0 ? (
-                <div className="px-4 py-12 text-center text-sp-muted text-sp-12">
-                  No matches for &lsquo;{query}&rsquo;
-                </div>
-              ) : (
-                grouped.map((g) => (
-                  <div
-                    key={g.group}
-                    role="group"
-                    aria-labelledby={`cmd-group-${g.group}`}
-                    className="mb-2 last:mb-0"
-                  >
-                    <div id={`cmd-group-${g.group}`} className="sp-label px-4 pt-2 pb-1">
-                      {g.group}
-                    </div>
-                    <div>
-                      {g.items.map((it, i) => {
-                        const index = g.start + i;
-                        return (
-                          <PaletteRow
-                            key={it.id}
-                            item={it}
-                            index={index}
-                            active={index === highlighted}
-                            onHighlight={setHighlighted}
-                            onRun={run}
-                          />
-                        );
-                      })}
-                      {g.hidden > 0 && (
-                        <p className="mx-2 px-3 py-2 text-sp-12 text-sp-dim">
-                          {g.hidden.toLocaleString('en-US')} more. Type to find them.
-                        </p>
-                      )}
-                    </div>
+            {shown.length === 0 ? (
+              <div className="px-4 py-12 text-center text-sp-muted text-sp-12">
+                No matches for &lsquo;{query}&rsquo;
+              </div>
+            ) : (
+              grouped.map((g) => (
+                <div
+                  key={g.group}
+                  role="group"
+                  aria-labelledby={groupLabelId(g.group)}
+                  className="mb-2 last:mb-0"
+                >
+                  <div id={groupLabelId(g.group)} className="sp-label px-4 pt-2 pb-1">
+                    {g.group}
                   </div>
-                ))
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="flex items-center justify-between border-t border-sp-line px-4 py-2 text-sp-11 text-sp-muted">
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1">
-                  <Kbd size="xs">↑</Kbd>
-                  <Kbd size="xs">↓</Kbd>
-                  <span className="pointer-coarse:hidden">navigate</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Kbd size="xs">↵</Kbd>
-                  <span className="pointer-coarse:hidden">select</span>
-                </span>
-              </div>
-              <div className="font-mono tabular-nums text-sp-dim">
-                {matches.length} {matches.length === 1 ? 'result' : 'results'}
-              </div>
-            </div>
-          </ReturnFocusDialogContent>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
-    </>
+                  <div>
+                    {g.items.map((it, i) => {
+                      const index = g.start + i;
+                      return (
+                        <PaletteRow
+                          key={it.id}
+                          item={it}
+                          index={index}
+                          active={index === highlighted}
+                          onHighlight={setHighlighted}
+                          onRun={run}
+                        />
+                      );
+                    })}
+                    {g.hidden > 0 && (
+                      <p className="mx-2 px-3 py-2 text-sp-12 text-sp-dim">
+                        {g.hidden.toLocaleString('en-US')} more. Type to find them.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </ReturnFocusDialogContent>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

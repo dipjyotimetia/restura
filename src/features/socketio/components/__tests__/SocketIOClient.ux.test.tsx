@@ -35,13 +35,8 @@ describe('SocketIOClient reconnect visibility (S11)', () => {
   it('locks the auto-reconnect toggle while connected', () => {
     seed({ status: 'connected' });
     render(<SocketIOClient />);
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
     expect(screen.getByRole('switch', { name: 'Auto-reconnect' })).toBeDisabled();
-  });
-
-  it('hides the Latency stat (no latency is measured)', () => {
-    seed({ status: 'connected' });
-    render(<SocketIOClient />);
-    expect(screen.queryByText('Latency')).toBeNull();
   });
 
   it('does not count or offer the no-op Force new option', () => {
@@ -69,7 +64,7 @@ describe('SocketIOClient target bar and log', () => {
   });
 
   it('keeps the event log out of the live-region queue', () => {
-    seed({ status: 'connected' });
+    seed({ status: 'reconnecting' });
     render(<SocketIOClient />);
     expect(screen.getByRole('log', { name: 'Socket.IO events' })).toHaveAttribute(
       'aria-live',

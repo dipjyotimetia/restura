@@ -123,7 +123,7 @@ describe('CollectionRunnerDialog', () => {
 
   it('lists the runnable requests of the collection and reports skipped presets', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    expect(screen.getByText(/Run collection — API/)).toBeTruthy();
+    expect(screen.getByText('Run collection API')).toBeTruthy();
     expect(screen.getByText('List users')).toBeTruthy();
     expect(screen.getByText('Create user')).toBeTruthy();
     expect(screen.getByText('Query')).toBeTruthy();
@@ -140,7 +140,7 @@ describe('CollectionRunnerDialog', () => {
     render(
       <CollectionRunnerDialog scope={{ collectionId: 'c', folderId: 'f' }} onClose={vi.fn()} />
     );
-    expect(screen.getByText(/Run folder — Admin/)).toBeTruthy();
+    expect(screen.getByText('Run folder Admin')).toBeTruthy();
     expect(runButton().textContent).toContain('Run 1 request');
     expect(runButton().textContent).not.toContain('requests');
   });
@@ -149,12 +149,12 @@ describe('CollectionRunnerDialog', () => {
     render(
       <CollectionRunnerDialog scope={{ collectionId: 'c', folderId: 'gone' }} onClose={vi.fn()} />
     );
-    expect(screen.getByText(/Run folder — API/)).toBeTruthy();
+    expect(screen.getByText('Run folder API')).toBeTruthy();
   });
 
   it('shows an empty state for an unknown collection and disables Run', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'nope' }} onClose={vi.fn()} />);
-    expect(screen.getByText('No requests in this scope.')).toBeTruthy();
+    expect(screen.getByText('No requests to run.')).toBeTruthy();
     expect((runButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -282,7 +282,8 @@ describe('CollectionRunnerDialog', () => {
     expect(screen.getByText('connect ECONNREFUSED 127.0.0.1:9')).toBeTruthy();
     expect(screen.getByText('Stopped before it finished')).toBeTruthy();
     expect(screen.getByText('Stopped')).toBeTruthy();
-    expect(screen.queryByText('Done')).toBeNull();
+    // Two requests were never reached.
+    expect(screen.getByText('2 / 4')).toBeTruthy();
   });
 
   it('applies an initial rerun configuration and filters unknown ids', () => {
@@ -320,36 +321,36 @@ describe('CollectionRunnerDialog', () => {
         initialConfig={{ usedDataFile: true }}
       />
     );
-    expect(screen.getByText(/This rerun used a data file originally/)).toBeTruthy();
+    expect(screen.getByText(/This run used a data file\. Choose it again/)).toBeTruthy();
     fireEvent.click(runButton());
     expect(toast.warning).toHaveBeenCalledWith(
       'Choose the original CSV or JSON data file before rerunning'
     );
     expect(hook.start).not.toHaveBeenCalled();
 
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     const file = new File(['id\n1\n2'], 'rows.csv', { type: 'text/csv' });
     await act(async () => {
       fireEvent.change(input, { target: { files: [file] } });
     });
     await screen.findByText('rows.csv (2 rows)');
-    expect(screen.queryByText(/This rerun used a data file originally/)).toBeNull();
-    expect(screen.getByText('(data file overrides)')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Replace/ })).toBeTruthy();
+    expect(screen.queryByText(/This run used a data file\. Choose it again/)).toBeNull();
+    expect(screen.getByText('(set by the data file)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Replace file' })).toBeTruthy();
     expect((screen.getAllByRole('spinbutton')[0] as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(runButton());
     expect(hook.start.mock.calls[0]![0].dataRows).toEqual([{ id: '1' }, { id: '2' }]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear data file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove data file' }));
     expect(screen.queryByText('rows.csv (2 rows)')).toBeNull();
-    expect(screen.getByRole('button', { name: /Upload/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose file' })).toBeTruthy();
   });
 
-  it('opens the file picker from the Upload button and ignores an empty selection', async () => {
+  it('opens the file picker from its button and ignores an empty selection', async () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     const click = vi.spyOn(input, 'click');
-    fireEvent.click(screen.getByRole('button', { name: /Upload/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose file' }));
     expect(click).toHaveBeenCalled();
     await act(async () => {
       fireEvent.change(input, { target: { files: [] } });
@@ -360,7 +361,7 @@ describe('CollectionRunnerDialog', () => {
   it('forgets the chosen file so the same one can be loaded again', async () => {
     loadDataFile.mockResolvedValue([{ a: '1' }]);
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText<HTMLInputElement>('Data file (CSV / JSON)');
+    const input = screen.getByLabelText<HTMLInputElement>('Data file (CSV or JSON)');
     const cleared = vi.fn();
     Object.defineProperty(input, 'value', { configurable: true, get: () => '', set: cleared });
     fireEvent.change(input, { target: { files: [new File(['a\n1'], 'rows.csv')] } });
@@ -376,7 +377,7 @@ describe('CollectionRunnerDialog', () => {
   it('reports a data file that fails to parse', async () => {
     loadDataFile.mockRejectedValueOnce(new Error('bad csv')).mockRejectedValueOnce('weird');
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     await act(async () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'x.csv')] } });
     });
@@ -403,6 +404,10 @@ describe('CollectionRunnerDialog', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
     expect(screen.getByText('Running Create user…')).toBeTruthy();
     expect(screen.getByText('1 / 4')).toBeTruthy();
+    // The finished request leads, and the others wait on the list.
+    expect(
+      screen.getAllByText(/^(List users|Create user|Query)$/).map((e) => e.textContent)
+    ).toEqual(['List users', 'Create user', 'Query']);
     expect(screen.queryByText(/Stop cancels the request/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(hook.stop).toHaveBeenCalled();
@@ -455,23 +460,24 @@ describe('CollectionRunnerDialog', () => {
       done: true,
     };
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    expect(screen.getByText('Done')).toBeTruthy();
+    expect(screen.queryByText('4 / 4')).toBeNull();
     expect(screen.getByText('1 passed')).toBeTruthy();
     expect(screen.getByText('1 failed')).toBeTruthy();
     expect(screen.getByText('1 skipped')).toBeTruthy();
-    expect(screen.getByText('1/2 ✗')).toBeTruthy();
+    expect(screen.getByText('1 of 2 tests passed')).toBeTruthy();
     expect(screen.getByText('#2')).toBeTruthy();
     expect(screen.getByText('5ms')).toBeTruthy();
-    expect(screen.getByText('skip')).toBeTruthy();
+    expect(screen.getByText('nope')).toBeTruthy();
     expect(screen.getByText('WEIRD')).toBeTruthy();
     expect(screen.getByText('gRPC')).toBeTruthy();
     expect(screen.getByText('500')).toBeTruthy();
-    expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(3);
   });
 
   it('omits skipped count and iteration badges for a simple finished run', () => {
     hook.progress = { completed: 1, total: 1, results: [result()], done: true };
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    expect(screen.getByText('1 passed')).toBeTruthy();
+    expect(screen.queryByText(/failed$/)).toBeNull();
     expect(screen.queryByText(/^\d+ skipped$/)).toBeNull();
     expect(screen.queryByText('#1')).toBeNull();
   });

@@ -1,4 +1,3 @@
-import { AlertCircle, Braces, CornerDownRight } from 'lucide-react';
 import {
   formatErrorPath,
   type GraphQLErrorEntry,
@@ -24,7 +23,7 @@ interface GraphQLErrorsPanelProps {
 }
 
 const chip =
-  'inline-flex items-center gap-1 h-5 px-1.5 rounded-sp-chip text-sp-11 font-mono transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
+  'inline-flex items-center h-5 -mx-1.5 px-1.5 rounded-sp-chip text-sp-11 font-mono transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
 /**
  * Every entry of a GraphQL `errors[]`: message, `extensions.code`, `path`
@@ -62,18 +61,15 @@ export function GraphQLErrorsPanel({
         return (
           <li key={item.key} className="px-3 py-2 space-y-1.5">
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" aria-hidden />
               <span className="min-w-0 flex-1 break-words text-sp-12 text-sp-text">
                 {error.message}
               </span>
               {error.code && (
-                <span className="shrink-0 rounded-sp-chip border border-sp-line px-1.5 font-mono text-sp-11 text-sp-muted">
-                  {error.code}
-                </span>
+                <span className="shrink-0 font-mono text-sp-11 text-destructive">{error.code}</span>
               )}
             </div>
             {(path || error.locations.length > 0) && (
-              <div className="flex flex-wrap items-center gap-1.5 pl-5">
+              <div className="flex flex-wrap items-center gap-4">
                 {path &&
                   (onSelectPath ? (
                     <button
@@ -83,14 +79,10 @@ export function GraphQLErrorsPanel({
                       aria-label={`Show ${formatErrorPath(path)} in response`}
                       className={cn(chip, 'text-sp-accent hover:bg-sp-hover')}
                     >
-                      <Braces className="h-3 w-3" aria-hidden />
                       {formatErrorPath(path)}
                     </button>
                   ) : (
-                    <span className={cn(chip, 'text-sp-muted')}>
-                      <Braces className="h-3 w-3" aria-hidden />
-                      {formatErrorPath(path)}
-                    </span>
+                    <span className={cn(chip, 'text-sp-muted')}>{formatErrorPath(path)}</span>
                   ))}
                 {error.locations.map((loc) => (
                   <button
@@ -109,7 +101,6 @@ export function GraphQLErrorsPanel({
                       'text-sp-muted hover:text-sp-text hover:bg-sp-hover disabled:opacity-50'
                     )}
                   >
-                    <CornerDownRight className="h-3 w-3" aria-hidden />
                     {`Ln ${loc.line}, Col ${loc.column}`}
                   </button>
                 ))}

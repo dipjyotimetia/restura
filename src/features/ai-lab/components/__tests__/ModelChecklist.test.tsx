@@ -10,29 +10,29 @@ const MODELS: ModelChecklistEntry[] = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 describe('ModelChecklist', () => {
-  it('renders the empty text when there are no models', () => {
-    render(
-      <ModelChecklist models={[]} selected={new Set()} onToggle={() => {}} emptyText="Nothing" />
-    );
-    expect(screen.getByText('Nothing')).toBeInTheDocument();
-  });
-
-  it('renders an actionable empty state when setup can resolve it', () => {
+  it('says there are no models and links to where they are added', () => {
+    const onOpenModels = vi.fn();
     render(
       <ModelChecklist
         models={[]}
         selected={new Set()}
         onToggle={() => {}}
-        emptyText="No models"
-        emptyAction={<button>Open Models</button>}
+        onOpenModels={onOpenModels}
       />
     );
-    expect(screen.getByRole('button', { name: 'Open Models' })).toBeVisible();
+    expect(screen.getByText('No models yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Models' }));
+    expect(onOpenModels).toHaveBeenCalledTimes(1);
   });
 
   it('groups entries under provider headers', () => {
     render(
-      <ModelChecklist models={MODELS} selected={new Set()} onToggle={() => {}} emptyText="" />
+      <ModelChecklist
+        models={MODELS}
+        selected={new Set()}
+        onToggle={() => {}}
+        onOpenModels={() => {}}
+      />
     );
     expect(screen.getByText('Local Ollama')).toBeInTheDocument();
     expect(screen.getByText('OpenRouter')).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('ModelChecklist', () => {
         selected={new Set()}
         onToggle={() => {}}
         onChangeSelected={onChangeSelected}
-        emptyText=""
+        onOpenModels={() => {}}
       />
     );
     fireEvent.change(screen.getByLabelText('Filter models'), { target: { value: 'Model 1' } });
@@ -63,13 +63,14 @@ describe('ModelChecklist', () => {
         models={MODELS}
         selected={new Set(['p1:model-3'])}
         onToggle={() => {}}
-        emptyText=""
+        onChangeSelected={() => {}}
+        onOpenModels={() => {}}
       />
     );
-    expect(screen.getByText('1 of 12 selected')).toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
   });
 
-  it('renders all discovery metadata formats and tolerates invalid values', () => {
+  it('shows what tells models apart and tolerates invalid values', () => {
     const models: ModelChecklistEntry[] = [
       {
         key: 'rich',
@@ -79,9 +80,7 @@ describe('ModelChecklist', () => {
           parameterSize: '3.2B',
           quantizationLevel: 'Q4_K_M',
           contextLength: 1_500_000,
-          modality: 'text+image→text',
           vendor: 'vendor',
-          createdAt: '2026-07-13T00:00:00Z',
         },
       },
       { key: 'million', label: 'Million', detail: { contextLength: 2_000_000 } },
@@ -91,27 +90,31 @@ describe('ModelChecklist', () => {
         key: 'invalid',
         label: 'Invalid',
         id: 'provider/invalid',
-        detail: { contextLength: Number.NaN, createdAt: 'not-a-date' },
+        detail: { contextLength: Number.NaN },
       },
     ];
 
     render(
-      <ModelChecklist models={models} selected={new Set()} onToggle={() => {}} emptyText="" />
+      <ModelChecklist
+        models={models}
+        selected={new Set()}
+        onToggle={() => {}}
+        onOpenModels={() => {}}
+      />
     );
 
     for (const text of [
       '3.2B',
       'Q4_K_M',
-      '1.5M ctx',
-      'text+image→text',
-      'vendor',
-      '2026-07-13',
-      '2M ctx',
-      '32K ctx',
-      '512 ctx',
+      '1.5M context',
+      '2M context',
+      '32K context',
+      '512 context',
     ]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    expect(screen.queryByText('vendor')).not.toBeInTheDocument();
+    expect(screen.getByTitle('provider/rich-model')).toHaveTextContent('Rich model');
   });
 
   it('shows no-match state, clears selections, and finds group/id matches', () => {
@@ -122,7 +125,7 @@ describe('ModelChecklist', () => {
         selected={new Set(['p1:model-1'])}
         onToggle={() => {}}
         onChangeSelected={onChangeSelected}
-        emptyText=""
+        onOpenModels={() => {}}
       />
     );
 
@@ -142,7 +145,12 @@ describe('ModelChecklist', () => {
       id: index === 0 ? 'same-id' : `provider/model-${index}`,
     }));
     render(
-      <ModelChecklist models={compact} selected={new Set()} onToggle={onToggle} emptyText="" />
+      <ModelChecklist
+        models={compact}
+        selected={new Set()}
+        onToggle={onToggle}
+        onOpenModels={() => {}}
+      />
     );
 
     fireEvent.click(screen.getAllByRole('checkbox')[0]!);

@@ -51,6 +51,8 @@ function readable(path: string): string {
   }
 }
 
+const NEW_REQUEST = 'New request';
+
 // When a tab still carries a default auto-assigned name ("New Request",
 // "New gRPC Request", …), several open tabs become indistinguishable — fall
 // back to the request's host+path once the user has actually pointed it
@@ -58,24 +60,38 @@ function readable(path: string): string {
 // starting blank, so "has a URL" alone can't signal user intent — compare
 // against that type's own default URL instead, and only swap once it diverges.
 //
-// Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
-// placeholder request named "New Request"; title them after their mode
-// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request",
-// until a socket has an address of its own (kept in its protocol's store).
+// A tab with no address of its own reads "New request" whatever its protocol: the
+// chip beside the title says that. The stored default names are data. A socket
+// tab rides a placeholder HTTP request; its address is in its protocol's store.
 export function tabDisplayName(tab: Pick<RequestTab, 'id' | 'request' | 'modeOverride'>): string {
   const { request } = tab;
   const name = request.name.trim();
-  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
+  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || NEW_REQUEST;
   const mode = tab.modeOverride;
   if (name === 'New Request' && mode && isConnectionMode(mode)) {
     const address = mode === 'graphql' ? '' : sourceUrlOf(tab).trim();
-    return address && address !== ECHO_URLS.websocket
-      ? hostAndPath(address)
-      : `New ${MODE_DESCRIPTORS[mode].label} Request`;
+    return address && address !== ECHO_URLS.websocket ? hostAndPath(address) : NEW_REQUEST;
   }
   const url = request.url?.trim() ?? '';
   const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
-  return url && url !== defaultUrl ? hostAndPath(url) : name;
+  return url && url !== defaultUrl ? hostAndPath(url) : NEW_REQUEST;
+}
+
+/**
+ * The tab's name for a screen reader. The dots on the chip are hidden from it,
+ * so their meaning is in the name, and so is the protocol of an unnamed tab.
+ */
+export function tabAccessibleName(tab: RequestTab, isLive: boolean): string {
+  const name = tabDisplayName(tab);
+  return [
+    name,
+    name === NEW_REQUEST && MODE_DESCRIPTORS[tab.modeOverride ?? tab.request.type].label,
+    tab.pinned && 'pinned',
+    tab.isDirty && 'unsaved changes',
+    isLive && 'live connection',
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function hostAndPath(url: string): string {

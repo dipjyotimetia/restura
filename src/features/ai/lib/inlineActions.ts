@@ -86,4 +86,4 @@ export function useAiActionsAvailable(): boolean {
   return useAiActionsState() === 'ready';
 }
 
-export const CONFIGURE_AI_HINT = 'Configure an AI provider in Settings → AI to use AI actions';
+export const CONFIGURE_AI_HINT = 'Set up an AI provider in Settings > AI first';

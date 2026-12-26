@@ -1,29 +1,31 @@
 import { isExternalSecretRef, isSecretHandle } from '@shared/secrets/secret-ref';
-import { Trash2 } from 'lucide-react';
 import { useId } from 'react';
+import {
+  OPTION_GRID,
+  OptionField,
+  OptionSection,
+  OptionsLock,
+  OptionsPane,
+  OptionToggle,
+} from '@/components/shared/StreamSplit';
 import { VariableInput } from '@/components/shared/VariableInput';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Floater } from '@/components/ui/spatial';
-import { Switch } from '@/components/ui/switch';
-import { TabsContent } from '@/components/ui/tabs';
 import SecretInput from '@/features/auth/components/SecretInput';
 import { isKeyPress } from '@/lib/shared/ime';
 import type { KafkaConnectionFormController } from '../hooks/useKafkaConnection';
 import { registryTransportWarning } from '../lib/registryTransport';
-import type { KafkaConnection, KafkaSecurityProtocol } from '../store/useKafkaStore';
+import type { KafkaConnection, KafkaRegistry, KafkaSecurityProtocol } from '../store/useKafkaStore';
 import { KAFKA_SECRET_SENTINEL } from '../store/useKafkaStore';
 import { KafkaSaslFields } from './KafkaSaslFields';
-import { KAFKA_BROKER_FIELD_ID } from './shared';
+import { OptionSelect } from './OptionSelect';
+import {
+  ChipList,
+  FIELD_CLASS,
+  KAFKA_BROKER_FIELD_ID,
+  LabeledInput,
+  STORED_SECRET,
+} from './shared';
 
 const TLS_FILE_LABELS = {
   caPath: 'CA certificate file',
@@ -40,11 +42,13 @@ const SECURITY_PROTOCOLS: KafkaSecurityProtocol[] = [
 
 interface KafkaConnectionFormProps {
   connection: KafkaConnection;
+  /** Connected or trying to: the options are shown but locked. */
+  live: boolean;
   controller: KafkaConnectionFormController;
 }
 
 /** Desktop-only connection settings, separated from the Kafka message client. */
-export function KafkaConnectionForm({ connection, controller }: KafkaConnectionFormProps) {
+export function KafkaConnectionForm({ connection, live, controller }: KafkaConnectionFormProps) {
   const {
     updateConnection,
     updateAuth,
@@ -52,11 +56,6 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
     setBrokerDraft,
     tlsPassphraseDraft,
     setTlsPassphraseDraft,
-    registryPasswordDraft,
-    setRegistryPasswordDraft,
-    registryTokenDraft,
-    setRegistryTokenDraft,
-    patchRegistry,
     addBroker,
     removeBroker,
     pickTlsFile,
@@ -64,58 +63,19 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
   } = controller;
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
-  const registryWarning = connection.registry
-    ? registryTransportWarning(connection.registry)
-    : null;
+  const { securityProtocol, sasl, tls } = connection.auth;
+  const usesSasl = securityProtocol === 'SASL_PLAINTEXT' || securityProtocol === 'SASL_SSL';
+  const usesTls = securityProtocol === 'SSL' || securityProtocol === 'SASL_SSL';
 
   return (
-    <TabsContent value="connection" className="m-0 flex min-h-0 flex-1 flex-col">
-      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor={fid('name')} className="text-xs sp-label">
-              Connection name
-            </Label>
-            <Input
-              id={fid('name')}
-              value={connection.name}
-              onChange={(event) => updateConnection(connection.id, { name: event.target.value })}
-              className="h-8 text-xs"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={fid('client-id')} className="text-xs sp-label">
-              Client ID
-            </Label>
-            <Input
-              id={fid('client-id')}
-              value={connection.clientId}
-              onChange={(event) =>
-                updateConnection(connection.id, { clientId: event.target.value })
-              }
-              className="h-8 text-xs"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor={KAFKA_BROKER_FIELD_ID} className="text-xs sp-label">
-            Bootstrap brokers
-          </Label>
-          <div className="flex flex-wrap gap-1">
-            {connection.bootstrapBrokers.map((broker, index) => (
-              <Badge key={`${broker}-${index}`} variant="secondary" className="gap-1 font-mono">
-                {broker}
-                <button
-                  type="button"
-                  onClick={() => removeBroker(index)}
-                  aria-label={`Remove broker ${broker}`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
+    <OptionsPane>
+      <OptionsLock locked={live}>
+        <OptionField label="Bootstrap brokers" htmlFor={KAFKA_BROKER_FIELD_ID}>
+          <ChipList
+            items={connection.bootstrapBrokers}
+            removeLabel={(broker) => `Remove broker ${broker}`}
+            onRemove={removeBroker}
+          />
           <div className="flex gap-2">
             <VariableInput
               id={KAFKA_BROKER_FIELD_ID}
@@ -127,204 +87,189 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
               }}
               variableScope="request"
               placeholder="host:port"
-              className="h-8 text-xs font-mono"
+              className={FIELD_CLASS}
             />
-            <Button size="sm" variant="secondary" onClick={addBroker}>
-              Add
+            <Button variant="outline" onClick={addBroker} disabled={!brokerDraft.trim()}>
+              Add broker
             </Button>
           </div>
+        </OptionField>
+
+        <div className={OPTION_GRID}>
+          <OptionField label="Security protocol" htmlFor={fid('security')}>
+            <OptionSelect<KafkaSecurityProtocol>
+              id={fid('security')}
+              value={securityProtocol}
+              onValueChange={setSecurityProtocol}
+              options={SECURITY_PROTOCOLS.map((value) => ({ value, label: value }))}
+            />
+          </OptionField>
+          <LabeledInput
+            label="Client ID"
+            value={connection.clientId}
+            onValueChange={(clientId) => updateConnection(connection.id, { clientId })}
+          />
+          <LabeledInput
+            label="Connection name"
+            value={connection.name}
+            onValueChange={(name) => updateConnection(connection.id, { name })}
+          />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor={fid('security')} className="text-xs sp-label">
-            Security protocol
-          </Label>
-          <Select
-            value={connection.auth.securityProtocol}
-            onValueChange={(value) => setSecurityProtocol(value as KafkaSecurityProtocol)}
-          >
-            <SelectTrigger id={fid('security')} className="h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SECURITY_PROTOCOLS.map((protocol) => (
-                <SelectItem key={protocol} value={protocol}>
-                  {protocol}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {(connection.auth.securityProtocol === 'SASL_PLAINTEXT' ||
-          connection.auth.securityProtocol === 'SASL_SSL') &&
-          connection.auth.sasl && (
-            <KafkaSaslFields
-              connection={connection}
-              sasl={connection.auth.sasl}
-              controller={controller}
-            />
-          )}
-
-        {(connection.auth.securityProtocol === 'SASL_SSL' ||
-          connection.auth.securityProtocol === 'SSL') && (
-          <fieldset className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3 [&>legend+*]:clear-both">
-            <legend className="sp-label float-left mb-2 w-full text-xs">TLS</legend>
-            {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
-              <div key={field} className="flex gap-2">
-                <Input
-                  aria-label={TLS_FILE_LABELS[field]}
-                  value={connection.auth.tls?.[field] ?? ''}
-                  readOnly
-                  placeholder={field}
-                  className="h-8 text-xs font-mono"
-                />
-                <Button size="sm" variant="secondary" onClick={() => pickTlsFile(field)}>
-                  Browse
-                </Button>
-              </div>
-            ))}
-            <Input
-              type="password"
-              aria-label="Key passphrase"
-              value={tlsPassphraseDraft}
-              onChange={(event) => setTlsPassphraseDraft(event.target.value)}
-              placeholder={
-                connection.auth.tls?.passphrase === KAFKA_SECRET_SENTINEL
-                  ? 'Key passphrase (stored — leave blank to keep)'
-                  : 'Key passphrase (optional)'
-              }
-              className="h-8 text-xs font-mono"
-            />
-            <div className="flex items-center gap-2">
-              <Switch
-                id={fid('verify-cert')}
-                checked={connection.auth.tls?.rejectUnauthorized !== false}
-                onCheckedChange={(checked) =>
-                  updateAuth(connection.id, {
-                    ...connection.auth,
-                    tls: { ...(connection.auth.tls ?? {}), rejectUnauthorized: checked },
-                  })
-                }
-              />
-              <Label htmlFor={fid('verify-cert')} className="text-xs">
-                Verify server certificate
-              </Label>
-            </div>
-          </fieldset>
+        {usesSasl && sasl && (
+          <KafkaSaslFields connection={connection} sasl={sasl} controller={controller} />
         )}
 
-        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <div className="flex items-center justify-between">
-            <Label htmlFor={fid('registry')} className="text-xs sp-label">
-              Schema Registry
-            </Label>
-            <Switch
-              id={fid('registry')}
-              checked={!!connection.registry}
-              onCheckedChange={(checked) =>
-                updateConnection(connection.id, {
-                  registry: checked ? (connection.registry ?? { url: '' }) : undefined,
+        {usesTls && (
+          <OptionSection title="TLS">
+            <div className={OPTION_GRID}>
+              {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
+                <OptionField key={field} label={TLS_FILE_LABELS[field]} htmlFor={fid(field)}>
+                  <div className="flex gap-2">
+                    <Input
+                      id={fid(field)}
+                      value={tls?.[field] ?? ''}
+                      readOnly
+                      className={FIELD_CLASS}
+                    />
+                    <Button variant="outline" onClick={() => pickTlsFile(field)}>
+                      Choose file
+                    </Button>
+                  </div>
+                </OptionField>
+              ))}
+              <LabeledInput
+                label="Key passphrase"
+                type="password"
+                value={tlsPassphraseDraft}
+                onValueChange={setTlsPassphraseDraft}
+                placeholder={tls?.passphrase === KAFKA_SECRET_SENTINEL ? STORED_SECRET : undefined}
+              />
+            </div>
+            <OptionToggle
+              label="Verify server certificate"
+              checked={tls?.rejectUnauthorized !== false}
+              onChange={(rejectUnauthorized) =>
+                updateAuth(connection.id, {
+                  ...connection.auth,
+                  tls: { ...(tls ?? {}), rejectUnauthorized },
                 })
               }
             />
-          </div>
+          </OptionSection>
+        )}
+
+        <div className="space-y-2">
+          <OptionToggle
+            label="Schema Registry"
+            help="Decodes Avro, Protobuf and JSON Schema messages, and encodes the ones you produce. HTTPS uses the certificates and the TLS setting from Settings. Reconnect after you rotate a stored token."
+            checked={!!connection.registry}
+            onChange={(on) =>
+              updateConnection(connection.id, {
+                registry: on ? (connection.registry ?? { url: '' }) : undefined,
+              })
+            }
+          />
           {connection.registry && (
-            <>
-              <Input
-                aria-label="Schema Registry URL"
-                value={connection.registry.url}
-                onChange={(event) => patchRegistry({ url: event.target.value })}
-                placeholder="https://schema-registry:8081"
-                className="h-8 text-xs font-mono"
-              />
-              <Select
-                value={connection.registry.authType ?? 'basic'}
-                onValueChange={(value) => patchRegistry({ authType: value as 'basic' | 'bearer' })}
-              >
-                <SelectTrigger aria-label="Schema Registry auth" className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="basic">HTTP Basic</SelectItem>
-                  <SelectItem value="bearer">Bearer token</SelectItem>
-                </SelectContent>
-              </Select>
-              {connection.registry.authType === 'bearer' ? (
-                <SecretInput
-                  id="kafka-registry-bearer"
-                  value={
-                    isSecretHandle(connection.registry.bearerToken) ||
-                    isExternalSecretRef(connection.registry.bearerToken)
-                      ? connection.registry.bearerToken
-                      : registryTokenDraft
-                  }
-                  onChange={(next) => {
-                    if (isSecretHandle(next) || isExternalSecretRef(next)) {
-                      patchRegistry({ bearerToken: next });
-                      setRegistryTokenDraft('');
-                      return;
-                    }
-                    setRegistryTokenDraft(typeof next === 'string' ? next : next.value);
-                    const stored = connection.registry!.bearerToken;
-                    if (isSecretHandle(stored) || isExternalSecretRef(stored)) {
-                      patchRegistry({ bearerToken: undefined });
-                    }
-                  }}
-                  placeholder={
-                    connection.registry.bearerToken === KAFKA_SECRET_SENTINEL
-                      ? 'Token (stored — leave blank to keep)'
-                      : 'Bearer token'
-                  }
-                  storageLabel={`${connection.name} / schema registry token`}
-                  scope="kafka"
-                  className="text-xs"
-                />
-              ) : (
-                <>
-                  <Input
-                    aria-label="Schema Registry username"
-                    value={connection.registry.auth?.username ?? ''}
-                    onChange={(event) =>
-                      patchRegistry({
-                        auth: {
-                          ...(connection.registry!.auth ?? {}),
-                          username: event.target.value,
-                        },
-                      })
-                    }
-                    placeholder="Username (optional)"
-                    className="h-8 text-xs font-mono"
-                  />
-                  <Input
-                    type="password"
-                    aria-label="Schema Registry password"
-                    value={registryPasswordDraft}
-                    onChange={(event) => setRegistryPasswordDraft(event.target.value)}
-                    placeholder={
-                      connection.registry.auth?.password === KAFKA_SECRET_SENTINEL
-                        ? 'Password (stored — leave blank to keep)'
-                        : 'Password (optional)'
-                    }
-                    className="h-8 text-xs font-mono"
-                  />
-                </>
-              )}
-              {registryWarning && (
-                <p role="alert" className="text-xs text-warning">
-                  {registryWarning}
-                </p>
-              )}
-              <p className="text-sp-11 text-sp-muted">
-                Decodes Avro / Protobuf / JSON messages on consume and enables subject-based
-                produce. HTTPS honours Settings → Certificates (custom CA, client certificate) and
-                the TLS verification setting for the registry host. Credentials are resolved when
-                you connect — reconnect after rotating a stored token.
-              </p>
-            </>
+            <RegistryFields
+              connection={connection}
+              registry={connection.registry}
+              controller={controller}
+            />
           )}
         </div>
-      </Floater>
-    </TabsContent>
+      </OptionsLock>
+    </OptionsPane>
+  );
+}
+
+function RegistryFields({
+  connection,
+  registry,
+  controller,
+}: {
+  connection: KafkaConnection;
+  registry: KafkaRegistry;
+  controller: KafkaConnectionFormController;
+}) {
+  const {
+    patchRegistry,
+    registryPasswordDraft,
+    setRegistryPasswordDraft,
+    registryTokenDraft,
+    setRegistryTokenDraft,
+  } = controller;
+  const authId = useId();
+  const { bearerToken } = registry;
+  const hasTokenRef = isSecretHandle(bearerToken) || isExternalSecretRef(bearerToken);
+  const warning = registryTransportWarning(registry);
+
+  return (
+    <>
+      <div className={OPTION_GRID}>
+        <LabeledInput
+          label="Registry URL"
+          value={registry.url}
+          onValueChange={(url) => patchRegistry({ url })}
+          placeholder="https://schema-registry:8081"
+        />
+        <OptionField label="Registry auth" htmlFor={authId}>
+          <OptionSelect<'basic' | 'bearer'>
+            id={authId}
+            value={registry.authType ?? 'basic'}
+            onValueChange={(authType) => patchRegistry({ authType })}
+            options={[
+              { value: 'basic', label: 'Username and password' },
+              { value: 'bearer', label: 'Bearer token' },
+            ]}
+          />
+        </OptionField>
+        {registry.authType === 'bearer' ? (
+          <OptionField label="Registry token" htmlFor="kafka-registry-bearer">
+            <SecretInput
+              id="kafka-registry-bearer"
+              value={hasTokenRef ? bearerToken : registryTokenDraft}
+              onChange={(next) => {
+                if (isSecretHandle(next) || isExternalSecretRef(next)) {
+                  patchRegistry({ bearerToken: next });
+                  setRegistryTokenDraft('');
+                  return;
+                }
+                setRegistryTokenDraft(typeof next === 'string' ? next : next.value);
+                if (hasTokenRef) patchRegistry({ bearerToken: undefined });
+              }}
+              placeholder={bearerToken === KAFKA_SECRET_SENTINEL ? STORED_SECRET : undefined}
+              storageLabel={`${connection.name} / schema registry token`}
+              scope="kafka"
+              className="text-xs"
+            />
+          </OptionField>
+        ) : (
+          <>
+            <LabeledInput
+              label="Registry username"
+              value={registry.auth?.username ?? ''}
+              onValueChange={(username) =>
+                patchRegistry({ auth: { ...(registry.auth ?? {}), username } })
+              }
+            />
+            <LabeledInput
+              label="Registry password"
+              type="password"
+              value={registryPasswordDraft}
+              onValueChange={setRegistryPasswordDraft}
+              placeholder={
+                registry.auth?.password === KAFKA_SECRET_SENTINEL ? STORED_SECRET : undefined
+              }
+            />
+          </>
+        )}
+      </div>
+      {warning && (
+        <p role="alert" className="text-sp-12 text-warning">
+          {warning}
+        </p>
+      )}
+    </>
   );
 }

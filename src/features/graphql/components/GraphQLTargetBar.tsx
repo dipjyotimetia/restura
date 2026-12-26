@@ -1,9 +1,9 @@
-import { Code2, PanelLeft, Plug, PlugZap, Send } from 'lucide-react';
+import { Code2, Plug, PlugZap, Send } from 'lucide-react';
 import type * as React from 'react';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Floater, ProtoChip } from '@/components/ui/spatial';
+import { Floater } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -21,8 +21,6 @@ export interface GraphQLTargetBarProps {
   /** Verb from the selected operation ("Run query", "Run mutation", "Subscribe"). */
   runLabel: string;
   operationType: string | null | undefined;
-  /** Tooltip on the primary action (HTTP method or subscription transport). */
-  actionTitle: string;
   isSubscription: boolean;
   isSubscribed: boolean;
   isLoading: boolean;
@@ -33,9 +31,8 @@ export interface GraphQLTargetBarProps {
 }
 
 /**
- * GraphQL target bar: ProtoChip › method toggle › endpoint › unresolved chip ›
- * Schema toggle › code › PrimaryAction (Run / Cancel, or Subscribe / Unsubscribe),
- * in the same pill Floater as every other protocol.
+ * GraphQL target bar: method toggle, endpoint, unresolved chip, Schema toggle,
+ * code, then PrimaryAction (Run / Cancel, or Subscribe / Unsubscribe).
  */
 export function GraphQLTargetBar({
   url,
@@ -47,7 +44,6 @@ export function GraphQLTargetBar({
   onCode,
   runLabel,
   operationType,
-  actionTitle,
   isSubscription,
   isSubscribed,
   isLoading,
@@ -60,13 +56,9 @@ export function GraphQLTargetBar({
     <Floater
       radius="pill"
       elevation="float"
-      className="sp-target-bar flex items-center gap-2 px-2 h-11 min-w-0  shrink-0"
+      className="sp-target-bar flex items-center gap-2 px-2 h-11 min-w-0 shrink-0"
     >
-      <ProtoChip protocol="GraphQL" />
       {methodToggle}
-      <span className="text-sp-dim font-mono text-sp-13 select-none shrink-0" aria-hidden="true">
-        ›
-      </span>
       <VariableUrlInput
         value={url}
         onValueChange={onUrlChange}
@@ -81,52 +73,47 @@ export function GraphQLTargetBar({
         type="button"
         onClick={onToggleSchema}
         aria-pressed={showSchema}
-        title={showSchema ? 'Hide schema' : 'Browse schema'}
         className={cn(
-          'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sp-btn text-sp-12 font-medium shrink-0 transition-colors',
+          'inline-flex items-center h-7 px-2.5 rounded-sp-btn text-sp-12 font-medium shrink-0 transition-colors',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40',
           showSchema
             ? 'bg-sp-active text-sp-text'
             : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
         )}
       >
-        <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
         Schema
       </button>
       <TargetBarIconButton
         onClick={onCode}
         label="Generate code"
-        title="Export this operation as cURL / JavaScript / Python"
         icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
       />
-      <span className="contents" title={actionTitle}>
-        {isSubscription ? (
-          <PrimaryAction
-            state={isSubscribed ? 'live' : 'idle'}
-            label={runLabel}
-            icon={<Plug className="h-3.5 w-3.5" aria-hidden="true" />}
-            onAction={onSubscribe}
-            onDisconnect={onUnsubscribe}
-            liveLabel="Unsubscribe"
-            liveIcon={<PlugZap className="h-3.5 w-3.5" aria-hidden="true" />}
-            disabled={!url}
-          />
-        ) : (
-          <PrimaryAction
-            state={isLoading ? 'busy' : 'idle'}
-            label={runLabel}
-            icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-            shortcut={modLabel('↵')}
-            onAction={onSend}
-            onCancel={onCancel}
-            disabled={!url}
-            ariaLabel={{
-              idle: `Send GraphQL ${operationType === 'mutation' ? 'mutation' : 'query'}`,
-              busy: 'Cancel GraphQL query',
-            }}
-          />
-        )}
-      </span>
+      {isSubscription ? (
+        <PrimaryAction
+          state={isSubscribed ? 'live' : 'idle'}
+          label={runLabel}
+          icon={<Plug className="h-3.5 w-3.5" aria-hidden="true" />}
+          onAction={onSubscribe}
+          onDisconnect={onUnsubscribe}
+          liveLabel="Unsubscribe"
+          liveIcon={<PlugZap className="h-3.5 w-3.5" aria-hidden="true" />}
+          disabled={!url}
+        />
+      ) : (
+        <PrimaryAction
+          state={isLoading ? 'busy' : 'idle'}
+          label={runLabel}
+          icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+          shortcut={modLabel('↵')}
+          onAction={onSend}
+          onCancel={onCancel}
+          disabled={!url}
+          ariaLabel={{
+            idle: `Send GraphQL ${operationType === 'mutation' ? 'mutation' : 'query'}`,
+            busy: 'Cancel GraphQL query',
+          }}
+        />
+      )}
     </Floater>
   );
 }

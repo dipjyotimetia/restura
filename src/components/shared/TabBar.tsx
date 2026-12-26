@@ -1,4 +1,4 @@
-import { ChevronDown, Pin, PinOff, Plus, X } from 'lucide-react';
+import { Pin, PinOff, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -20,7 +20,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { Floater, ProtoChip } from '@/components/ui/spatial';
+import { ProtoChip } from '@/components/ui/spatial';
 import {
   Tooltip,
   TooltipContent,
@@ -34,7 +34,6 @@ import {
   saveTabBackToCollection,
 } from '@/features/collections/lib/saveBack';
 import { liveTabIds, useLiveTabIds } from '@/features/registry/liveConnections';
-import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { focusAndSelect, useAfterMenuClose } from '@/hooks/useAfterMenuClose';
 import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { shortcutHint } from '@/lib/shared/shortcuts';
@@ -43,8 +42,9 @@ import { cn } from '@/lib/shared/utils';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
+import { ShortcutTooltip } from './ChromeControls';
 import { SaveToCollectionDialog } from './LazySaveToCollectionDialog';
-import { keepChipInView } from './lib/keepInView';
+import { cutsLeft, keepChipInView } from './lib/keepInView';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
 import { openBlankTab } from './lib/openBlankTab';
 import {
@@ -52,14 +52,14 @@ import {
   CLOSE_ACTIVE_TAB_EVENT,
   canMoveTab,
   moveTab,
+  tabAccessibleName,
   tabChipProtocol,
   tabDisplayName,
   tabsClosedBy,
   useSocketTabTitles,
 } from './lib/tabStrip';
 import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
-import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
-import { ShortcutTooltip } from './TopBar';
+import { STRIP_BUTTON, TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
 
 // Tablists own only tabs: chip buttons are mouse-only (keys: Delete; Shift+F10 menu).
 const CHIP_ACTION = { 'aria-hidden': true, tabIndex: -1 } as const;
@@ -79,20 +79,10 @@ interface TabStripProps {
 }
 
 /**
- * Spatial Depth tab strip — replaces the legacy underlined-tab bar.
- *
- * Behaviour preserved from the previous implementation:
- *   - drag-and-drop reorder (native HTML5 DnD)
- *   - context menu (rename / save / duplicate / close / close others / close all)
- *   - inline rename on double-click
- *   - dirty indicator (dot + save-back affordance when bound to a collection)
- *   - keyboard navigation (arrow-left/right to switch, Delete to close)
- *   - new-tab dropdown at the right edge
- *
- * Visual contract from the design handoff (§5):
- *   - Floater(pill, float), padded 4 px, horizontal scroll on overflow
- *   - Per-tab: ProtoChip + name (max ~130px) + dirty dot + × close
- *   - Active tab: `bg-sp-active` + inset 1px ring of accent glow
+ * The open requests: drag or the menu to reorder, double-click to rename, a dot
+ * for unsaved changes, arrow keys to switch and Delete to close. The new-request
+ * and all-tabs buttons follow the last tab, so the row's far end stays free for
+ * the environment switch.
  */
 export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const tabs = useRequestStore((s) => s.tabs);
@@ -141,7 +131,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     return keepChipInView(node);
   }, []);
   const focusActiveOnSwitch = useRef(false);
-  const fadeRef = useOverflowFade<HTMLDivElement>();
+  const fadeRef = useOverflowFade<HTMLDivElement>(cutsLeft);
   // Track overflow so the "all tabs" dropdown only appears when tabs are cropped.
   const [isOverflowing, stripRef] = useOverflowing(fadeRef);
   const liveIds = useLiveTabIds(tabs.map((t) => t.id));
@@ -152,7 +142,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     // Arrow-key navigation moves focus with the selection (roving tabindex).
     if (focusActiveOnSwitch.current) {
       focusActiveOnSwitch.current = false;
-      activeTabRef.current?.focus();
+      activeTabRef.current?.focus({ preventScroll: true });
     }
   }, [activeTabId]);
 
@@ -217,404 +207,360 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
 
   return (
     <>
-      <div className="shrink-0 flex items-center gap-1">
-        <Floater
-          radius="panel"
-          elevation="none"
-          className="flex min-w-0 flex-1 items-center gap-1 pl-pane pr-1 pt-0.5 pb-1"
-        >
-          {/*
-            tablist wraps the request tabs. New-request stays a sibling (not a
-            tablist child). Each chip still pairs role=tab with close/save
-            controls — a closable-tabs compromise; Delete closes the focused tab.
-          */}
-          <div
-            ref={stripRef}
-            role="tablist"
-            aria-label="Request tabs"
-            className={cn(
-              'flex min-w-0 flex-1 items-center gap-1 p-px',
-              // Horizontal scroll fallback when many tabs are open. We
-              // intentionally hide the scrollbar — overflow is signalled by
-              // the sp-scroll-fade edge masks on the cropped side.
-              'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade scroll-px-7'
-            )}
-            // Mouse wheels only scroll vertically; map that onto the strip's
-            // horizontal overflow so cropped tabs are reachable without a trackpad.
-            onWheel={(e) => {
-              const el = e.currentTarget;
-              if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-              if (el.scrollWidth <= el.clientWidth) return;
-              el.scrollLeft += e.deltaY;
-            }}
-            onKeyDown={(e) => {
-              // Only tab chips: keys bubbling from the rename input or portalled menus must not close tabs.
-              const target = e.target as HTMLElement | null;
-              if (target?.getAttribute?.('role') !== 'tab') return;
-              const idx = tabs.findIndex((t) => t.id === activeTabId);
-              if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                const next = tabs[(idx + 1) % tabs.length];
-                if (next) {
-                  focusActiveOnSwitch.current = true;
-                  switchTab(next.id);
-                }
-              } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
-                if (prev) {
-                  focusActiveOnSwitch.current = true;
-                  switchTab(prev.id);
-                }
-              } else if (e.key === 'Delete' && activeTabId) {
-                e.preventDefault();
-                requestClose(activeTabId);
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {/*
+          tablist wraps the request tabs. New-request stays a sibling (not a
+          tablist child). Each chip still pairs role=tab with close/save
+          controls — a closable-tabs compromise; Delete closes the focused tab.
+        */}
+        <div
+          ref={stripRef}
+          role="tablist"
+          aria-label="Request tabs"
+          className={cn(
+            'flex min-w-0 items-center gap-1 p-px pr-[calc(1px+var(--strip-end,0px))]',
+            // Horizontal scroll fallback when many tabs are open. We
+            // intentionally hide the scrollbar — overflow is signalled by
+            // the sp-scroll-fade edge masks on the cropped side.
+            'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade'
+          )}
+          // Mouse wheels only scroll vertically; map that onto the strip's
+          // horizontal overflow so cropped tabs are reachable without a trackpad.
+          onWheel={(e) => {
+            const el = e.currentTarget;
+            if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            if (el.scrollWidth <= el.clientWidth) return;
+            el.scrollLeft += e.deltaY;
+          }}
+          onKeyDown={(e) => {
+            // Only tab chips: keys bubbling from the rename input or portalled menus must not close tabs.
+            const target = e.target as HTMLElement | null;
+            if (target?.getAttribute?.('role') !== 'tab') return;
+            const idx = tabs.findIndex((t) => t.id === activeTabId);
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              const next = tabs[(idx + 1) % tabs.length];
+              if (next) {
+                focusActiveOnSwitch.current = true;
+                switchTab(next.id);
               }
-            }}
-          >
-            {tabs.map((tab, tabIndex) => {
-              const isActive = tab.id === activeTabId;
-              const isRenaming = tab.id === renamingTabId;
-              const { savedRequestId } = tab;
-              const displayName = tabDisplayName(tab);
-              const saveBlockedReason = saveToCollectionBlockedReason(tab);
-              const isLive = liveIds.includes(tab.id);
-              const chipProtocol = tabChipProtocol(tab);
-              // The visible dots are aria-hidden; their meaning rides the tab's name.
-              const accessibleName = [
-                displayName,
-                tab.pinned ? 'pinned' : null,
-                tab.isDirty ? 'unsaved changes' : null,
-                isLive ? 'live connection' : null,
-              ]
-                .filter(Boolean)
-                .join(', ');
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+              if (prev) {
+                focusActiveOnSwitch.current = true;
+                switchTab(prev.id);
+              }
+            } else if (e.key === 'Delete' && activeTabId) {
+              e.preventDefault();
+              requestClose(activeTabId);
+            }
+          }}
+        >
+          {tabs.map((tab, tabIndex) => {
+            const isActive = tab.id === activeTabId;
+            const isRenaming = tab.id === renamingTabId;
+            const { savedRequestId } = tab;
+            const displayName = tabDisplayName(tab);
+            const saveBlockedReason = saveToCollectionBlockedReason(tab);
+            const isLive = liveIds.includes(tab.id);
+            const chipProtocol = tabChipProtocol(tab);
 
-              return (
-                <ContextMenu key={tab.id}>
-                  <ContextMenuTrigger asChild>
-                    <div
-                      // Middle-click closes, as in browsers and editors.
-                      onAuxClick={(e) => {
-                        if (e.button !== 1) return;
-                        e.preventDefault();
-                        requestClose(tab.id);
-                      }}
-                      className={cn(
-                        'group relative inline-flex items-center gap-1.5 shrink-0',
-                        'rounded-sp-btn px-2.5 py-1.5 transition-colors border border-transparent',
-                        isActive
-                          ? 'sp-lozenge text-sp-text'
-                          : 'bg-sp-pane text-sp-muted hover:text-sp-text hover:bg-sp-solid'
-                      )}
-                    >
-                      {isRenaming ? (
-                        <input
-                          ref={focusAndSelect}
-                          value={renameValue}
-                          onChange={(e) => setRenameValue(e.target.value)}
-                          onBlur={commitRename}
-                          onKeyDown={(e) => {
-                            const chip = e.currentTarget.parentElement;
-                            handleRenameKeys(e, {
-                              commit: commitRename,
-                              cancel: cancelRename,
-                              focusTarget: () => chip?.querySelector<HTMLElement>('[role="tab"]'),
-                            });
-                          }}
-                          className={cn(
-                            'h-5 rounded-sp-chip bg-sp-field px-1 outline-none! ring-1 ring-sp-accent',
-                            'text-sp-text text-sp-12 font-sans',
-                            'min-w-[8ch] max-w-[130px]'
-                          )}
-                          aria-label="Rename request"
-                        />
-                      ) : (
-                        <button
-                          ref={isActive ? activeRef : undefined}
-                          type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          aria-label={accessibleName}
-                          aria-keyshortcuts="Delete Shift+F10"
-                          tabIndex={isActive ? 0 : -1}
-                          onClick={() => switchTab(tab.id)}
-                          onKeyDown={(e) => {
-                            // Ctrl/Cmd+Enter sends the request.
-                            if (e.ctrlKey || e.metaKey) return;
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              switchTab(tab.id);
-                            }
-                          }}
-                          draggable
-                          onDragStart={(e) => {
-                            setDraggingId(tab.id);
-                            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
+            return (
+              <ContextMenu key={tab.id}>
+                <ContextMenuTrigger asChild>
+                  <div
+                    // Middle-click closes, as in browsers and editors.
+                    onAuxClick={(e) => {
+                      if (e.button !== 1) return;
+                      e.preventDefault();
+                      requestClose(tab.id);
+                    }}
+                    className={cn(
+                      'group relative inline-flex items-center gap-1.5 shrink-0',
+                      'rounded-sp-btn py-1.5 pl-2.5 transition-colors border border-transparent',
+                      'has-[[role=tab]:focus-visible]:outline-2 has-[[role=tab]:focus-visible]:-outline-offset-2 has-[[role=tab]:focus-visible]:outline-sp-accent',
+                      tab.pinned ? 'pr-2.5' : 'pr-7',
+                      isActive
+                        ? 'sp-lozenge text-sp-text'
+                        : 'bg-sp-pane text-sp-muted hover:text-sp-text hover:bg-sp-solid'
+                    )}
+                  >
+                    {isRenaming ? (
+                      <input
+                        ref={focusAndSelect}
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onBlur={commitRename}
+                        onKeyDown={(e) => {
+                          const chip = e.currentTarget.parentElement;
+                          handleRenameKeys(e, {
+                            commit: commitRename,
+                            cancel: cancelRename,
+                            focusTarget: () => chip?.querySelector<HTMLElement>('[role="tab"]'),
+                          });
+                        }}
+                        className={cn(
+                          'h-5 rounded-sp-chip bg-sp-field px-1 outline-none! ring-1 ring-sp-accent',
+                          'text-sp-text text-sp-12 font-sans',
+                          'min-w-[8ch] max-w-[130px]'
+                        )}
+                        aria-label="Rename request"
+                      />
+                    ) : (
+                      <button
+                        ref={isActive ? activeRef : undefined}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-label={tabAccessibleName(tab, isLive)}
+                        aria-keyshortcuts="Delete Shift+F10"
+                        tabIndex={isActive ? 0 : -1}
+                        onClick={() => switchTab(tab.id)}
+                        onKeyDown={(e) => {
+                          // Ctrl/Cmd+Enter sends the request.
+                          if (e.ctrlKey || e.metaKey) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            if (!draggingId || draggingId === tab.id) return;
-                            const ids = tabs.map((t) => t.id);
-                            const fromIdx = ids.indexOf(draggingId);
-                            const toIdx = ids.indexOf(tab.id);
-                            if (fromIdx === -1 || toIdx === -1) return;
-                            ids.splice(fromIdx, 1);
-                            ids.splice(toIdx, 0, draggingId);
-                            reorderTabs(ids);
-                            setDraggingId(null);
+                            switchTab(tab.id);
+                          }
+                        }}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingId(tab.id);
+                          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (!draggingId || draggingId === tab.id) return;
+                          const ids = tabs.map((t) => t.id);
+                          const fromIdx = ids.indexOf(draggingId);
+                          const toIdx = ids.indexOf(tab.id);
+                          if (fromIdx === -1 || toIdx === -1) return;
+                          ids.splice(fromIdx, 1);
+                          ids.splice(toIdx, 0, draggingId);
+                          reorderTabs(ids);
+                          setDraggingId(null);
+                        }}
+                        onDragEnd={() => setDraggingId(null)}
+                        // The focus ring goes round the whole chip, not round the label.
+                        className="inline-flex min-w-0 items-center gap-2 text-left outline-none!"
+                      >
+                        {tab.pinned && (
+                          <Pin
+                            aria-hidden="true"
+                            data-testid="tab-pin-icon"
+                            className="size-3 shrink-0 -rotate-45 text-sp-accent"
+                          />
+                        )}
+                        <ProtoChip protocol={chipProtocol} />
+                        <span
+                          className="truncate font-sans text-sp-12"
+                          style={{ maxWidth: 130 }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            switchTab(tab.id);
+                            startRename(tab.id, tab.request.name);
                           }}
-                          onDragEnd={() => setDraggingId(null)}
-                          className="inline-flex min-w-0 items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                          title={displayName}
                         >
-                          {tab.pinned && (
-                            <Pin
-                              aria-hidden="true"
-                              data-testid="tab-pin-icon"
-                              className="size-3 shrink-0 -rotate-45 text-sp-accent"
-                            />
-                          )}
-                          {!isActive && <ProtoChip protocol={chipProtocol} />}
-                          <span
-                            className="truncate font-sans text-sp-12"
-                            style={{ maxWidth: 130 }}
-                            onDoubleClick={(e) => {
-                              e.stopPropagation();
-                              switchTab(tab.id);
-                              startRename(tab.id, tab.request.name);
-                            }}
-                            title={displayName}
-                          >
-                            {displayName}
-                          </span>
+                          {displayName}
+                        </span>
 
-                          {/* Dirty dot — only when truly unsaved (no bound saved
+                        {/* Dirty dot — only when truly unsaved (no bound saved
                             request). When there is a bound request, the adjacent
                             save button exposes that action independently. */}
-                          {isLive && (
-                            <span
-                              aria-hidden="true"
-                              title="Live connection"
-                              data-testid="tab-live-dot"
-                              className="block size-[6px] rounded-full bg-success shrink-0"
-                            />
-                          )}
-
-                          {tab.isDirty && !tab.savedRequestId && (
-                            <span
-                              aria-hidden="true"
-                              className="block size-[5px] rounded-full sp-accent-glow shrink-0"
-                              style={{ background: 'var(--sp-accent)' }}
-                            />
-                          )}
-                        </button>
-                      )}
-
-                      {isActive && !isRenaming && (
-                        <ProtocolPicker
-                          exclude={[tabMode(tab)]}
-                          onSelect={(mode) => handleOpenAs(tab, mode)}
-                          trigger={
-                            <button
-                              type="button"
-                              {...CHIP_ACTION}
-                              aria-label={`Open as another protocol (current: ${MODE_DESCRIPTORS[tabMode(tab)].label})`}
-                              className="order-first -ml-1 inline-flex items-center gap-0.5 rounded-sp-chip pr-0.5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                            >
-                              <ProtoChip protocol={chipProtocol} />
-                              <ChevronDown className="size-3 text-sp-muted" aria-hidden="true" />
-                            </button>
-                          }
-                        />
-                      )}
-                      {tab.isDirty && savedRequestId && (
-                        <button
-                          type="button"
-                          {...CHIP_ACTION}
-                          aria-label="Save changes to collection"
-                          title="Save changes"
-                          onClick={() => handleSaveBack(tab.id, savedRequestId)}
-                          // 16px hit target around the 5px dot.
-                          className="-mx-1 inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                        >
+                        {isLive && (
                           <span
                             aria-hidden="true"
-                            className="block size-[5px] rounded-full sp-accent-glow"
+                            title="Live connection"
+                            data-testid="tab-live-dot"
+                            className="block size-[6px] rounded-full bg-success shrink-0"
+                          />
+                        )}
+
+                        {tab.isDirty && !tab.savedRequestId && (
+                          <span
+                            aria-hidden="true"
+                            className="block size-[5px] rounded-full bg-sp-accent-fill shrink-0"
                             style={{ background: 'var(--sp-accent)' }}
                           />
-                        </button>
-                      )}
-
-                      {/* Pinned tabs drop the hover X so a stray click can't close
-                        them; Close stays in the context menu and on middle-click. */}
-                      {!tab.pinned && (
-                        <button
-                          type="button"
-                          aria-label={`close ${displayName}`}
-                          {...CHIP_ACTION}
-                          onClick={() => requestClose(tab.id)}
-                          className={cn(
-                            'inline-flex shrink-0 items-center justify-center size-4 pointer-coarse:size-7 rounded-sp-chip',
-                            'text-sp-muted hover:text-sp-text',
-                            'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                            isActive
-                              ? '-mr-1 opacity-70 hover:opacity-100 hover:bg-sp-hover'
-                              : // Inactive: overlaid (width never changes on hover); opaque
-                                // fill hides the title beneath.
-                                'absolute right-1 top-1/2 -translate-y-1/2 bg-sp-solid hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-coarse:hidden pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
-                          )}
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
-                    <ContextMenuItem
-                      onClick={() => {
-                        switchTab(tab.id);
-                        menu.afterClose(() => startRename(tab.id, tab.request.name));
-                      }}
-                    >
-                      Rename
-                    </ContextMenuItem>
-                    {saveBlockedReason ? (
-                      // Disabled items swallow pointer events, so the tooltip
-                      // hangs off a wrapper that still receives hover/focus.
-                      <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="block" tabIndex={-1}>
-                              <ContextMenuItem disabled aria-description={saveBlockedReason}>
-                                Save to collection…
-                                <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
-                                  Not supported yet
-                                </span>
-                              </ContextMenuItem>
-                            </span>
-                          </TooltipTrigger>
-                          {/* Portalled: the menu content clips overflow. */}
-                          <TooltipPortal>
-                            <TooltipContent side="right" className="max-w-[260px]">
-                              {saveBlockedReason}
-                            </TooltipContent>
-                          </TooltipPortal>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : (
-                      <ContextMenuItem onClick={() => openSaveDialog(tab.id)}>
-                        Save to collection…
-                      </ContextMenuItem>
+                        )}
+                      </button>
                     )}
-                    {/* Connection-preset edits (Kafka / MQTT / WebSocket /
+
+                    {tab.isDirty && savedRequestId && (
+                      <button
+                        type="button"
+                        {...CHIP_ACTION}
+                        aria-label="Save changes to collection"
+                        title="Save changes"
+                        onClick={() => handleSaveBack(tab.id, savedRequestId)}
+                        // 16px hit target around the 5px dot.
+                        className="-mx-1 inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="block size-[5px] rounded-full bg-sp-accent-fill"
+                          style={{ background: 'var(--sp-accent)' }}
+                        />
+                      </button>
+                    )}
+
+                    {/* Pinned tabs drop the X so a stray click can't close
+                        them; Close stays in the context menu and on middle-click. */}
+                    {!tab.pinned && (
+                      <button
+                        type="button"
+                        aria-label={`close ${displayName}`}
+                        {...CHIP_ACTION}
+                        onClick={() => requestClose(tab.id)}
+                        className={cn(
+                          // In room the tab always keeps for it, so neither
+                          // selecting nor hovering a tab moves its neighbours.
+                          'absolute right-1.5 top-1/2 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sp-chip pointer-coarse:right-0.5 pointer-coarse:size-7',
+                          'text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text',
+                          'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                          !isActive &&
+                            'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:hidden'
+                        )}
+                      >
+                        <X className="size-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
+                  <ContextMenuItem
+                    onClick={() => {
+                      switchTab(tab.id);
+                      menu.afterClose(() => startRename(tab.id, tab.request.name));
+                    }}
+                  >
+                    Rename
+                  </ContextMenuItem>
+                  {saveBlockedReason ? (
+                    // Disabled items swallow pointer events, so the tooltip
+                    // hangs off a wrapper that still receives hover/focus.
+                    <TooltipProvider delayDuration={200}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="block" tabIndex={-1}>
+                            <ContextMenuItem disabled aria-description={saveBlockedReason}>
+                              Save to collection…
+                              <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
+                                Not supported yet
+                              </span>
+                            </ContextMenuItem>
+                          </span>
+                        </TooltipTrigger>
+                        {/* Portalled: the menu content clips overflow. */}
+                        <TooltipPortal>
+                          <TooltipContent side="right" className="max-w-[260px]">
+                            {saveBlockedReason}
+                          </TooltipContent>
+                        </TooltipPortal>
+                      </Tooltip>
+                    </TooltipProvider>
+                  ) : (
+                    <ContextMenuItem onClick={() => openSaveDialog(tab.id)}>
+                      Save to collection…
+                    </ContextMenuItem>
+                  )}
+                  {/* Connection-preset edits (Kafka / MQTT / WebSocket /
                       Socket.IO) live in the connection store and never mark
                       the tab dirty, so a preset-linked tab can always save
                       (#984, #1209). */}
-                    {(tab.isDirty || isConnectionPresetTab(tab)) && savedRequestId && (
-                      <ContextMenuItem onClick={() => handleSaveBack(tab.id, savedRequestId)}>
-                        Save changes
-                      </ContextMenuItem>
+                  {(tab.isDirty || isConnectionPresetTab(tab)) && savedRequestId && (
+                    <ContextMenuItem onClick={() => handleSaveBack(tab.id, savedRequestId)}>
+                      Save changes
+                    </ContextMenuItem>
+                  )}
+                  <ContextMenuSeparator />
+                  <ContextMenuItem className="gap-2" onClick={() => togglePinTab(tab.id)}>
+                    {tab.pinned ? (
+                      <PinOff className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <Pin className="size-3.5" aria-hidden="true" />
                     )}
-                    <ContextMenuSeparator />
-                    <ContextMenuItem className="gap-2" onClick={() => togglePinTab(tab.id)}>
-                      {tab.pinned ? (
-                        <PinOff className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <Pin className="size-3.5" aria-hidden="true" />
-                      )}
-                      {tab.pinned ? 'Unpin tab' : 'Pin tab'}
-                    </ContextMenuItem>
-                    <ContextMenuItem onClick={() => duplicateTab(tab.id)}>
-                      Duplicate
-                    </ContextMenuItem>
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>Open as…</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>
-                        <ProtocolMenuItems
-                          item={ContextMenuItem}
-                          exclude={[tabMode(tab)]}
-                          onSelect={(mode) => handleOpenAs(tab, mode)}
-                          hint={(mode) =>
-                            carriesUrl(mode) ? null : (
-                              <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
-                                URL not carried
-                              </span>
-                            )
-                          }
-                        />
-                      </ContextMenuSubContent>
-                    </ContextMenuSub>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem
-                      disabled={!canMoveTab(tabs, tabIndex, -1)}
-                      onClick={() => moveTab(tab.id, -1)}
-                    >
-                      Move left
-                      <MenuShortcut id="move-tab-left" />
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={!canMoveTab(tabs, tabIndex, 1)}
-                      onClick={() => moveTab(tab.id, 1)}
-                    >
-                      Move right
-                      <MenuShortcut id="move-tab-right" />
-                    </ContextMenuItem>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onClick={() => requestClose(tab.id)}>Close</ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={tabsClosedBy(tabs, { kind: 'others', id: tab.id }).length === 0}
-                      onClick={() => requestBulkClose({ kind: 'others', id: tab.id })}
-                    >
-                      Close others
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={tabsClosedBy(tabs, { kind: 'right', id: tab.id }).length === 0}
-                      onClick={() => requestBulkClose({ kind: 'right', id: tab.id })}
-                    >
-                      Close tabs to the right
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={tabsClosedBy(tabs, { kind: 'all' }).length === 0}
-                      onClick={() => requestBulkClose({ kind: 'all' })}
-                    >
-                      Close all
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
-            })}
-          </div>
-
-          {/* Opens the protocol picker; the new-tab shortcut goes straight to
-              HTTP. The span carries the tooltip, so its data-state can't
-              overwrite the menu trigger's. sideOffset clears the floater's
-              bottom edge so the menu never overlaps the strip. */}
-          <ShortcutTooltip label="New request" shortcutId="new-tab" suppressed={newMenuOpen}>
-            <span className="ml-0.5 inline-flex shrink-0">
-              <ProtocolPicker
-                onSelect={handleNewTab}
-                onOpenChange={setNewMenuOpen}
-                sideOffset={10}
-                trigger={
-                  <button
-                    type="button"
-                    aria-label="New request"
-                    className={cn(
-                      'inline-flex h-7 items-center justify-center gap-1 rounded-sp-btn px-2',
-                      'text-sp-muted hover:bg-sp-hover hover:text-sp-text transition-colors',
-                      'data-[state=open]:bg-sp-hover data-[state=open]:text-sp-text',
-                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                    )}
+                    {tab.pinned ? 'Unpin tab' : 'Pin tab'}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => duplicateTab(tab.id)}>Duplicate</ContextMenuItem>
+                  <ContextMenuSub>
+                    <ContextMenuSubTrigger>Open as…</ContextMenuSubTrigger>
+                    <ContextMenuSubContent>
+                      <ProtocolMenuItems
+                        item={ContextMenuItem}
+                        exclude={[tabMode(tab)]}
+                        onSelect={(mode) => handleOpenAs(tab, mode)}
+                        hint={(mode) =>
+                          carriesUrl(mode) ? null : (
+                            <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
+                              URL not carried
+                            </span>
+                          )
+                        }
+                      />
+                    </ContextMenuSubContent>
+                  </ContextMenuSub>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    disabled={!canMoveTab(tabs, tabIndex, -1)}
+                    onClick={() => moveTab(tab.id, -1)}
                   >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                    <ChevronDown className="size-3" aria-hidden="true" />
-                  </button>
-                }
-              />
-            </span>
-          </ShortcutTooltip>
-        </Floater>
+                    Move left
+                    <MenuShortcut id="move-tab-left" />
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={!canMoveTab(tabs, tabIndex, 1)}
+                    onClick={() => moveTab(tab.id, 1)}
+                  >
+                    Move right
+                    <MenuShortcut id="move-tab-right" />
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onClick={() => requestClose(tab.id)}>Close</ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={tabsClosedBy(tabs, { kind: 'others', id: tab.id }).length === 0}
+                    onClick={() => requestBulkClose({ kind: 'others', id: tab.id })}
+                  >
+                    Close others
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={tabsClosedBy(tabs, { kind: 'right', id: tab.id }).length === 0}
+                    onClick={() => requestBulkClose({ kind: 'right', id: tab.id })}
+                  >
+                    Close tabs to the right
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={tabsClosedBy(tabs, { kind: 'all' }).length === 0}
+                    onClick={() => requestBulkClose({ kind: 'all' })}
+                  >
+                    Close all
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
+            );
+          })}
+        </div>
+
+        {/* Opens the protocol picker; the new-tab shortcut goes straight to
+            HTTP. The span carries the tooltip, so its data-state can't
+            overwrite the menu trigger's. */}
+        <ShortcutTooltip label="New request" shortcutId="new-tab" suppressed={newMenuOpen}>
+          <span className="inline-flex shrink-0">
+            <ProtocolPicker
+              onSelect={handleNewTab}
+              onOpenChange={setNewMenuOpen}
+              trigger={
+                <button type="button" aria-label="New request" className={STRIP_BUTTON}>
+                  <Plus className="size-4" aria-hidden="true" />
+                </button>
+              }
+            />
+          </span>
+        </ShortcutTooltip>
 
         {isOverflowing && tabs.length > 1 && (
           <TabBarOverflowMenu
@@ -642,9 +588,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                 {pendingTab?.isDirty && (
                   <p>This request has unsaved changes that will be lost if you close it.</p>
                 )}
-                {pendingIsLive && (
-                  <p>This tab has a live connection — closing it will disconnect.</p>
-                )}
+                {pendingIsLive && <p>Closing this tab ends its live connection.</p>}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -671,14 +615,14 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     }
                   }}
                 >
-                  {pendingTab.savedRequestId ? 'Save & close' : 'Save…'}
+                  {pendingTab.savedRequestId ? 'Save and close tab' : 'Save to collection…'}
                 </AlertDialogAction>
               )}
             <AlertDialogAction
               onClick={() => pendingTab && closeTab(pendingTab.id)}
               variant="destructive"
             >
-              {pendingTab?.isDirty ? 'Discard' : 'Disconnect & close'}
+              {pendingTab?.isDirty ? 'Close without saving' : 'Close tab'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -724,7 +668,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               onClick={() => pendingBulkClose && runBulkClose(pendingBulkClose)}
               variant="destructive"
             >
-              {bulkDirtyTabs.length > 0 ? 'Discard & close' : 'Disconnect & close'}
+              {`Close ${bulkClosing.length} ${bulkClosing.length === 1 ? 'tab' : 'tabs'}`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

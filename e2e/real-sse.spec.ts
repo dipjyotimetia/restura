@@ -8,21 +8,21 @@ import { switchMode } from './utils/selectors';
  * (no custom headers) or fetch+stream (with headers).
  */
 test.describe('Real SSE server', () => {
-  test('UI connects, receives 3 events, and shows the count', async ({ app: page, servers }) => {
+  test('UI connects, and shows the 3 events it receives', async ({ app: page, servers }) => {
     await switchMode(page, 'sse');
 
     const urlField = page.getByPlaceholder('https://echo.restura.dev/sse');
     await urlField.fill(`${servers.http.url}/stream/sse`);
 
-    await page.getByRole('button', { name: 'Start SSE stream' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-    // The renderer's onmessage handler converts each event into a `message`
-    // badge. Wait until at least three of those are present.
-    const messageBadges = page
-      .locator('div')
+    // Each event is a row of the log, named by its event type.
+    const events = page
+      .getByRole('log', { name: 'SSE events' })
+      .getByRole('listitem')
       .filter({ has: page.getByText('message', { exact: true }) });
     await expect
-      .poll(async () => await messageBadges.count(), { timeout: 10_000 })
+      .poll(async () => await events.count(), { timeout: 10_000 })
       .toBeGreaterThanOrEqual(3);
 
     expect(
@@ -31,7 +31,7 @@ test.describe('Real SSE server', () => {
 
     // Tear down to stop EventSource reconnect noise before teardown.
     await page
-      .getByRole('button', { name: 'Stop SSE stream' })
+      .getByRole('button', { name: /^(Cancel|Disconnect)$/ })
       .first()
       .click()
       .catch(() => {});
@@ -46,10 +46,10 @@ test.describe('Real SSE server', () => {
       .getByPlaceholder('https://echo.restura.dev/sse')
       .fill(`${servers.http.url}/stream/sse`);
 
-    await page.getByRole('button', { name: 'Start SSE stream' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     // Either Disconnect appears (still streaming) or 3 events arrived first;
     // both are valid resting states. Just assert no errors crashed the panel.
-    await expect(page.getByText('Event timeline')).toBeVisible();
+    await expect(page.getByRole('log', { name: 'SSE events' })).toBeVisible();
   });
 
   test('Wire: /stream/sse emits text/event-stream with three messages', async ({ servers }) => {

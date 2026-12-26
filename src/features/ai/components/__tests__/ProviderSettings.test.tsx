@@ -1,5 +1,5 @@
 import { getProviderModule } from '@shared/protocol/ai/providers';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ProviderConfig, useAiChatStore } from '@/features/ai/store';
 
@@ -146,7 +146,8 @@ describe('ProviderSettings provider + key management', () => {
     });
     expect(useAiChatStore.getState().activeProvider).toBe('anthropic');
     // The configured card replaces the key input.
-    expect(screen.getByText(`API key configured (handle ${ID2.slice(0, 8)}…)`)).toBeInTheDocument();
+    expect(document.querySelector('#ai-key-openai')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Test OpenAI connection' })).toBeInTheDocument();
   });
 
   it('saving the key of the active provider keeps it active', async () => {
@@ -163,7 +164,7 @@ describe('ProviderSettings provider + key management', () => {
     const second = getProviderModule('openai').models[1];
     if (!second) throw new Error('expected at least two OpenAI models');
     render(<ProviderSettings />);
-    fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${second.label} —`) }));
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${second.label} \\(`) }));
     expect(useAiChatStore.getState().providerConfigs.openai?.defaultModel).toBe(second.id);
   });
 });
@@ -194,13 +195,12 @@ describe('ProviderSettings connection test', () => {
     h.api = { aiLab: { testConnection } };
     render(<ProviderSettings />);
     fireEvent.click(testBtn());
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('Testing connection…')
-    );
+    expect(await screen.findByText('Testing connection…')).toHaveAttribute('role', 'status');
     expect(testBtn()).toBeDisabled();
     resolve({ ok: true, modelCount: 1 });
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('Connected — 1 model available.')
+    expect(await screen.findByText('Connected. 1 model available.')).toHaveAttribute(
+      'role',
+      'status'
     );
     expect(testBtn()).toBeEnabled();
   });
@@ -209,9 +209,7 @@ describe('ProviderSettings connection test', () => {
     h.api = { aiLab: { testConnection: vi.fn().mockResolvedValue({ ok: true, modelCount: 12 }) } };
     render(<ProviderSettings />);
     fireEvent.click(testBtn());
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('Connected — 12 models available.')
-    );
+    expect(await screen.findByText('Connected. 12 models available.')).toBeInTheDocument();
   });
 
   it('reports a thrown test error', async () => {
@@ -251,10 +249,9 @@ describe('ProviderSettings remove key', () => {
     h.api = { secrets: { delete: del } };
     render(<ProviderSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove key' }));
-    expect(
-      await screen.findByText(/Remove the OpenAI API key\? It will be deleted from the OS keychain/)
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    const question = screen.getByRole('alertdialog', { name: 'Remove the OpenAI API key?' });
+    expect(question).toHaveTextContent('It is deleted from the OS keychain.');
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove key' }));
     await waitFor(() => expect(useAiChatStore.getState().providerConfigs.openai).toBeNull());
     expect(del).toHaveBeenCalledWith(ID2);
   });
@@ -273,7 +270,9 @@ describe('ProviderSettings remove key', () => {
   it('still clears the config when secure storage is unavailable', async () => {
     render(<ProviderSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove key' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove key' })
+    );
     await waitFor(() => expect(useAiChatStore.getState().providerConfigs.openai).toBeNull());
   });
 });
@@ -295,9 +294,9 @@ describe('ProviderSettings local provider', () => {
       baseUrlOverride: 'http://localhost:11434/v1',
     });
     expect(useAiChatStore.getState().activeProvider).toBe('openai-compatible');
-    expect(
-      screen.getByText('Configured: http://localhost:11434/v1 · llama3.1')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'qwen' } });
+    expect(screen.queryByText('Saved')).toBeNull();
   });
 
   it('prefills the saved local config', () => {
@@ -359,7 +358,8 @@ describe('ProviderSettings conversation history', () => {
 
   it('exports conversations with secrets redacted', async () => {
     render(<ProviderSettings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Export all (JSON)' }));
+    expect(screen.getByText(/Check the file before you share it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Export conversations' }));
     expect(created).toHaveLength(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
     const parsed = JSON.parse(await (created[0] as Blob).text()) as {
@@ -376,8 +376,10 @@ describe('ProviderSettings conversation history', () => {
 
   it('deletes every conversation after confirmation', async () => {
     render(<ProviderSettings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all conversations' }));
+    const question = screen.getByRole('alertdialog');
+    expect(question).toHaveTextContent('This cannot be undone.');
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete conversations' }));
     await waitFor(() => expect(useAiChatStore.getState().conversations).toEqual({}));
   });
 });
@@ -396,7 +398,7 @@ describe('ProviderSettings shared AI Lab provider', () => {
       },
     });
     render(<ProviderSettings />);
-    expect(screen.getByRole('status')).toHaveTextContent('uses Gemini · gemini-3-pro from AI Lab');
+    expect(screen.getByText(/uses Gemini \(gemini-3-pro\) from AI Lab/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use these settings' }));
     expect(useAiChatStore.getState().sharedProvider).toBeNull();
   });

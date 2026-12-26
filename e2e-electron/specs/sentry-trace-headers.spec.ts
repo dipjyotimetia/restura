@@ -46,7 +46,7 @@ test('no tracing header leaves on a request, with crash reports on or switched o
   await send('off');
   await switchMode(page, 'sse');
   await page.getByPlaceholder('https://echo.restura.dev/sse').fill(`http://${origin}/user/sse`);
-  await page.getByRole('button', { name: 'Start SSE stream' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.poll(() => received.length).toBe(3);
   await electronApp.close();
 

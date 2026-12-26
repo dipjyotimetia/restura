@@ -60,44 +60,40 @@ describeOrSkip('Desktop Kafka Schema Registry (live Redpanda)', () => {
     await switchMode(page, 'kafka');
 
     // Enable the registry on the connection, then connect.
-    await page.getByRole('tab', { name: 'Connection' }).click();
-    await page
-      .getByText('Schema Registry', { exact: true })
-      .locator('xpath=..')
-      .getByRole('switch')
-      .click();
+    await page.getByRole('button', { name: 'Options', exact: true }).click();
+    await page.getByRole('switch', { name: 'Schema Registry' }).click();
     await page.getByPlaceholder('https://schema-registry:8081').fill(REGISTRY);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('kafka-status').filter({ hasText: /\bConnected\b/ })).toBeVisible(
-      { timeout: 20_000 }
-    );
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.getByRole('tab', { name: 'Consume' }).click();
     const consume = page.getByRole('tabpanel', { name: 'Consume' });
     await consume.getByPlaceholder('topic-name').fill(topic);
-    await consume.getByRole('button', { name: 'Add', exact: true }).click();
+    await consume.getByRole('button', { name: 'Add topic', exact: true }).click();
     await pickOption(consume.getByLabel('Consume start position'), 'Earliest messages');
     await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
-    await expect(consume.getByText(/Subscription: (Subscribed|Browsing)/)).toBeVisible({
+    await expect(consume.getByRole('button', { name: 'Unsubscribe', exact: true })).toBeVisible({
       timeout: 20_000,
     });
 
     await page.getByRole('tab', { name: 'Produce' }).click();
     const produce = page.getByRole('tabpanel', { name: 'Produce' });
-    await produce.getByRole('tab', { name: 'Single record' }).click();
+    await produce.getByRole('radio', { name: 'Single record' }).click();
     await produce.getByPlaceholder('my-topic').fill(topic);
-    await produce.getByRole('combobox', { name: 'Value schema source' }).click();
+    await produce.getByRole('combobox', { name: 'Value schema', exact: true }).click();
     await page.getByRole('option', { name: 'Schema ID', exact: true }).click();
     await produce.getByRole('spinbutton', { name: 'Value schema ID' }).fill(String(schemaId));
     await produce
       .getByLabel('Kafka message value')
       .fill('{"id": 1793000000000000001, "sku": "A-1"}');
-    await produce.getByRole('button', { name: 'Publish' }).click();
+    await produce.getByRole('button', { name: 'Produce', exact: true }).click();
 
-    await page.getByRole('tab', { name: /Messages/ }).click();
+    const log = page.getByRole('log', { name: 'Kafka messages' });
     const decoded = '"id":"1793000000000000001"';
-    await expect(page.getByText(decoded).first()).toBeVisible({ timeout: 20_000 });
-    await page.getByText(decoded).last().click();
+    await expect(log.getByText(decoded).first()).toBeVisible({ timeout: 20_000 });
+    await log.getByText(decoded).last().click();
     // Id only: the registry dedupes identical schemas, so the subject in the
     // label can be another subject (e.g. a previous run's) sharing this id.
     await expect(page.getByText(new RegExp(`Schema ${schemaId} \\(.+ v\\d+\\)`))).toBeVisible();
@@ -110,12 +106,11 @@ describeOrSkip('Desktop Kafka Schema Registry (live Redpanda)', () => {
     await page.getByRole('tab', { name: 'Produce' }).click();
     await produce.getByRole('spinbutton', { name: 'Value schema ID' }).fill(String(jsonSchemaId));
     await produce.getByLabel('Kafka message value').fill('{"big": 9007199254740993}');
-    await produce.getByRole('button', { name: 'Publish' }).click();
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText('{"big":9007199254740993}').first()).toBeVisible({
+    await produce.getByRole('button', { name: 'Produce', exact: true }).click();
+    await expect(log.getByText('{"big":9007199254740993}').first()).toBeVisible({
       timeout: 20_000,
     });
-    await page.getByText('{"big":9007199254740993}').last().click();
+    await log.getByText('{"big":9007199254740993}').last().click();
     await expect(page.locator('pre').filter({ hasText: '"big": 9007199254740993' })).toBeVisible();
 
     await page

@@ -1,8 +1,8 @@
-import { Database, Download, type LucideIcon, Trash2, Upload } from 'lucide-react';
-import { type ChangeEvent, type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ChangeEvent, useCallback, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { Floater } from '@/components/ui/spatial';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useStorageMonitor } from '@/hooks/useStorageMonitor';
 import {
   clearDexieStorage,
@@ -19,14 +19,8 @@ import {
   type BackupPreview,
   isEncryptedBackup,
 } from '@/lib/shared/persistence/backup';
-import { cn } from '@/lib/shared/utils';
-import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
-import {
-  BACKUP_SCOPE_NOTE,
-  ExportBackupDialog,
-  RestorePassphraseDialog,
-  RestorePreviewDialog,
-} from './BackupDialogs';
+import { FieldGroup, SectionHeader } from '../components/SettingsSectionPrimitives';
+import { ExportBackupStep, RestorePassphraseStep, RestorePreviewStep } from './BackupSteps';
 
 // Backups are exported decrypted so they can be restored after a reset,
 // reinstall or on another machine, on desktop as well as web. A passphrase
@@ -34,48 +28,14 @@ import {
 const UNENCRYPTED_BACKUP_WARNING =
   'This backup is not encrypted and can contain saved credentials such as tokens and passwords. Store it securely and do not share it.';
 
-function DataButton({
-  onClick,
-  disabled,
-  icon: Icon,
-  danger,
-  children,
-}: {
-  onClick?: () => void;
-  disabled?: boolean;
-  icon: LucideIcon;
-  danger?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn text-sp-12 font-medium border',
-        'transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
-        danger
-          ? 'border-danger/30 bg-danger/5 text-danger hover:bg-danger/10 hover:border-danger/60'
-          : 'border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
-      )}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {children}
-    </button>
-  );
-}
-
 export function DataSection() {
-  // autoPrune:false — this is a display-only usage indicator; don't silently
+  // autoPrune:false: this only warns when storage runs out; don't silently
   // prune history just because the user opened the Data tab.
-  const { status, checkStorage, formattedUsed, formattedAvailable } = useStorageMonitor({
-    autoPrune: false,
-  });
+  const { status, checkStorage } = useStorageMonitor({ autoPrune: false });
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'clear' | 'secure'>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [overwrite, setOverwrite] = useState(false);
+  const overwriteId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
   // Restore flow: file text -> (passphrase) -> verified preview -> confirm. Nothing is
@@ -128,7 +88,7 @@ export function DataSection() {
           await exportDexieData(passphrase ? { passphrase } : {}),
           `restura-backup-${new Date().toISOString().split('T')[0]}.json`
         ),
-      passphrase ? 'Encrypted backup exported' : 'Data exported',
+      passphrase ? 'Encrypted backup exported' : 'Backup exported',
       'Export failed'
     ).then((ok) => {
       if (ok && !passphrase) toast.warning(UNENCRYPTED_BACKUP_WARNING);
@@ -171,6 +131,7 @@ export function DataSection() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setExportOpen(false);
     resetRestore();
     void (async () => {
       const text = await file.text();
@@ -196,142 +157,122 @@ export function DataSection() {
       frozen(async () =>
         importDexieData(job.text, job.passphrase ? { passphrase: job.passphrase } : {})
       ),
-      'Data imported — reloading…',
+      'Backup restored. Reloading…',
       'Import failed'
     ).then(reloadAfter);
   };
 
-  const confirmDestructive = () => {
-    const which = confirm;
-    setConfirm(null);
-    if (which === 'clear') {
-      void run(frozen(clearDexieStorage), 'All data cleared — reloading…', 'Clear failed').then(
-        reloadAfter
-      );
-    } else if (which === 'secure') {
-      void run(
-        frozen(secureDeleteAllDexieData),
-        'All data securely deleted — reloading…',
-        'Secure delete failed'
-      ).then(reloadAfter);
-    }
+  const deleteEverything = () => {
+    void run(
+      frozen(overwrite ? secureDeleteAllDexieData : clearDexieStorage),
+      overwrite ? 'All data overwritten and deleted. Reloading…' : 'All data deleted. Reloading…',
+      'Delete failed'
+    ).then(reloadAfter);
   };
-
-  const levelColor =
-    status.level === 'critical'
-      ? 'var(--color-danger)'
-      : status.level === 'warning'
-        ? 'var(--color-warning)'
-        : 'var(--sp-accent)';
 
   return (
     <>
-      <SectionHeader
-        icon={Database}
-        title="Data"
-        description="Back up, restore, or wipe your locally stored data. Everything stays on this device."
-      />
+      <SectionHeader title="Data" />
 
-      <section className="mt-5 first:mt-0">
-        <SectionLabel>Storage usage</SectionLabel>
-        <Floater radius="window" elevation="float" className="p-4 space-y-2">
-          <div className="flex items-center justify-between text-sp-12 font-mono text-sp-muted">
-            <span>
-              {status.totalRecords} records · {formattedUsed}
-            </span>
-            <span>
-              {status.percentage.toFixed(1)}% of {formattedAvailable}
-            </span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-sp-line overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all"
-              style={{
-                // Floor the width so a non-empty store still shows a sliver of fill
-                // (0.0% of a 10 GB quota would otherwise render an empty track).
-                width: `${status.totalRecords > 0 ? Math.max(2, Math.min(100, status.percentage)) : 0}%`,
-                background: levelColor,
+      {status.message && (
+        <p role="status" className="mt-4 text-sp-12 text-warning">
+          {status.message}
+        </p>
+      )}
+
+      <FieldGroup>
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                resetRestore();
+                setExportOpen(true);
               }}
+            >
+              Export backup
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Import backup
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleImport}
+              className="hidden"
+              aria-label="Backup file"
             />
           </div>
-          {status.message && <p className="text-sp-11 text-warning">{status.message}</p>}
-        </Floater>
-      </section>
+          {exportOpen && (
+            <ExportBackupStep
+              busy={busy}
+              onCancel={() => setExportOpen(false)}
+              onExport={handleExport}
+            />
+          )}
+          {needsPassphrase && (
+            <RestorePassphraseStep
+              busy={busy}
+              error={passphraseError}
+              onCancel={resetRestore}
+              onSubmit={(passphrase) => pending && void inspect(pending.text, passphrase)}
+            />
+          )}
+          {preview && (
+            <RestorePreviewStep
+              preview={preview}
+              busy={busy}
+              onCancel={resetRestore}
+              onConfirm={confirmRestore}
+            />
+          )}
+        </div>
+      </FieldGroup>
 
-      <section className="mt-5">
-        <SectionLabel>Backup</SectionLabel>
-        <Floater radius="window" elevation="float" className="p-4 flex flex-wrap gap-2">
-          <DataButton onClick={() => setExportOpen(true)} disabled={busy} icon={Download}>
-            Export data
-          </DataButton>
-          <DataButton onClick={() => fileInputRef.current?.click()} disabled={busy} icon={Upload}>
-            Import data
-          </DataButton>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            onChange={handleImport}
-            className="hidden"
-            aria-label="Import data file"
-          />
-        </Floater>
-        <p className="mt-2 text-sp-11 text-sp-muted">{BACKUP_SCOPE_NOTE}</p>
-      </section>
-
-      <section className="mt-5">
-        <SectionLabel>Danger zone</SectionLabel>
-        <Floater radius="window" elevation="float" className="p-4 flex flex-wrap gap-2">
-          <DataButton onClick={() => setConfirm('clear')} disabled={busy} icon={Trash2} danger>
-            Clear all data
-          </DataButton>
-          <DataButton onClick={() => setConfirm('secure')} disabled={busy} icon={Trash2} danger>
-            Secure delete
-          </DataButton>
-        </Floater>
-      </section>
-
-      <ExportBackupDialog
-        open={exportOpen}
-        busy={busy}
-        onOpenChange={setExportOpen}
-        onExport={handleExport}
-      />
-      <RestorePassphraseDialog
-        open={needsPassphrase}
-        busy={busy}
-        error={passphraseError}
-        onOpenChange={(open) => {
-          if (!open) resetRestore();
-        }}
-        onSubmit={(passphrase) => pending && void inspect(pending.text, passphrase)}
-      />
-      <RestorePreviewDialog
-        preview={preview}
-        busy={busy}
-        onCancel={resetRestore}
-        onConfirm={confirmRestore}
-      />
-
-      <ConfirmDialog
-        open={confirm !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(null);
-        }}
-        variant="destructive"
-        title={confirm === 'secure' ? 'Securely delete all data?' : 'Clear all data?'}
-        description={
-          confirm === 'secure'
-            ? 'Overwrites every stored record with random data before deleting it, then wipes the database — for use on a shared machine. This cannot be undone.'
-            : 'Permanently deletes all collections, history, environments, and settings from this device. This cannot be undone.'
-        }
-        confirmText={confirm === 'secure' ? 'Secure delete' : 'Clear all'}
-        onConfirm={confirmDestructive}
-      />
+      <FieldGroup>
+        <div className="space-y-3 pt-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-danger"
+            disabled={busy}
+            onClick={() => {
+              setOverwrite(false);
+              setConfirmDelete(true);
+            }}
+          >
+            Delete all data
+          </Button>
+          <InlineConfirm
+            open={confirmDelete}
+            onOpenChange={setConfirmDelete}
+            variant="destructive"
+            title="Delete all data?"
+            description="Deletes all collections, history, environments and settings from this device. This cannot be undone."
+            confirmText="Delete data"
+            onConfirm={deleteEverything}
+          >
+            <div className="flex items-center gap-2 pt-1.5">
+              <Checkbox
+                id={overwriteId}
+                checked={overwrite}
+                onCheckedChange={(checked) => setOverwrite(checked === true)}
+              />
+              <label htmlFor={overwriteId} className="text-sp-12 text-sp-text">
+                First overwrite every record with random data, for a shared machine
+              </label>
+            </div>
+          </InlineConfirm>
+        </div>
+      </FieldGroup>
     </>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Shortcuts                                                                  */
-/* -------------------------------------------------------------------------- */

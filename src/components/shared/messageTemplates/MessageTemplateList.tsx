@@ -1,5 +1,11 @@
-import { ArrowDown, ArrowUp, Pencil, Plus, Send, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Ellipsis, Plus, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { TextField, VariableText } from '@/components/ui/spatial';
 import { isKeyPress } from '@/lib/shared/ime';
 import {
@@ -20,21 +26,17 @@ export interface MessageTemplateListProps<T extends MessageTemplateBase> {
   /** Build a template from the composer's current contents (null = nothing to save). */
   createFromComposer: () => T | null;
   canSend: boolean;
-  /** One-line summary under the name, e.g. format or topic. */
+  /** What the template holds, beside its name: its body, or its topic. */
   describe: (template: T) => string;
-  /** Singular noun for labels — "message", "emit", "publish". */
-  noun: string;
-  /** Plural for labels; defaults to `${noun}s`. */
-  plural?: string;
+  noun?: 'message' | 'event';
 }
 
 const iconButton =
-  'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sp-chip text-sp-muted hover:bg-sp-hover hover:text-sp-text disabled:opacity-40 disabled:pointer-events-none';
+  'inline-flex size-7 shrink-0 items-center justify-center rounded-sp-btn text-sp-muted hover:bg-sp-hover hover:text-sp-text disabled:pointer-events-none disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
 /**
- * Saved-template list shared by the WebSocket, Socket.IO and MQTT composers
- * (#974). Click a name (or Enter) to load it into the composer; the send
- * button or Shift+Enter sends it straight away.
+ * Saved messages of a streaming client's compose box (#974). Click one (or
+ * Enter) to load it; the send button or Shift+Enter sends it straight away.
  */
 export function MessageTemplateList<T extends MessageTemplateBase>({
   templates,
@@ -44,11 +46,12 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
   createFromComposer,
   canSend,
   describe,
-  noun,
-  plural = `${noun}s`,
+  noun = 'message',
 }: MessageTemplateListProps<T>) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  // Set by the menu's Rename; the field opens once the menu has let go of focus.
+  const renameNext = useRef<T | null>(null);
 
   const startRename = (template: T) => {
     setEditingId(template.id);
@@ -66,28 +69,16 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
   };
 
   return (
-    <div className="flex flex-col gap-1" data-testid="message-template-list">
-      <div className="flex items-center gap-2">
-        <span className="sp-label">Saved {plural}</span>
-        <div className="flex-1" />
-        <button
-          type="button"
-          onClick={saveCurrent}
-          className="inline-flex h-6 items-center gap-1 rounded-sp-chip px-1.5 text-sp-11 text-sp-muted hover:bg-sp-hover hover:text-sp-text"
-        >
-          <Plus className="h-3 w-3" /> Save current
-        </button>
-      </div>
-      {templates.length === 0 ? (
-        <p className="py-1 text-sp-11 text-sp-dim">
-          No saved {plural} yet — compose one and click Save current.
-        </p>
-      ) : (
-        <ul className="flex max-h-36 flex-col gap-0.5 overflow-auto" aria-label={`Saved ${plural}`}>
+    <div
+      className="shrink-0 border-b border-sp-line px-2 py-1.5"
+      data-testid="message-template-list"
+    >
+      {templates.length > 0 && (
+        <ul className="max-h-36 overflow-auto" aria-label={`Saved ${noun}s`}>
           {templates.map((template, index) => (
             <li
               key={template.id}
-              className="group flex items-center gap-1 rounded-sp-chip px-1 hover:bg-sp-hover"
+              className="flex items-center gap-1 rounded-sp-btn pl-1 hover:bg-sp-hover"
             >
               {editingId === template.id ? (
                 <TextField
@@ -118,11 +109,13 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
                       if (canSend) onSend(template);
                     }
                   }}
-                  title={`Load into composer (Shift+Enter to send)`}
-                  className="flex min-w-0 flex-1 flex-col items-start py-1 text-left"
+                  title="Load into composer (Shift+Enter to send)"
+                  className="flex h-7 min-w-0 flex-1 items-center gap-3 rounded-sp-btn text-left text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                 >
-                  <span className="truncate text-sp-12 text-sp-text">{template.name}</span>
-                  <span className="w-full truncate font-mono text-sp-11 text-sp-dim">
+                  <span className="max-w-[50%] shrink-0 truncate text-sp-text">
+                    {template.name}
+                  </span>
+                  <span className="min-w-0 truncate font-mono text-sp-dim">
                     <VariableText text={describe(template)} />
                   </span>
                 </button>
@@ -135,50 +128,66 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
                 aria-label={`Send ${template.name}`}
                 title="Send"
               >
-                <Send className="h-3 w-3" />
+                <Send className="size-3.5" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                className={iconButton}
-                onClick={() => startRename(template)}
-                aria-label={`Rename ${template.name}`}
-                title="Rename"
-              >
-                <Pencil className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                className={iconButton}
-                onClick={() => onChange(moveTemplate(templates, template.id, -1))}
-                disabled={index === 0}
-                aria-label={`Move ${template.name} up`}
-                title="Move up"
-              >
-                <ArrowUp className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                className={iconButton}
-                onClick={() => onChange(moveTemplate(templates, template.id, 1))}
-                disabled={index === templates.length - 1}
-                aria-label={`Move ${template.name} down`}
-                title="Move down"
-              >
-                <ArrowDown className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                className={iconButton}
-                onClick={() => onChange(removeTemplate(templates, template.id))}
-                aria-label={`Delete ${template.name}`}
-                title="Delete"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={iconButton}
+                    aria-label={`More actions for ${template.name}`}
+                    title="More actions"
+                  >
+                    <Ellipsis className="size-3.5" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={(event) => {
+                    if (!renameNext.current) return;
+                    event.preventDefault();
+                    startRename(renameNext.current);
+                    renameNext.current = null;
+                  }}
+                >
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      renameNext.current = template;
+                    }}
+                  >
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={index === 0}
+                    onSelect={() => onChange(moveTemplate(templates, template.id, -1))}
+                  >
+                    Move up
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={index === templates.length - 1}
+                    onSelect={() => onChange(moveTemplate(templates, template.id, 1))}
+                  >
+                    Move down
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => onChange(removeTemplate(templates, template.id))}
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </li>
           ))}
         </ul>
       )}
+      <button
+        type="button"
+        onClick={saveCurrent}
+        className="inline-flex h-7 items-center gap-1 rounded-sp-btn px-1 text-sp-12 text-sp-muted hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+      >
+        <Plus className="size-3.5" aria-hidden="true" /> Save this {noun}
+      </button>
     </div>
   );
 }

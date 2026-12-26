@@ -13,6 +13,7 @@ export interface StepperProps {
   ariaLabel?: string;
 }
 
+/** A number field with step buttons. One width, with or without a unit, so a column of them lines up. */
 export function Stepper({
   value,
   onChange,
@@ -44,7 +45,7 @@ export function Stepper({
   return (
     <div
       className={cn(
-        'inline-flex items-center h-7 rounded-sp-btn bg-sp-field border border-sp-line focus-within:border-sp-accent/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
+        'inline-flex w-28 items-center h-7 rounded-sp-btn bg-sp-field border border-sp-line focus-within:border-sp-accent/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
         className
       )}
       aria-label={ariaLabel}
@@ -61,7 +62,7 @@ export function Stepper({
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
         }}
-        className="w-16 h-full bg-transparent text-sp-text font-mono text-sp-12 text-right px-2 outline-transparent! tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        className="min-w-0 flex-1 h-full bg-transparent text-sp-text font-mono text-sp-12 text-right px-2 outline-transparent! tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       />
       {unit && <span className="text-sp-dim text-sp-11 font-mono pr-2">{unit}</span>}
       <div className="flex flex-col h-full border-l border-sp-line">

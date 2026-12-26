@@ -47,7 +47,7 @@ export async function resolveDesktopGrounding(
   for (const id of selection.sourceIds) {
     const collection = collections.find((candidate) => candidate.id === id);
     const connection = connections[id];
-    if (collection && connection) throw new Error(`ambiguous grounding source: ${id}`);
+    if (collection && connection) throw new Error(`Two context sources share the id ${id}.`);
     if (collection) {
       sources.push({
         id,
@@ -73,7 +73,7 @@ export async function resolveDesktopGrounding(
       continue;
     }
     throw new Error(
-      `unknown grounding source: ${id}. If it was an MCP connection, open that MCP tab and choose it again.`
+      `Context source not found: ${id}. If it was an MCP connection, open that MCP tab and choose it again.`
     );
   }
 

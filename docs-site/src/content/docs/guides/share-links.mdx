@@ -3,7 +3,7 @@ title: Share links
 description: Share one collection through an end-to-end encrypted link or file. The server stores ciphertext it cannot read.
 ---
 
-A share link sends one collection to someone else without an account. The collection is encrypted on your device; the key is only in the link. Sharing is **off by default**: turn on **Settings → General → Collection sync & sharing** (the `collectionSync.enabled` setting). The `collections.sync` kill switch can turn it off for everyone, and the setting is then hidden.
+A share link sends one collection to someone else without an account. The collection is encrypted on your device; the key is only in the link. Sharing is **off by default**: turn on **Settings → General → Collection sync and sharing** (the `collectionSync.enabled` setting). The `collections.sync` kill switch can turn it off for everyone, and the setting is then hidden.
 
 ## Create a link
 
@@ -12,7 +12,7 @@ Collection menu → **Share link…**. The dialog shows what will be uploaded an
 - **Create link** uploads the encrypted collection to this deployment's share store and shows the link with a copy button.
 - **Export encrypted share file** works with no server: it downloads `<name>.restura-share.json` and shows the key. Send the key through a different channel than the file.
 
-Links you created are listed in the same dialog with a **Revoke** button. If the server answers that sharing is not enabled, the operator has not configured a share store (see below).
+Links you created are listed in the same dialog with a **Revoke link** button. If the server answers that sharing is not enabled, the operator has not configured a share store (see below).
 
 ## Open a link
 

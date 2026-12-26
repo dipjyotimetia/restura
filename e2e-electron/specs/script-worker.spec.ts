@@ -99,10 +99,12 @@ test('Stop ends the scripts of a load test', async ({ app: page, servers }) => {
   await page.getByText('Run load test on current request').click();
   const dialog = page.getByRole('dialog', { name: 'Load test' });
   await dialog.getByLabel('Total requests').fill('200');
-  await dialog.getByLabel('Concurrency').fill('20');
-  await dialog.getByRole('button', { name: 'Run' }).click();
+  await dialog.getByLabel('Concurrency', { exact: true }).fill('20');
+  await dialog.getByRole('button', { name: 'Run load test' }).click();
   await dialog.getByRole('button', { name: 'Stop' }).click();
-  await expect(dialog.getByRole('button', { name: 'Run' })).toBeVisible({ timeout: 2_000 });
+  await expect(dialog.getByRole('button', { name: 'Run load test' })).toBeVisible({
+    timeout: 2_000,
+  });
   await page.keyboard.press('Escape');
   expect(servers.http.requests().filter((r) => r.path === '/echo?load=1')).toEqual([]);
 });

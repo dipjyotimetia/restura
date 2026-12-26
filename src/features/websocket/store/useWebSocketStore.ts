@@ -2,7 +2,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
-import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import {
@@ -54,8 +53,6 @@ export interface WebSocketConnection {
   messages: WebSocketMessage[];
   /** Runtime only: entries evicted by the 1,000-entry cap since the last clear. */
   droppedCount?: number;
-  /** Runtime only: how many of those were sent / received. */
-  evicted?: EvictedCounts | undefined;
   headers: KeyValue[];
   protocols: string[];
   autoReconnect: boolean;
@@ -341,23 +338,18 @@ export const useWebSocketStore = create<WebSocketState>()(
 
           let messages = connection.messages.concat(built);
           let droppedCount = connection.droppedCount ?? 0;
-          let evicted = connection.evicted;
 
           // Keep only the latest MAX_MESSAGES_PER_CONNECTION
           if (messages.length > MAX_MESSAGES_PER_CONNECTION) {
             const over = messages.length - MAX_MESSAGES_PER_CONNECTION;
             droppedCount += over;
-            evicted = addEvicted(
-              evicted,
-              messages.slice(0, over).map((m) => m.type)
-            );
             messages = messages.slice(-MAX_MESSAGES_PER_CONNECTION);
           }
 
           return {
             connections: {
               ...state.connections,
-              [connectionId]: { ...connection, messages, droppedCount, evicted },
+              [connectionId]: { ...connection, messages, droppedCount },
             },
           };
         });
@@ -408,7 +400,6 @@ export const useWebSocketStore = create<WebSocketState>()(
                 ...connection,
                 messages: [],
                 droppedCount: 0,
-                evicted: undefined,
               },
             },
           };
@@ -525,7 +516,6 @@ export const useWebSocketStore = create<WebSocketState>()(
               status: 'disconnected' as const,
               messages: [], // Don't persist messages
               droppedCount: undefined,
-              evicted: undefined,
               reconnectAttempts: 0,
               negotiated: undefined, // runtime-only (#923)
               lastPingRttMs: undefined, // runtime-only (#919)

@@ -49,20 +49,33 @@ describe('GrpcSettingsPanel wire protocol', () => {
   });
 });
 
-describe('GrpcSettingsPanel wire protocol hints', () => {
+describe('GrpcSettingsPanel wire protocol help', () => {
+  const help = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'About protocol' }));
+    return (await screen.findByRole('tooltip')).textContent;
+  };
+
+  it('explains the choices of this platform in the tip', async () => {
+    platform.electron = false;
+    renderPanel();
+    expect(await help()).toMatch(/Auto uses Connect, which needs no schema/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('desktop: says when Auto falls back', async () => {
+    platform.electron = true;
+    renderPanel('grpc');
+    expect(await help()).toMatch(/falls back to Connect.*gRPC never falls back/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it.each([
-    [false, undefined, /Connect JSON through the Restura proxy/],
-    [true, undefined, /falling back to Connect/],
     [false, 'grpc', /Native gRPC needs the desktop app/],
-    [true, 'grpc', /HTTP\/2 only — no fallback/],
-    [false, 'grpc-web', /application\/grpc-web\+proto/],
-    [false, 'grpc-web-text', /application\/grpc-web-text/],
-    [true, 'grpc-web-text', /available on the web app only/],
-    [true, 'connect', /Connect protocol only/],
-  ] as const)('electron=%s wire=%s explains the transport', (electron, wire, hint) => {
+    [true, 'grpc-web-text', /works in the web app only/],
+  ] as const)('electron=%s wire=%s says it cannot be sent here', (electron, wire, problem) => {
     platform.electron = electron;
     renderPanel(wire);
-    expect(screen.getByText(hint)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(problem);
   });
 });
 
@@ -100,20 +113,21 @@ describe('GrpcSettingsPanel retry and compression', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('summarises the retry policy with the right plural', () => {
-    platform.electron = true;
-    renderSettings({ retryMaxAttempts: 2 });
-    expect(
-      screen.getByText(/Will retry up to 1 time\s+on failure, waiting 250ms/)
-    ).toBeInTheDocument();
+  it('web: compression is locked and marked desktop only', () => {
+    platform.electron = false;
+    const h = renderSettings({ retryMaxAttempts: 1, useCompression: true });
+    const toggle = screen.getByRole('switch', { name: 'Send gzip-compressed requests' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(h.onUseCompressionChange).not.toHaveBeenCalled();
+    expect(screen.getByText('Desktop only')).toBeInTheDocument();
   });
 
-  it('pluralises several retries and warns that web cannot compress', () => {
-    platform.electron = false;
-    renderSettings({ retryMaxAttempts: 4, useCompression: true });
-    expect(screen.getByText(/Will retry up to 3 time\s*s on failure/)).toBeInTheDocument();
-    expect(
-      screen.getByText('Compression is only supported in the Electron desktop app.')
-    ).toBeInTheDocument();
+  it('desktop: compression can be turned on', () => {
+    platform.electron = true;
+    const h = renderSettings({ retryMaxAttempts: 1 });
+    fireEvent.click(screen.getByRole('switch', { name: 'Send gzip-compressed requests' }));
+    expect(h.onUseCompressionChange).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Desktop only')).toBeNull();
   });
 });

@@ -38,9 +38,7 @@ async function openImport(page: Page) {
 
 /**
  * Drive the format selector grid to the target card. Each card is a
- * `<button aria-pressed>` whose accessible name combines the format name
- * + its tagline (e.g. "Postman v2.1 collections & environments"), so we
- * disambiguate with a regex anchored to the start of the name.
+ * `<button aria-pressed>` that holds the format's name.
  */
 async function selectFormat(page: Page, name: string) {
   await dialog(page)
@@ -94,7 +92,7 @@ test.describe('Import Collection', () => {
       'cURL',
       'Remote URL',
     ]) {
-      // Each format name appears in a card's bold title.
+      // Each format name is on a card.
       await expect(grid.getByText(name, { exact: true })).toBeVisible();
     }
 
@@ -106,13 +104,14 @@ test.describe('Import Collection', () => {
     await expect(postmanCard).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('switching format updates drop-zone copy + features list', async ({ app: page }) => {
+  test('switching format updates the drop zone and its help', async ({ app: page }) => {
     await openImport(page);
 
     await selectFormat(page, 'Bruno');
     await expect(dialog(page).getByText(/Drop your Bruno file here/)).toBeVisible();
     await expect(dialog(page).locator('code').filter({ hasText: '.bru' })).toBeVisible();
-    await expect(dialog(page).getByText(/Bruno legacy \.bru files/)).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'About Bruno import' }).click();
+    await expect(page.getByRole('tooltip')).toContainText('Bruno legacy .bru files');
   });
 
   test('imports a Postman v2.1 collection', async ({ app: page }) => {

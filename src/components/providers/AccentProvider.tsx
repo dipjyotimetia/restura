@@ -30,23 +30,19 @@ function rgbaString({ r, g, b }: Rgb, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// Alpha tables paired with the `--sp-accent-glow-*` CSS variable names.
+// Alpha tables paired with the `--sp-accent-tint-*` CSS variable names.
 // Dark surfaces eat luminance — pump alphas slightly to keep focus rings
-// and accent glows visible at the same perceived intensity.
+// and accent tints visible at the same perceived intensity.
 const ALPHAS_LIGHT = [
-  ['--sp-accent-glow-88', 0.53],
-  ['--sp-accent-glow-55', 0.33],
-  ['--sp-accent-glow-33', 0.2],
-  ['--sp-accent-glow-26', 0.15],
-  ['--sp-accent-glow-15', 0.08],
+  ['--sp-accent-tint-33', 0.2],
+  ['--sp-accent-tint-26', 0.15],
+  ['--sp-accent-tint-15', 0.08],
 ] as const;
 
 const ALPHAS_DARK = [
-  ['--sp-accent-glow-88', 0.65],
-  ['--sp-accent-glow-55', 0.4],
-  ['--sp-accent-glow-33', 0.25],
-  ['--sp-accent-glow-26', 0.18],
-  ['--sp-accent-glow-15', 0.1],
+  ['--sp-accent-tint-33', 0.25],
+  ['--sp-accent-tint-26', 0.18],
+  ['--sp-accent-tint-15', 0.1],
 ] as const;
 
 /** True once the settings store has loaded its persisted values. */
@@ -65,7 +61,7 @@ function useSettingsHydrated(): boolean {
  * Watches useSettingsStore.settings.accent and the resolved theme; writes the
  * corresponding Spatial Depth accent CSS variables to :root. With
  * `accentFollowsProtocol` on, the active tab's protocol colour replaces the
- * preset. Also mirrors the density setting onto `<html data-density>`. The glow alpha
+ * preset. Also mirrors the density setting onto `<html data-density>`. The tint alpha
  * curve is tuned per theme so dark mode doesn't dim focus rings after an
  * accent change.
  */

@@ -2,7 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
 import type { HistoryItem } from '@/types';
+import type { HistoryFilter } from '../../lib/sidebarSearch';
 import { SidebarHistoryPanel } from '../SidebarHistoryPanel';
+
+const PRESENT: HistoryFilter[] = ['GET', 'POST', 'DELETE', 'grpc'];
 
 function httpHistory(
   id: string,
@@ -45,7 +48,7 @@ function httpHistory(
 
 describe('SidebarHistoryPanel', () => {
   it('keeps the method-filter contract in the extracted panel', () => {
-    const onMethodFilterChange = vi.fn();
+    const onFilterChange = vi.fn();
 
     render(
       <Tabs defaultValue="history">
@@ -53,14 +56,13 @@ describe('SidebarHistoryPanel', () => {
           filteredHistory={[]}
           favorites={[]}
           hasMoreHistory={false}
-          methodFilter="GET"
+          filter="GET"
+          presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={35}
-          visibleHistoryCount={20}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
-          onMethodFilterChange={onMethodFilterChange}
+          onFilterChange={onFilterChange}
           onToggleFavorite={vi.fn()}
           onClearHistory={vi.fn()}
         />
@@ -68,14 +70,15 @@ describe('SidebarHistoryPanel', () => {
     );
 
     expect(screen.getByText('No matching requests')).toBeInTheDocument();
-    expect(screen.getByText('0 of 35 requests')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'GET' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'GET' }));
     fireEvent.click(screen.getByRole('button', { name: 'POST' }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(1, null);
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(2, 'POST');
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(3, null);
+    expect(onFilterChange).toHaveBeenNthCalledWith(1, 'GET');
+    expect(onFilterChange).toHaveBeenNthCalledWith(2, 'POST');
+    expect(onFilterChange).toHaveBeenNthCalledWith(3, 'all');
   });
 
   it('renders the unfiltered empty state without filter controls', () => {
@@ -85,29 +88,27 @@ describe('SidebarHistoryPanel', () => {
           filteredHistory={[]}
           favorites={[]}
           hasMoreHistory={false}
-          methodFilter={null}
+          filter="all"
+          presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial="hidden"
           totalHistoryCount={0}
-          visibleHistoryCount={0}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
-          onMethodFilterChange={vi.fn()}
+          onFilterChange={vi.fn()}
           onToggleFavorite={vi.fn()}
         />
       </Tabs>
     );
 
     expect(screen.getByText('No history yet')).toBeInTheDocument();
-    expect(screen.getByText('Requests you send appear here, newest first')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'GET' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
   });
 
   it('renders protocol/status variants and keeps row, favorite, filter, and pagination actions distinct', () => {
     const onLoadHistoryItem = vi.fn();
     const onLoadMore = vi.fn();
-    const onMethodFilterChange = vi.fn();
+    const onFilterChange = vi.fn();
     const onToggleFavorite = vi.fn();
     const history: HistoryItem[] = [
       httpHistory('success', 'GET', 204, 'https://resolved.test/success'),
@@ -150,46 +151,49 @@ describe('SidebarHistoryPanel', () => {
           filteredHistory={history}
           favorites={['success']}
           hasMoreHistory
-          methodFilter={null}
+          filter="all"
+          presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={8}
-          visibleHistoryCount={history.length}
           onLoadHistoryItem={onLoadHistoryItem}
           onLoadMore={onLoadMore}
-          onMethodFilterChange={onMethodFilterChange}
+          onFilterChange={onFilterChange}
           onToggleFavorite={onToggleFavorite}
         />
       </Tabs>
     );
 
-    expect(screen.getByText('https://resolved.test/success')).toBeInTheDocument();
-    expect(screen.getByText('https://template.test/redirect')).toBeInTheDocument();
+    // The host and the path, with the full URL in the title.
+    expect(screen.getByText('resolved.test')).toBeInTheDocument();
+    expect(screen.getByText('/success')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Open GET/ }).title).toMatch(
+      /^https:\/\/resolved\.test\/success\n/
+    );
+    expect(screen.getByText('/redirect')).toBeInTheDocument();
     expect(screen.getByText('catalog.v1.Products')).toBeInTheDocument();
     expect(screen.getByText('204')).toBeInTheDocument();
     expect(screen.getByText('302')).toBeInTheDocument();
     expect(screen.getByText('500')).toBeInTheDocument();
     // No response at all is an error, but gRPC's status 0 means OK.
-    expect(screen.getAllByText('ERR')).toHaveLength(1);
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getByText('200')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'DELETE' })).toHaveTextContent('DEL');
     fireEvent.click(screen.getByRole('button', { name: 'Remove from favorites' }));
     fireEvent.click(screen.getByRole('button', { name: /^Open .*template\.test\/redirect$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'GET' }));
     fireEvent.click(screen.getByRole('button', { name: 'POST' }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Load More (2 remaining)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
 
     expect(onToggleFavorite).toHaveBeenCalledWith('success');
     expect(onLoadHistoryItem).toHaveBeenCalledWith('redirect');
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(1, 'GET');
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(2, 'POST');
-    expect(onMethodFilterChange).toHaveBeenNthCalledWith(3, null);
+    expect(onFilterChange).toHaveBeenNthCalledWith(1, 'GET');
+    expect(onFilterChange).toHaveBeenNthCalledWith(2, 'POST');
+    expect(onFilterChange).toHaveBeenNthCalledWith(3, 'all');
     expect(onLoadMore).toHaveBeenCalledOnce();
   });
 
   it('offers protocol filters, per-item delete, and a confirmed Clear history', () => {
-    const onMethodFilterChange = vi.fn();
+    const onFilterChange = vi.fn();
     const onRemoveHistoryItem = vi.fn();
     const onClearHistory = vi.fn();
     render(
@@ -198,15 +202,13 @@ describe('SidebarHistoryPanel', () => {
           filteredHistory={[httpHistory('one', 'GET', 200)]}
           favorites={[]}
           hasMoreHistory={false}
-          methodFilter={null}
+          filter="all"
+          presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={2}
-          visibleHistoryCount={2}
-          availableProtocols={['grpc']}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
-          onMethodFilterChange={onMethodFilterChange}
+          onFilterChange={onFilterChange}
           onToggleFavorite={vi.fn()}
           onRemoveHistoryItem={onRemoveHistoryItem}
           onClearHistory={onClearHistory}
@@ -214,17 +216,45 @@ describe('SidebarHistoryPanel', () => {
       </Tabs>
     );
 
-    expect(screen.getByText('2 requests')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'gRPC' }));
-    expect(onMethodFilterChange).toHaveBeenCalledWith('protocol:grpc');
+    expect(onFilterChange).toHaveBeenCalledWith('grpc');
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove from history' }));
     expect(onRemoveHistoryItem).toHaveBeenCalledWith('one');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
     expect(onClearHistory).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog').textContent).toContain('2 history entries');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      "2 requests are deleted, favorites included. You can't undo this."
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
     expect(onClearHistory).toHaveBeenCalledOnce();
+  });
+
+  it('shows no filter while history holds one kind of request, unless one is set', () => {
+    const panel = (filter: HistoryFilter) => (
+      <Tabs defaultValue="history">
+        <SidebarHistoryPanel
+          filteredHistory={[httpHistory('one', 'GET', 200)]}
+          favorites={[]}
+          hasMoreHistory={false}
+          filter={filter}
+          presentFilters={['GET']}
+          searchQuery=""
+          totalHistoryCount={1}
+          onLoadHistoryItem={vi.fn()}
+          onLoadMore={vi.fn()}
+          onFilterChange={vi.fn()}
+          onToggleFavorite={vi.fn()}
+        />
+      </Tabs>
+    );
+    const { rerender } = render(panel('all'));
+    expect(screen.queryByRole('button', { name: 'GET' })).not.toBeInTheDocument();
+
+    // Set by a shared link: it can be switched off again.
+    rerender(panel('mqtt'));
+    expect(screen.getByRole('button', { name: 'MQTT' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
   });
 });

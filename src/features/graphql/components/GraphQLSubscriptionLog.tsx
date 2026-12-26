@@ -32,7 +32,7 @@ function toEntry(msg: SubscriptionLogMessage): SubscriptionEntry {
     entry = {
       ...msg,
       direction: directionOf(msg.type),
-      label: msg.protocol ? `${msg.type} · ${msg.protocol}` : msg.type,
+      label: msg.protocol ? `${msg.type} (${msg.protocol})` : msg.type,
       body: msg.payloadText ?? msg.error ?? '',
     };
     entryCache.set(msg, entry);
@@ -44,20 +44,9 @@ const SubscriptionRow = memo(function SubscriptionRow({
   item: msg,
 }: LogRowProps<SubscriptionEntry>) {
   return (
-    <div
-      className={cn(
-        'px-3 py-2 rounded-sp-btn border text-sp-12 text-sp-text font-mono',
-        msg.type === 'data'
-          ? 'bg-success/5 border-success/20'
-          : msg.type === 'error'
-            ? 'bg-destructive/5 border-destructive/20'
-            : msg.type === 'connected'
-              ? 'bg-info/5 border-info/20'
-              : 'bg-sp-surface-lo border-sp-line'
-      )}
-    >
-      <div className="flex items-center gap-2 mb-1 text-sp-11 text-sp-muted">
-        <span>{msg.type}</span>
+    <div className="py-1.5 font-mono text-sp-12 text-sp-text">
+      <div className="flex items-center gap-3 text-sp-11 text-sp-muted">
+        <span className={cn(msg.type === 'error' && 'text-destructive')}>{msg.type}</span>
         {msg.protocol && <span>{msg.protocol}</span>}
         <span>{formatClockTime(msg.timestamp)}</span>
       </div>
@@ -71,12 +60,11 @@ const SubscriptionRow = memo(function SubscriptionRow({
 
 /**
  * The subscription Messages tab's log: the shared search / direction filter /
- * freeze / export / clear toolbar over the received events.
+ * pause / export / clear toolbar over the received events.
  */
 export function GraphQLSubscriptionLog({
   messages,
   dropped,
-  isSubscribed,
   exportName,
   exportMeta,
   onClear,
@@ -84,7 +72,6 @@ export function GraphQLSubscriptionLog({
   messages: SubscriptionLogMessage[];
   /** Older messages the log cap has evicted. */
   dropped?: number;
-  isSubscribed: boolean;
   exportName: string;
   exportMeta?: Record<string, unknown>;
   onClear: () => void;
@@ -122,13 +109,9 @@ export function GraphQLSubscriptionLog({
       {messages.length > 0 && visible.length === 0 ? (
         <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
       ) : messages.length === 0 ? (
-        <LogEmpty>
-          {isSubscribed ? 'Waiting for messages...' : 'Click Subscribe to start receiving events.'}
-        </LogEmpty>
+        <LogEmpty>No messages yet</LogEmpty>
       ) : (
-        <div className="space-y-2">
-          <LogRows items={visible} Row={SubscriptionRow} rowHeight={60} className="space-y-2" />
-        </div>
+        <LogRows items={visible} Row={SubscriptionRow} rowHeight={48} />
       )}
     </>
   );

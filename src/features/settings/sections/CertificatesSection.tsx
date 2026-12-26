@@ -1,15 +1,21 @@
-import { Info, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
-import { Floater } from '@/components/ui/spatial';
+import { Button } from '@/components/ui/button';
 import { CertificateOverride } from '@/features/http/components/CertificateOverride';
 import { readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate } from '@/lib/shared/pemValidation';
 import { cn } from '@/lib/shared/utils';
 import { clientCertKeyMaterialAllowed, useSettingsStore } from '@/store/useSettingsStore';
 import type { ClientCert } from '@/types';
-import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
+import { FieldGroup, FieldWarning, SectionHeader } from '../components/SettingsSectionPrimitives';
+
+const PEM_AREA = cn(
+  'w-full rounded-sp-btn bg-sp-field border border-sp-line',
+  'p-2 font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
+  'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent',
+  'transition-colors resize-y'
+);
 
 export function CertificatesSection() {
   const settings = useSettingsStore((s) => s.settings);
@@ -62,109 +68,86 @@ export function CertificatesSection() {
   };
 
   const hasCa = !!settings.caCert?.pem;
+  const certificatesWork = clientCertKeyMaterialAllowed();
 
   return (
     <>
-      <SectionHeader
-        icon={ShieldCheck}
-        title="Certificates"
-        description={
-          <>
-            Configure client certificates and custom CA bundles.
-            <DesktopOnlyBadge title="Browsers can't present client certificates or override the system trust store. Certificates only take effect in the Restura desktop app." />
-          </>
-        }
-      />
+      <SectionHeader title="Certificates" />
 
-      <SectionLabel>Client certificate (mTLS)</SectionLabel>
-      <Floater radius="window" elevation="float" className="p-4">
-        <CertificateOverride clientCert={settings.clientCert} onCertChange={setClientCert} />
-      </Floater>
+      {/* Web shows only a stored client certificate, so that it can be removed. */}
+      {(certificatesWork || settings.clientCert) && (
+        <FieldGroup label="Client certificate (mTLS)">
+          <div className="pt-3">
+            <CertificateOverride clientCert={settings.clientCert} onCertChange={setClientCert} />
+          </div>
+        </FieldGroup>
+      )}
 
-      <SectionLabel>Custom CA certificate</SectionLabel>
-      <Floater radius="window" elevation="float" className="p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <input
-            ref={caFileInputRef}
-            type="file"
-            accept=".pem,.crt,.cer"
-            onChange={handleCaFileSelect}
-            className="hidden"
-            aria-label="Choose CA certificate file"
-          />
-          <button
-            type="button"
-            onClick={() => caFileInputRef.current?.click()}
-            className={cn(
-              'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-              'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-              'hover:bg-sp-hover transition-colors',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+      {certificatesWork && (
+        <FieldGroup
+          label="Custom CA certificate"
+          help="Restura already trusts the certificates installed on this computer. A custom CA replaces them for Restura's requests."
+        >
+          <div className="space-y-3 pt-2">
+            {hasCa && (
+              <FieldWarning>
+                This CA replaces the certificates installed on this computer for Restura&rsquo;s
+                requests. Keep it only if you trust it.
+              </FieldWarning>
             )}
-          >
-            <Upload size={12} aria-hidden="true" />
-            Choose file
-          </button>
-          <span className="text-sp-11-5 text-sp-muted font-mono truncate">
-            {caFileName || (hasCa ? '(loaded)' : 'No file chosen')}
-          </span>
-          {hasCa && (
-            <button
-              type="button"
-              onClick={handleClearCa}
-              aria-label="Clear CA certificate"
-              className={cn(
-                'ml-auto inline-flex items-center justify-center w-7 h-7 rounded-sp-btn',
-                'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+            <div className="flex items-center gap-2">
+              <input
+                ref={caFileInputRef}
+                type="file"
+                accept=".pem,.crt,.cer"
+                onChange={handleCaFileSelect}
+                className="hidden"
+                aria-label="Choose CA certificate file"
+              />
+              <Button variant="outline" size="sm" onClick={() => caFileInputRef.current?.click()}>
+                Choose certificate file
+              </Button>
+              {caFileName && (
+                <span className="min-w-0 truncate text-sp-12 text-sp-muted">{caFileName}</span>
               )}
-            >
-              <Trash2 size={12} />
-            </button>
-          )}
-        </div>
-        <div>
-          <label htmlFor="ca-pem-paste" className="text-sp-11-5 text-sp-muted block mb-1">
-            …or paste a PEM bundle
-          </label>
-          <textarea
-            id="ca-pem-paste"
-            aria-label="Paste a PEM bundle"
-            value={pastedCa}
-            onChange={(e) => handleCaPaste(e.target.value)}
-            placeholder="-----BEGIN CERTIFICATE-----&#10;..."
-            spellCheck={false}
-            className={cn(
-              'w-full min-h-[120px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
-              'p-2 font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-              'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent',
-              'transition-colors resize-y'
-            )}
-          />
-          {pastedCa.trim() !== '' && !looksLikePemCertificate(pastedCa) && (
-            <p className="text-sp-11 text-warning mt-1">
-              This doesn&rsquo;t look like a PEM certificate yet (missing BEGIN CERTIFICATE).
-            </p>
-          )}
-        </div>
-        <p className="text-sp-11 text-warning flex items-start gap-1.5">
-          <Info size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Restura already trusts the certificates installed in this computer&rsquo;s system store.
-            A custom CA replaces that store for Restura&rsquo;s outbound requests, so only add one
-            you trust.
-          </span>
-        </p>
-      </Floater>
+              {hasCa && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ml-auto text-sp-muted hover:text-danger"
+                  onClick={handleClearCa}
+                  aria-label="Clear CA certificate"
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            <div>
+              <label htmlFor="ca-pem-paste" className="mb-1 block text-sp-12 text-sp-muted">
+                PEM bundle
+              </label>
+              <textarea
+                id="ca-pem-paste"
+                value={pastedCa}
+                onChange={(e) => handleCaPaste(e.target.value)}
+                placeholder="-----BEGIN CERTIFICATE-----&#10;..."
+                spellCheck={false}
+                className={cn(PEM_AREA, 'min-h-[120px]')}
+              />
+              {pastedCa.trim() !== '' && !looksLikePemCertificate(pastedCa) && (
+                <FieldWarning>
+                  This doesn&rsquo;t look like a PEM certificate yet (missing BEGIN CERTIFICATE).
+                </FieldWarning>
+              )}
+            </div>
+          </div>
+        </FieldGroup>
+      )}
 
       <PerDomainCertificates />
     </>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Per-domain certificates                                                    */
-/* -------------------------------------------------------------------------- */
 
 /** Host[:port] input shared by both per-domain editors. */
 function HostScopeFields({
@@ -179,7 +162,7 @@ function HostScopeFields({
   onPortChange: (v: number | undefined) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-1 items-center gap-2">
       <input
         value={host}
         onChange={(e) => onHostChange(e.target.value)}
@@ -187,7 +170,7 @@ function HostScopeFields({
         placeholder="api.example.com or *.example.com"
         spellCheck={false}
         className={cn(
-          'flex-1 h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line',
+          'flex-1 h-8 px-2 rounded-sp-btn bg-sp-field border border-sp-line',
           'font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
           'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
@@ -207,10 +190,10 @@ function HostScopeFields({
         }}
         inputMode="numeric"
         aria-label="Port"
-        placeholder="port"
+        placeholder="Port"
         spellCheck={false}
         className={cn(
-          'w-20 h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line',
+          'w-20 h-8 px-2 rounded-sp-btn bg-sp-field border border-sp-line',
           'font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
           'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
@@ -239,7 +222,6 @@ function PerDomainCertificates() {
     }
   };
 
-  // Without mTLS here (web / self-host) a new entry could never hold a key.
   const mtlsHere = clientCertKeyMaterialAllowed();
 
   const addClientCert = () =>
@@ -248,17 +230,20 @@ function PerDomainCertificates() {
 
   return (
     <>
-      <SectionLabel>Per-domain client certificates</SectionLabel>
-      <Floater radius="window" elevation="float" className="p-4 space-y-3">
-        <p className="text-sp-11 text-sp-muted">
-          Present a different mTLS certificate per host. The most specific matching entry wins;
-          exact host beats <span className="font-mono">*.wildcard</span>. A match takes precedence
-          over the global client certificate above.
-        </p>
-        {clientCerts.map((entry) => (
-          <div key={entry.id} className="space-y-2 border-t border-sp-line pt-3">
-            <div className="flex items-start gap-2">
-              <div className="flex-1">
+      {(mtlsHere || clientCerts.length > 0) && (
+        <FieldGroup
+          label="Per-domain client certificates"
+          help={
+            <>
+              The most specific host wins, and an exact host beats{' '}
+              <span className="font-mono">*.wildcard</span>. A match is used instead of the client
+              certificate above.
+            </>
+          }
+        >
+          {clientCerts.map((entry) => (
+            <div key={entry.id} className="space-y-2 py-3">
+              <div className="flex items-start gap-2">
                 <HostScopeFields
                   host={entry.host}
                   port={entry.port}
@@ -267,114 +252,95 @@ function PerDomainCertificates() {
                     upsertHostClientCert(port === undefined ? stripPort(entry) : { ...entry, port })
                   }
                 />
-              </div>
-              <button
-                type="button"
-                onClick={() => removeHostClientCert(entry.id)}
-                aria-label="Remove certificate"
-                className={cn(
-                  'inline-flex items-center justify-center w-7 h-7 rounded-sp-btn shrink-0',
-                  'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                )}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-            <CertificateOverride
-              clientCert={entry.cert}
-              onCertChange={(cert: ClientCert | undefined) => {
-                // Web / self-host can never use a per-domain certificate, so
-                // "Remove stored certificate" removes the entry; an empty stub
-                // would keep the notice (and the button) on screen. On desktop
-                // clearing keeps the host row for a new upload.
-                if (cert === undefined && !mtlsHere) removeHostClientCert(entry.id);
-                else upsertHostClientCert({ ...entry, cert: cert ?? { format: 'pfx' } });
-              }}
-            />
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={addClientCert}
-          disabled={!mtlsHere}
-          title={mtlsHere ? undefined : 'Client certificates need the Restura desktop app'}
-          className={cn(
-            'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-            'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-            'hover:bg-sp-hover transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-            'disabled:opacity-50 disabled:cursor-not-allowed'
-          )}
-        >
-          <Upload size={12} aria-hidden="true" />
-          Add client certificate
-        </button>
-      </Floater>
-
-      <SectionLabel>Per-domain CA certificates</SectionLabel>
-      <Floater radius="window" elevation="float" className="p-4 space-y-3">
-        <p className="text-sp-11 text-sp-muted">
-          Scope a custom CA to specific hosts. For a matched host this CA <em>replaces</em> the
-          system trust store for that request — it is not added to it, so include every root the
-          chain needs.
-        </p>
-        {caCerts.map((entry) => (
-          <div key={entry.id} className="space-y-2 border-t border-sp-line pt-3">
-            <div className="flex items-start gap-2">
-              <div className="flex-1">
-                <HostScopeFields
-                  host={entry.host}
-                  port={entry.port}
-                  onHostChange={(host) => upsertHostCaCert({ ...entry, host })}
-                  onPortChange={(port) =>
-                    upsertHostCaCert(port === undefined ? stripPort(entry) : { ...entry, port })
-                  }
+                <RemoveButton
+                  label="Remove certificate"
+                  onClick={() => removeHostClientCert(entry.id)}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => removeHostCaCert(entry.id)}
-                aria-label="Remove CA certificate"
-                className={cn(
-                  'inline-flex items-center justify-center w-7 h-7 rounded-sp-btn shrink-0',
-                  'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                )}
-              >
-                <Trash2 size={12} />
-              </button>
+              <CertificateOverride
+                clientCert={entry.cert}
+                onCertChange={(cert: ClientCert | undefined) => {
+                  // Web / self-host can never use a per-domain certificate, so
+                  // "Remove stored certificate" removes the entry; an empty stub
+                  // would keep the notice (and the button) on screen. On desktop
+                  // clearing keeps the host row for a new upload.
+                  if (cert === undefined && !mtlsHere) removeHostClientCert(entry.id);
+                  else upsertHostClientCert({ ...entry, cert: cert ?? { format: 'pfx' } });
+                }}
+              />
             </div>
-            <textarea
-              value={entry.pem}
-              onChange={(e) => upsertHostCaCert({ ...entry, pem: e.target.value })}
-              aria-label="CA certificate PEM"
-              placeholder="-----BEGIN CERTIFICATE-----&#10;..."
-              spellCheck={false}
-              className={cn(
-                'w-full min-h-[90px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
-                'p-2 font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-                'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent',
-                'transition-colors resize-y'
-              )}
-            />
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={addCaCert}
-          className={cn(
-            'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-            'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-            'hover:bg-sp-hover transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+          ))}
+          {/* Without mTLS here (web / self-host) a new entry could never hold a key. */}
+          {mtlsHere && (
+            <div className="pt-3">
+              <Button variant="outline" size="sm" onClick={addClientCert}>
+                Add client certificate
+              </Button>
+            </div>
           )}
-        >
-          <Upload size={12} aria-hidden="true" />
-          Add CA certificate
-        </button>
-      </Floater>
+        </FieldGroup>
+      )}
+
+      {mtlsHere && (
+        <FieldGroup label="Per-domain CA certificates">
+          <div className="space-y-3 pt-1">
+            <p className="text-sp-12 text-sp-muted">
+              For a matching host this CA replaces the system&rsquo;s trusted certificates, so
+              include every root the chain needs.
+            </p>
+            {caCerts.length > 0 && (
+              <div className="divide-y divide-sp-line">
+                {caCerts.map((entry) => (
+                  <div key={entry.id} className="space-y-2 py-3 first:pt-0">
+                    <div className="flex items-start gap-2">
+                      <HostScopeFields
+                        host={entry.host}
+                        port={entry.port}
+                        onHostChange={(host) => upsertHostCaCert({ ...entry, host })}
+                        onPortChange={(port) =>
+                          upsertHostCaCert(
+                            port === undefined ? stripPort(entry) : { ...entry, port }
+                          )
+                        }
+                      />
+                      <RemoveButton
+                        label="Remove CA certificate"
+                        onClick={() => removeHostCaCert(entry.id)}
+                      />
+                    </div>
+                    <textarea
+                      value={entry.pem}
+                      onChange={(e) => upsertHostCaCert({ ...entry, pem: e.target.value })}
+                      aria-label="CA certificate PEM"
+                      placeholder="-----BEGIN CERTIFICATE-----&#10;..."
+                      spellCheck={false}
+                      className={cn(PEM_AREA, 'min-h-[90px]')}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+            <Button variant="outline" size="sm" onClick={addCaCert}>
+              Add CA certificate
+            </Button>
+          </div>
+        </FieldGroup>
+      )}
     </>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="text-sp-muted hover:text-danger"
+      onClick={onClick}
+      aria-label={label}
+    >
+      <Trash2 aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -384,5 +350,3 @@ function stripPort<T extends { port?: number }>(entry: T): T {
   void _omit;
   return rest as T;
 }
-
-/* -------------------------------------------------------------------------- */

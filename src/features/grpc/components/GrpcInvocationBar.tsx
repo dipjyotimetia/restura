@@ -1,14 +1,14 @@
-import { AlertCircle, Code2, Laptop, Play } from 'lucide-react';
-import { toast } from 'sonner';
+import { Code2, Play } from 'lucide-react';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Floater, ProtoChip, Segmented } from '@/components/ui/spatial';
+import { Floater } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import type { GrpcMethodType } from '@/types';
+import { GRPC_DESKTOP_ONLY_HINT, GRPC_DESKTOP_ONLY_TYPES } from './GrpcMethodContext';
 import GrpcStreamingControls from './GrpcStreamingControls';
 import type { BuilderStreamControl } from './runBuilderStream';
 
@@ -20,7 +20,6 @@ export interface GrpcInvocationBarProps {
   streamControl: BuilderStreamControl | null;
   urlError?: string | undefined;
   isUrlValid: boolean;
-  onMethodTypeChange: (methodType: GrpcMethodType) => void;
   onUrlChange: (url: string) => void;
   onSend: () => void;
   /** Cancel the in-flight call (unary abort or stream cancel). */
@@ -32,47 +31,9 @@ export interface GrpcInvocationBarProps {
   unresolvedVariables?: ReadonlyArray<string>;
 }
 
-const METHOD_TYPE_OPTIONS = [
-  { value: 'unary', label: 'Unary' },
-  { value: 'server-streaming', label: 'Server' },
-  { value: 'client-streaming', label: 'Client' },
-  { value: 'bidirectional-streaming', label: 'Bidi' },
-] as const satisfies ReadonlyArray<{ value: GrpcMethodType; label: string }>;
-
 /**
- * Client-streaming and bidi need a duplex channel only the desktop transport
- * has (see capabilities/grpc.ts) — on web they'd fail at send time.
- */
-export const GRPC_DESKTOP_ONLY_TYPES: ReadonlySet<GrpcMethodType> = new Set([
-  'client-streaming',
-  'bidirectional-streaming',
-]);
-export const GRPC_DESKTOP_ONLY_HINT =
-  'Client-streaming and bidirectional calls need the Restura desktop app — the web transport supports unary and server-streaming only.';
-
-function methodTypeOptions(web: boolean) {
-  if (!web) return METHOD_TYPE_OPTIONS;
-  return METHOD_TYPE_OPTIONS.map((opt) =>
-    GRPC_DESKTOP_ONLY_TYPES.has(opt.value)
-      ? {
-          value: opt.value,
-          disabled: true,
-          title: `Desktop only — ${GRPC_DESKTOP_ONLY_HINT}`,
-          label: (
-            <span className="inline-flex items-center gap-1">
-              {opt.label}
-              <Laptop className="size-2.5" aria-label="Desktop only" />
-            </span>
-          ),
-        }
-      : opt
-  );
-}
-
-/**
- * gRPC target bar — ProtoChip, Segmented method-type picker, monospace URL
- * input, code button and the shared PrimaryAction (Invoke / Cancel), all in one
- * pill Floater like the other protocols.
+ * gRPC target bar: URL input, code button and the shared PrimaryAction
+ * (Invoke / Cancel), in one pill Floater like the other protocols.
  * Renders streaming controls below when a stream is active and an
  * inline validation error when the URL is invalid.
  */
@@ -84,7 +45,6 @@ export function GrpcInvocationBar({
   streamControl,
   urlError,
   isUrlValid,
-  onMethodTypeChange,
   onUrlChange,
   onSend,
   onCancel,
@@ -93,31 +53,13 @@ export function GrpcInvocationBar({
   unresolvedVariables = [],
 }: GrpcInvocationBarProps) {
   const web = !isElectron();
-  const handleMethodTypeChange = (next: GrpcMethodType) => {
-    if (web && GRPC_DESKTOP_ONLY_TYPES.has(next)) {
-      toast.info('Desktop only', { description: GRPC_DESKTOP_ONLY_HINT });
-      return;
-    }
-    onMethodTypeChange(next);
-  };
   return (
     <div className="flex flex-col gap-2">
       <Floater
         radius="pill"
         elevation="float"
-        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 h-11 min-w-0"
+        className="sp-target-bar flex items-center gap-2 px-2 h-11 min-w-0"
       >
-        <ProtoChip protocol="gRPC" className="max-sm:hidden" />
-        <Segmented<GrpcMethodType>
-          options={methodTypeOptions(web)}
-          value={methodType}
-          onChange={handleMethodTypeChange}
-          size="sm"
-          ariaLabel="gRPC method type"
-        />
-        <span className="text-sp-dim font-mono text-sp-13 select-none shrink-0" aria-hidden="true">
-          ›
-        </span>
         <VariableUrlInput
           value={url}
           onValueChange={onUrlChange}
@@ -133,7 +75,7 @@ export function GrpcInvocationBar({
           <TargetBarIconButton
             onClick={onCode}
             label="Generate code"
-            title="Export as grpcurl / buf curl"
+            title="Generate a grpcurl or buf curl command"
             icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
           />
         )}
@@ -154,35 +96,19 @@ export function GrpcInvocationBar({
       </Floater>
 
       {streamControl && GRPC_DESKTOP_ONLY_TYPES.has(methodType) && (
-        <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-1.5">
-          <span className="sp-label">Stream</span>
-          <GrpcStreamingControls
-            streamControl={streamControl}
-            methodType={methodType}
-            onCancel={onCancelStream}
-            showCancel={false}
-          />
+        <Floater radius="pill" className="flex items-center px-3 py-1.5">
+          <GrpcStreamingControls streamControl={streamControl} />
         </Floater>
       )}
 
       {web && GRPC_DESKTOP_ONLY_TYPES.has(methodType) && (
-        <Floater
-          radius="pill"
-          role="note"
-          className="flex items-center gap-2 px-3 py-2 text-sp-12 text-sp-text"
-        >
-          <Laptop className="h-3.5 w-3.5 shrink-0 text-warning" />
+        <Floater radius="pill" role="note" className="px-3 py-2 text-sp-12 text-sp-text">
           {GRPC_DESKTOP_ONLY_HINT}
         </Floater>
       )}
 
       {!isUrlValid && urlError && (
-        <Floater
-          radius="pill"
-          role="alert"
-          className="flex items-center gap-2 px-3 py-2 text-sp-12 text-sp-text"
-        >
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
+        <Floater radius="pill" role="alert" className="px-3 py-2 text-sp-12 text-danger">
           {urlError}
         </Floater>
       )}

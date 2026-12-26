@@ -90,10 +90,10 @@ describe('UrlEncodedEditor', () => {
 describe('FormDataEditor', () => {
   it('shows an empty state and adds a text field', async () => {
     render(<Harness Editor={FormDataEditor} initial={[]} />);
-    expect(screen.getByText('No fields added')).toBeInTheDocument();
+    expect(screen.getByText('No fields yet')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Add field' }));
     expect(latest).toEqual([expect.objectContaining({ key: '', type: 'text', enabled: true })]);
-    expect(screen.queryByText('No fields added')).not.toBeInTheDocument();
+    expect(screen.queryByText('No fields yet')).not.toBeInTheDocument();
   });
 
   it('edits key, value and enabled state, and deletes a field', async () => {
@@ -113,12 +113,12 @@ describe('FormDataEditor', () => {
     render(<Harness Editor={FormDataEditor} initial={[field()]} />);
     const types = screen.getByRole('radiogroup', { name: 'Field type' });
     // Re-selecting the current type is a no-op.
-    await userEvent.click(within(types).getByRole('radio', { name: 'text' }));
+    await userEvent.click(within(types).getByRole('radio', { name: 'Text' }));
     expect(latest[0]?.value).toBe('Ada');
 
-    await userEvent.click(within(types).getByRole('radio', { name: 'file' }));
+    await userEvent.click(within(types).getByRole('radio', { name: 'File' }));
     expect(latest[0]).toMatchObject({ type: 'file', value: '' });
-    expect(screen.getByText('no file selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose file' })).toHaveTextContent('Choose file');
 
     const input = screen.getByLabelText('Choose file', { selector: 'input' });
     await userEvent.upload(input, pngFile());
@@ -133,7 +133,7 @@ describe('FormDataEditor', () => {
     expect(screen.getByRole('button', { name: 'Choose file' })).toHaveTextContent('Replace');
 
     // Back to text drops the file metadata.
-    await userEvent.click(within(types).getByRole('radio', { name: 'text' }));
+    await userEvent.click(within(types).getByRole('radio', { name: 'Text' }));
     expect(latest[0]).not.toHaveProperty('fileName');
     expect(latest[0]).not.toHaveProperty('contentType');
     expect(latest[0]).toMatchObject({ type: 'text', value: '' });
@@ -181,7 +181,6 @@ describe('BinaryBodyPicker', () => {
 
   it('prompts for a file when empty and opens the picker', async () => {
     render(<BinaryHarness />);
-    expect(screen.getByText(/Choose a file to send/)).toBeInTheDocument();
     const input = screen.getByLabelText('Choose request body file');
     const click = vi.spyOn(input, 'click');
     await userEvent.click(screen.getByRole('button', { name: 'Choose file' }));
@@ -196,7 +195,7 @@ describe('BinaryBodyPicker', () => {
     expect(screen.getByText(/logo\.png/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Replace file/ })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear binary body' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove file' }));
     expect(screen.getByTestId('b64')).toBeEmptyDOMElement();
     expect(screen.getByLabelText('Choose request body file')).toHaveValue('');
   });

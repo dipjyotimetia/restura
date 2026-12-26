@@ -26,11 +26,3 @@ export function proxyOverrideSeed(globalProxy: ProxyConfig): ProxyConfig {
   const { pacUrl: _pacUrl, ...rest } = globalProxy;
   return { ...rest, type: 'http', host: '' };
 }
-
-/** One line that says which proxy is in use. */
-export function describeProxy(proxy: ProxyConfig): string {
-  if (!proxy.enabled) return 'Disabled';
-  if (proxy.type === 'system') return 'System setting';
-  if (proxy.type === 'pac') return `PAC ${proxy.pacUrl ?? ''}`.trim();
-  return `${proxy.type}://${proxy.host}:${proxy.port}`;
-}

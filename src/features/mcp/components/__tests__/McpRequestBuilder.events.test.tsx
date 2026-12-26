@@ -18,14 +18,10 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
     connection,
     onConnect,
     onDisconnect,
-    onToggleCatalog,
-    onRefresh,
   }: {
     connection: McpConnection;
     onConnect: () => Promise<void>;
     onDisconnect: () => Promise<void>;
-    onToggleCatalog: () => void;
-    onRefresh: () => Promise<void>;
   }) => (
     <div>
       <output aria-label="status">{connection.status}</output>
@@ -35,12 +31,6 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
       </button>
       <button type="button" onClick={() => void onDisconnect()}>
         Disconnect
-      </button>
-      <button type="button" onClick={() => void onRefresh()}>
-        Refresh
-      </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse
       </button>
     </div>
   ),
@@ -95,7 +85,6 @@ async function connect() {
   const view = render(<McpRequestBuilder />);
   fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(screen.getByLabelText('status')).toHaveTextContent('connected'));
-  fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
   return view;
 }
 
@@ -228,7 +217,7 @@ describe('McpRequestBuilder server events (desktop)', () => {
 
   it('keeps delivering server events after a manual Refresh', async () => {
     await connect();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload tools' }));
     await waitFor(() => expect(screen.getByLabelText('status')).toHaveTextContent('connected'));
     act(() => bridge.emit(`mcp:close:${connectionId()}`, { reason: 'stream ended' }));
     expect(screen.getByLabelText('status')).toHaveTextContent('error');

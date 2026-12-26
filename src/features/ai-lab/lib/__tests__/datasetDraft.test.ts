@@ -21,7 +21,7 @@ describe('datasetDraft', () => {
   });
 
   it('says why text is not a list of cases', () => {
-    expect(parseCases('{}')).toEqual({ ok: false, error: 'not an array' });
+    expect(parseCases('{}')).toEqual({ ok: false, error: 'the cases must be an array' });
     expect(parseCases('[')).toMatchObject({ ok: false, error: expect.stringMatching(/JSON/) });
     expect(parseCases('[{"vars":{"q":"1"}}]')).toMatchObject({
       ok: true,
@@ -46,6 +46,6 @@ describe('datasetDraft', () => {
         turns,
         split: 'test',
       })
-    ).toBe('q=1 · expected ✓ · reference ✓ · 1 turn · held-out');
+    ).toBe('q=1, expected value, reference, 1 turn, test');
   });
 });

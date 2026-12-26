@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { GrpcReflectionClient } from '@/features/grpc/lib/grpcReflection';
 import { validateGrpcUrl } from '@/features/grpc/lib/grpcValidation';
 import { createTabState } from '@/hooks/tabState';
@@ -162,6 +163,8 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
     };
   }, [tabKey]);
 
+  // The pickers show loaded services; only a screen reader has to be told.
+  const announceSuccess = useOptionalAnnouncer()?.announceSuccess;
   const { value: discovery, set } = discoveries.use(tabKey);
   const patch = useCallback(
     (next: Partial<TabDiscovery>) => set((previous) => ({ ...previous, ...next })),
@@ -199,7 +202,7 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
       if (!rawUrl) {
         if (!silent) {
           toast.error('URL required', {
-            description: 'Please enter a gRPC server URL before discovering services',
+            description: 'Enter the gRPC server URL first.',
           });
         }
         return;
@@ -244,7 +247,7 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
             serverUrl: rawUrl,
             timestamp: Date.now(),
           });
-          if (!silent) toast.error('Discovery refused', { description: spec.error });
+          if (!silent) toast.error('Services not loaded', { description: spec.error });
           return;
         }
         const client = new GrpcReflectionClient(spec.url, undefined, spec.credentials);
@@ -256,17 +259,12 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
           if (discoveryResult.services.length === 0) {
             if (!silent) {
               toast.warning('No services found', {
-                description: 'The server has reflection enabled but no services were discovered',
+                description: 'The server supports reflection but lists no services.',
               });
             }
           } else {
             if (!silent) {
-              toast.success('Services discovered', {
-                description: `Found ${discoveryResult.services.length} service(s) with ${discoveryResult.services.reduce(
-                  (sum, s) => sum + s.methods.length,
-                  0
-                )} method(s)`,
-              });
+              announceSuccess?.('Services loaded');
             }
             // Restore the store's persisted selection when the discovered
             // list still contains it (e.g. re-discovery after a remount);
@@ -298,8 +296,8 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
             timestamp: Date.now(),
           });
           if (!silent) {
-            toast.error('Discovery failed', {
-              description: discoveryResult.error || 'Failed to discover services via reflection',
+            toast.error('Services not loaded', {
+              description: discoveryResult.error || 'Could not load the services with reflection',
             });
           }
         }
@@ -314,14 +312,23 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
           timestamp: Date.now(),
         });
         if (!silent) {
-          toast.error('Discovery failed', { description: errorMessage });
+          toast.error('Services not loaded', { description: errorMessage });
         }
       } finally {
         // An older call must not clear the spinner of the newer one in flight.
         if (isNewest()) patch({ loading: false });
       }
     },
-    [url, tabKey, patch, selectService, selectMethod, currentServiceName, currentMethodName]
+    [
+      url,
+      tabKey,
+      patch,
+      announceSuccess,
+      selectService,
+      selectMethod,
+      currentServiceName,
+      currentMethodName,
+    ]
   );
 
   // Debounced auto-discovery on URL change. We compare against the last

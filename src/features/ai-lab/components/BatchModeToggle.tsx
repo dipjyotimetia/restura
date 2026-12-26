@@ -1,6 +1,7 @@
 import { supportsBatch } from '@shared/protocol/ai/batch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { HelpTip } from '@/components/ui/spatial';
 import type { AiLabProviderConfig, ModelRef } from '../types';
 
 /**
@@ -23,26 +24,31 @@ export function BatchModeToggle({
 }) {
   const live = models.filter((m) => !supportsBatch(providers[m.providerConfigId]?.provider));
   return (
-    <div className="mt-3 flex items-start gap-2">
+    <div className="flex items-start gap-2">
       <Checkbox
         id="eval-batch"
-        className="mt-px"
+        className="mt-0.5"
         checked={checked}
         onCheckedChange={(value) => onChange(value === true)}
       />
       <div className="space-y-0.5">
-        <Label htmlFor="eval-batch" className="block leading-4 text-sp-12 text-sp-text">
-          Batch mode (half price, slower)
-        </Label>
-        <p className="text-sp-11 text-sp-dim">
-          Anthropic and OpenAI models answer through their batch APIs, usually within an hour and at
-          most 24 hours. Keep Restura open until the run finishes: a closed app leaves the batch
-          running at the provider, and you are billed for what it answers. Judges run live.
+        <div className="flex items-center gap-1">
+          <Label htmlFor="eval-batch" className="text-sp-12 text-sp-text">
+            Batch mode (half price, slower)
+          </Label>
+          <HelpTip label="batch mode">
+            Anthropic and OpenAI models answer usually within an hour, and at most in 24 hours.
+            Judges and other models run as usual.
+          </HelpTip>
+        </div>
+        <p className="text-sp-11 text-sp-muted">
+          Keep Restura open until the run ends. If you close it, the batch goes on at the provider
+          and you are billed for it.
         </p>
         {checked && live.length > 0 && (
           <p className="text-sp-11 text-sp-muted">
-            {live.length} selected {live.length === 1 ? 'model has' : 'models have'} no batch API
-            and will run live.
+            {live.length} selected {live.length === 1 ? 'model has' : 'models have'} no batch mode
+            and will run as usual.
           </p>
         )}
         {checked && blocker && (

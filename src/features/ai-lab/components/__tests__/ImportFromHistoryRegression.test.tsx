@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { ImportFromHistoryDialog } from '../ImportFromHistoryDialog';
+import { DialogHarness } from './dialogHarness';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
@@ -32,8 +33,8 @@ describe('ImportFromHistoryDialog regression cases', () => {
   });
 
   const addFromHistory = (onCreated: (id: string) => void) => {
-    render(<ImportFromHistoryDialog onCreated={onCreated} />);
-    fireEvent.click(screen.getByRole('button', { name: /from history/i }));
+    render(<DialogHarness Dialog={ImportFromHistoryDialog} onCreated={onCreated} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open dialog' }));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /review redactions/i }));
     fireEvent.click(screen.getByRole('button', { name: /add to regression cases/i }));

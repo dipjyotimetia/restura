@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionRunResult } from '@/features/collections/lib/collectionRunner';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { type LoadTestRun, useLoadTestStore } from '@/store/useLoadTestStore';
 import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -123,22 +125,74 @@ describe('RunsPanel', () => {
     useMockStore.setState({ status: { running: false }, routes: [] });
     useLoadTestStore.setState({ runs: [] });
     useCollectionRunStore.setState({ runs: [] });
+    useCollectionStore.setState({ collections: [] });
     useUiStore.setState({ loadTestOpen: false });
+    useRequestStore.setState({ tabs: [], activeTabId: null });
   });
 
-  it('shows empty states and a desktop-only notice on web', () => {
-    platform.electron = false;
+  it('offers the two ways to start a run, and nothing about a mock server that is off', () => {
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'API', items: [] }] });
+    useRequestStore.getState().openTab(loadRun.request);
     render(<RunsPanel />);
-    expect(screen.getByText('Desktop-only feature.')).toBeTruthy();
-    expect(screen.getByText(/Run a collection or folder from its context menu/)).toBeTruthy();
-    expect(screen.getByText(/Run load/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Run a collection' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run load test' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Mock server' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Clear/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Stop/ })).toBeNull();
   });
 
-  it('explains how to start the mock server on desktop when it is not running', () => {
+  it('hides collection runs while there is no collection and no run', () => {
     render(<RunsPanel />);
-    expect(screen.getByText(/Not running\. Start one from a collection/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Collection runs' })).toBeNull();
+  });
+
+  it('runs the collection chosen from the menu, without an earlier configuration', async () => {
+    const user = userEvent.setup();
+    useCollectionStore.setState({
+      collections: [
+        { id: 'c1', name: 'API', items: [] },
+        { id: 'c2', name: 'Billing', items: [] },
+      ],
+    });
+    render(<RunsPanel />);
+    await user.click(screen.getByRole('button', { name: 'Run a collection' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Billing' }));
+    expect(screen.getByText('runner for c2')).toBeInTheDocument();
+    expect(screen.getByTestId('runner-config')).toBeEmptyDOMElement();
+  });
+
+  it('says how long load test runs are kept, once there is one', () => {
+    render(<RunsPanel />);
+    expect(screen.queryByText('Kept until you close Restura')).toBeNull();
+    act(() => useLoadTestStore.setState({ runs: [loadRun] }));
+    expect(screen.getByText('Kept until you close Restura')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run load test' })).toBeNull();
+  });
+
+  it('starts a load test only while an HTTP request is open', () => {
+    useRequestStore.setState({ tabs: [], activeTabId: null });
+    render(<RunsPanel />);
+    expect(screen.getByText('No runs yet')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Load tests' })).toBeNull();
+
+    act(() => {
+      useRequestStore.getState().openTab(loadRun.request);
+    });
+    expect(screen.queryByText('No runs yet')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run load test' }));
+    expect(useUiStore.getState().loadTestOpen).toBe(true);
+  });
+
+  it('shows the newest five runs, then the rest on request', () => {
+    useCollectionRunStore.setState({
+      runs: Array.from({ length: 7 }, (_, i) =>
+        collectionRun({ id: `run-${i}`, scopeName: `Run ${i}` })
+      ),
+    });
+    render(<RunsPanel />);
+    expect(screen.getAllByTitle(/^Run \d$/)).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: /Show more|Show 2 more/ }));
+    expect(screen.getAllByTitle(/^Run \d$/)).toHaveLength(7);
   });
 
   it('lists served routes and copies the base URL', () => {
@@ -149,10 +203,12 @@ describe('RunsPanel', () => {
       routes: [{ method: 'GET', path: '/users' }],
     });
     const { unmount } = render(<RunsPanel />);
-    expect(screen.getByText('1 route')).toBeTruthy();
     expect(screen.queryByText('stub')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'About stub routes' })).toBeNull();
     expect(screen.getByText('/users')).toBeTruthy();
-    fireEvent.click(screen.getByText('http://127.0.0.1:4010'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy mock server URL http://127.0.0.1:4010' })
+    );
     expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:4010');
     expect(toast.success).toHaveBeenCalledWith('Base URL copied');
     unmount();
@@ -165,9 +221,8 @@ describe('RunsPanel', () => {
       ],
     });
     render(<RunsPanel />);
-    expect(screen.getByText('2 routes')).toBeTruthy();
     expect(screen.getByText('stub')).toBeTruthy();
-    expect(screen.getByText(/A route marked stub has no recorded response/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About stub routes' })).toBeTruthy();
   });
 
   it('does not copy when the running server has no base URL', () => {
@@ -175,9 +230,7 @@ describe('RunsPanel', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     useMockStore.setState({ status: { running: true }, routes: [] });
     render(<RunsPanel />);
-    expect(screen.getByText('0 routes')).toBeTruthy();
-    const copyButton = screen.getAllByRole('button').find((b) => b.textContent === '');
-    fireEvent.click(copyButton!);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy mock server URL' }));
     expect(writeText).not.toHaveBeenCalled();
   });
 
@@ -231,9 +284,9 @@ describe('RunsPanel', () => {
       ],
     });
     render(<RunsPanel />);
-    expect(screen.getByText('1 ✗')).toBeTruthy();
-    expect(screen.getByText('1 skip')).toBeTruthy();
-    expect(screen.getAllByText(/✗/)).toHaveLength(1);
+    expect(screen.getByText('1 failed')).toBeTruthy();
+    expect(screen.getByText('1 skipped')).toBeTruthy();
+    expect(screen.getAllByText(/failed/)).toHaveLength(1);
     fireEvent.click(screen.getByTitle('Smoke'));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Bad request')).toBeTruthy();
@@ -250,10 +303,9 @@ describe('RunsPanel', () => {
       ],
     });
     render(<RunsPanel />);
-    const dot = (name: string) => screen.getByTitle(name).previousElementSibling?.className;
     expect(screen.getAllByText('Stopped')).toHaveLength(1);
     expect(screen.getByTitle('Halted').closest('button')).toHaveTextContent('Stopped');
-    expect(dot('Halted')).not.toBe(dot('Whole'));
+    expect(screen.getByTitle('Whole').closest('button')).not.toHaveTextContent('Stopped');
   });
 
   it('compares the opened run with another run of the same collection only', () => {
@@ -265,24 +317,17 @@ describe('RunsPanel', () => {
       ],
     });
     render(<RunsPanel />);
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual(['', 'cr1', 'cr2', 'cr3']);
-
+    fireEvent.click(screen.getByTitle('Smoke'));
+    const select = screen.getByRole('combobox', { name: 'Compare with' }) as HTMLSelectElement;
+    // Neither the open run itself nor a run of another collection is offered.
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'cr2']);
     fireEvent.change(select, { target: { value: 'cr2' } });
-    fireEvent.click(screen.getByTitle('Smoke'));
-    expect(screen.getByText(/Comparing with Previous/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'What changed between the runs' })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 
-    // Comparing a run with itself is meaningless and is suppressed.
-    fireEvent.change(select, { target: { value: 'cr1' } });
-    fireEvent.click(screen.getByTitle('Smoke'));
-    expect(screen.queryByText(/Comparing with/)).toBeNull();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-
-    // A run from a different collection is not a valid comparison.
-    fireEvent.change(select, { target: { value: 'cr3' } });
-    fireEvent.click(screen.getByTitle('Smoke'));
-    expect(screen.queryByText(/Comparing with/)).toBeNull();
+    // The only run of its collection has nothing to be compared with.
+    fireEvent.click(screen.getByTitle('Other collection'));
+    expect(screen.queryByRole('combobox', { name: 'Compare with' })).toBeNull();
   });
 
   it('hands a rerun of failed requests to the runner with the saved configuration', () => {
@@ -332,10 +377,10 @@ describe('RunsPanel', () => {
   it('clears collection runs after confirmation', () => {
     useCollectionRunStore.setState({ runs: [collectionRun()] });
     render(<RunsPanel />);
-    fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear collection runs' }));
     const dialog = screen.getByRole('alertdialog');
     expect(within(dialog).getByText('Clear collection runs?')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear collection runs' }));
     expect(useCollectionRunStore.getState().runs).toEqual([]);
   });
 
@@ -363,7 +408,9 @@ describe('RunsPanel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(useLoadTestStore.getState().runs).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear load test runs' })
+    );
     expect(useLoadTestStore.getState().runs).toEqual([]);
     openTab.mockRestore();
   });
@@ -380,9 +427,9 @@ describe('RunsPanel', () => {
       ],
     });
     render(<RunsPanel />);
-    expect(screen.getByText(/50 of 100 sent/)).toHaveTextContent(
-      '50 of 100 sent · 50 failed · stopped'
-    );
+    expect(screen.getByText('50 of 100 sent')).toBeInTheDocument();
+    expect(screen.getByText('50 failed')).toBeInTheDocument();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
     expect(screen.getByText('p50 –')).toBeInTheDocument();
   });
 

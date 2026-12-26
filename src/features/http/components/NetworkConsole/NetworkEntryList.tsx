@@ -1,4 +1,4 @@
-import { HelpCircle, ListChecks, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -7,12 +7,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { protocolLabel } from '@/components/ui/spatial';
+import { HelpTip, protocolLabel } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry, ConsoleProtocol, ConsoleStatusFilter } from '@/store/useConsoleStore';
 import RequestEntryItem from './RequestEntryItem';
@@ -23,7 +22,6 @@ interface NetworkEntryListProps {
   compareIds: string[];
   filtersActive: boolean;
   filteredEntries: ConsoleEntry[];
-  maxTime: number;
   protocolFilter: ConsoleProtocol | 'all';
   protocolsPresent: ConsoleProtocol[];
   removeEntry: (id: string) => void;
@@ -44,13 +42,49 @@ interface NetworkEntryListProps {
   selectEntry: (id: string) => void;
 }
 
+const FILTER_EXAMPLES = [
+  '"quoted phrase"',
+  'status:5xx or status:200',
+  'method:POST protocol:graphql',
+  'host:api.example.com',
+  'url:/users or url:~regex',
+  'body:orderId or body:~regex',
+  'has:body, cookie, test or script',
+  '-url:health (leaves out)',
+];
+
+const ALL = { value: 'all', label: 'All' };
+
+/** One heading of the filter menu with its choices. */
+function MenuChoice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <DropdownMenuRadioGroup aria-label={label} value={value} onValueChange={onChange}>
+      <DropdownMenuLabel className="text-sp-11">{label}</DropdownMenuLabel>
+      {options.map((option) => (
+        <DropdownMenuRadioItem key={option.value} value={option.value} className="text-xs">
+          <span className="truncate">{option.label}</span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
 /** Renderer-only list boundary. It deliberately remains a plain mapped list. */
 export default function NetworkEntryList({
   classCounts,
   compareIds,
   filtersActive,
   filteredEntries,
-  maxTime,
   protocolFilter,
   protocolsPresent,
   removeEntry,
@@ -76,6 +110,18 @@ export default function NetworkEntryList({
     setProtocolFilter('all');
     setRunFilter('all');
   };
+
+  // The filters set in the menu, which the closed menu does not show.
+  const menuFilters = [
+    statusFilter !== 'all' && STATUS_FILTERS.find(({ value }) => value === statusFilter)?.label,
+    protocolFilter !== 'all' && protocolLabel(protocolFilter),
+    runFilter !== 'all' && (runs.find(({ id }) => id === runFilter)?.label ?? 'Run'),
+  ].filter((label): label is string => Boolean(label));
+
+  // Only classes that hold something, plus the active one so it can be switched off.
+  const statusFilters = STATUS_FILTERS.filter(
+    ({ value }) => value === 'all' || value === statusFilter || (classCounts[value] ?? 0) > 0
+  );
 
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -134,28 +180,16 @@ export default function NetworkEntryList({
 
   return (
     <div className="w-[320px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
-      <div className="p-2 border-b border-border space-y-2">
+      <div className="p-2 border-b border-border">
         <div className="flex items-center gap-1">
           <div className="relative flex-1">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <Input
-              placeholder="Filter… try status:5xx -url:health"
+              placeholder="Filter requests"
               value={searchFilter}
               onChange={(event) => setSearchFilter(event.target.value)}
-              className="h-7 pl-7 pr-12 text-xs"
-              title={
-                'Filter DSL\n' +
-                '  plain text         → match anywhere\n' +
-                '  "quoted phrase"    → preserves spaces\n' +
-                '  status:5xx | 200   → status class or number\n' +
-                '  method:POST        → HTTP method\n' +
-                '  url:/users         url:~regex\n' +
-                '  body:orderId       body:~regex\n' +
-                '  host:api.foo.com   protocol:graphql\n' +
-                '  has:body | cookie | test | script\n' +
-                '  -<token>           → negate\n' +
-                'Multiple tokens AND together.'
-              }
+              className="h-7 pl-7 pr-7 text-xs"
+              aria-label="Filter requests"
             />
             {searchFilter ? (
               <Button
@@ -168,10 +202,14 @@ export default function NetworkEntryList({
                 <X className="h-3 w-3" />
               </Button>
             ) : (
-              <HelpCircle
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-sp-dim pointer-events-none"
-                aria-hidden="true"
-              />
+              <HelpTip label="filters" className="absolute right-1 top-1/2 -translate-y-1/2">
+                Type any text, or narrow it down with these. Combine several with spaces.
+                <span className="mt-1 grid gap-0.5 font-mono">
+                  {FILTER_EXAMPLES.map((example) => (
+                    <span key={example}>{example}</span>
+                  ))}
+                </span>
+              </HelpTip>
             )}
           </div>
           <DropdownMenu>
@@ -179,122 +217,67 @@ export default function NetworkEntryList({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 shrink-0"
-                aria-label="Sort and protocol filters"
-                title="Sort & filter"
+                className={cn('h-7 w-7 shrink-0', menuFilters.length > 0 && 'text-sp-accent')}
+                aria-label="Filter and sort"
+                title="Filter and sort"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuLabel className="text-sp-11">Sort by</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={sortBy}
-                onValueChange={(value) => setSortBy(value as NetworkSort)}
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <DropdownMenuRadioItem
-                    key={option.value}
-                    value={option.value}
-                    className="text-xs"
-                  >
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              {(protocolsPresent.length > 1 || protocolFilter !== 'all') && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-sp-11">Protocol</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={protocolFilter}
-                    onValueChange={(value) => setProtocolFilter(value as ConsoleProtocol | 'all')}
-                  >
-                    {(['all', ...protocolsPresent] as const).map((value) => (
-                      <DropdownMenuRadioItem key={value} value={value} className="text-xs">
-                        {value === 'all' ? 'All' : protocolLabel(value)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </>
+            <DropdownMenuContent align="end" className="w-48">
+              {(statusFilters.length > 2 || statusFilter !== 'all') && (
+                <MenuChoice
+                  label="Status"
+                  value={statusFilter}
+                  options={statusFilters}
+                  onChange={(value) => setStatusFilter(value as ConsoleStatusFilter)}
+                />
               )}
+              {(protocolsPresent.length > 1 || protocolFilter !== 'all') && (
+                <MenuChoice
+                  label="Protocol"
+                  value={protocolFilter}
+                  options={[
+                    ALL,
+                    ...protocolsPresent.map((value) => ({ value, label: protocolLabel(value) })),
+                  ]}
+                  onChange={(value) => setProtocolFilter(value as ConsoleProtocol | 'all')}
+                />
+              )}
+              {runs.length > 0 && (
+                <MenuChoice
+                  label="Collection run"
+                  value={runFilter}
+                  options={[ALL, ...runs.map(({ id, label }) => ({ value: id, label }))]}
+                  onChange={setRunFilter}
+                />
+              )}
+              <MenuChoice
+                label="Sort by"
+                value={sortBy}
+                options={SORT_OPTIONS}
+                onChange={(value) => setSortBy(value as NetworkSort)}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {STATUS_FILTERS.map((filter) => {
-            const count = classCounts[filter.value] ?? 0;
-            return (
-              <button
-                key={filter.value}
-                type="button"
-                onClick={() => setStatusFilter(filter.value)}
-                className={cn(
-                  'inline-flex items-center gap-1 text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                  statusFilter === filter.value
-                    ? 'sp-lozenge border-transparent text-sp-text'
-                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground',
-                  filter.value !== 'all' && count === 0 && 'text-sp-dim'
-                )}
-                aria-pressed={statusFilter === filter.value}
-              >
-                <span>{filter.label}</span>
-                {count > 0 && (
-                  <span
-                    className={cn(
-                      'text-sp-11 tabular-nums px-1 rounded-sp-chip',
-                      statusFilter === filter.value ? 'bg-sp-active' : 'bg-sp-surface-lo'
-                    )}
-                  >
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {runs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
-            <ListChecks className="h-3 w-3 text-muted-foreground" />
-            <button
-              type="button"
-              onClick={() => setRunFilter('all')}
-              className={cn(
-                'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                runFilter === 'all'
-                  ? 'sp-lozenge border-transparent text-sp-text'
-                  : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-              )}
-            >
-              All
-            </button>
-            {runs.map((run) => (
-              <button
-                key={run.id}
-                type="button"
-                onClick={() => setRunFilter(run.id)}
-                title={run.label}
-                className={cn(
-                  'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors max-w-[90px] truncate',
-                  runFilter === run.id
-                    ? 'sp-lozenge border-transparent text-sp-text'
-                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-                )}
-              >
-                {run.label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
       {/* Filters survive a reload, so say what they hide. The empty list has its own button. */}
       {filtersActive && filteredEntries.length > 0 && (
-        <div className="flex items-center justify-between border-b border-border px-3 py-1 text-sp-11 text-muted-foreground">
-          <span className="tabular-nums">
+        <div className="flex items-center gap-3 border-b border-border px-3 py-1 text-sp-11 text-muted-foreground">
+          <span className="shrink-0 tabular-nums">
             Showing {filteredEntries.length} of {totalCount}
-            {protocolFilter !== 'all' && ` · ${protocolLabel(protocolFilter)} only`}
           </span>
-          <button type="button" className="text-primary underline" onClick={clearFilters}>
+          {menuFilters.map((label) => (
+            <span key={label} className="min-w-0 truncate" title={label}>
+              {label}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="ml-auto shrink-0 text-primary underline"
+            onClick={clearFilters}
+          >
             Clear filters
           </button>
         </div>
@@ -308,11 +291,10 @@ export default function NetworkEntryList({
           aria-label="Request log"
           aria-activedescendant={selectedEntryId ? `entry-${selectedEntryId}` : undefined}
           onKeyDown={handleListKeyDown}
-          className="space-y-0.5 p-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className="p-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {filteredEntries.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground px-4 text-center">
-              <Search className="h-6 w-6 mb-2 text-sp-dim" />
               <p className="text-xs">
                 {filtersActive ? 'No matching requests' : 'No requests yet'}
               </p>
@@ -341,8 +323,6 @@ export default function NetworkEntryList({
                   onClick={() => selectEntry(entry.id)}
                   isCompareChecked={compareIds.includes(entry.id)}
                   onToggleCompare={() => toggleCompare(entry.id)}
-                  onPinForCompare={() => toggleCompare(entry.id)}
-                  maxTime={maxTime}
                 />
               </div>
             ))

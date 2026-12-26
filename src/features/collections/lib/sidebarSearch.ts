@@ -1,5 +1,5 @@
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
-import type { Collection, CollectionItem, HistoryItem } from '@/types';
+import type { Collection, CollectionItem, HistoryItem, HistoryRequestType } from '@/types';
 
 /**
  * Prune collections to what matches `query` (case-insensitive substring).
@@ -41,19 +41,51 @@ function pruneItems(items: CollectionItem[], q: string): CollectionItem[] {
   return out;
 }
 
-/** History filter value naming a whole protocol (vs. a bare HTTP method like `GET`). */
-export const PROTOCOL_FILTER_PREFIX = 'protocol:';
+// A Record, so a protocol that history starts to record does not compile without its filter.
+const PROTOCOL_FILTERS: Record<Exclude<HistoryRequestType, 'http'>, true> = {
+  grpc: true,
+  sse: true,
+  mcp: true,
+  websocket: true,
+  socketio: true,
+  kafka: true,
+  mqtt: true,
+};
+export const HISTORY_METHODS = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+  'OPTIONS',
+] as const;
 
-/**
- * Whether a history entry passes the sidebar chip filter: `null` keeps all,
- * `protocol:<type>` keeps that protocol, anything else is an HTTP method.
- */
-export function historyItemMatchesFilter(item: HistoryItem, filter: string | null): boolean {
-  if (!filter) return true;
-  if (filter.startsWith(PROTOCOL_FILTER_PREFIX)) {
-    return item.request.type === filter.slice(PROTOCOL_FILTER_PREFIX.length);
-  }
-  return item.request.type === 'http' && item.request.method === filter;
+/** `all`, an HTTP method (`GET`) or a protocol (`grpc`). */
+export type HistoryFilter =
+  'all' | (typeof HISTORY_METHODS)[number] | Exclude<HistoryRequestType, 'http'>;
+
+export const HISTORY_FILTERS: readonly HistoryFilter[] = [
+  'all',
+  ...HISTORY_METHODS,
+  ...(Object.keys(PROTOCOL_FILTERS) as Array<Exclude<HistoryRequestType, 'http'>>),
+];
+
+/** The filter chip an entry belongs to; none for an HTTP extension method. */
+function historyFilterOf({ request }: HistoryItem): HistoryFilter | undefined {
+  if (request.type !== 'http') return request.type;
+  return HISTORY_METHODS.find((method) => method === request.method);
+}
+
+/** Whether a history entry passes the sidebar chip filter. */
+export function historyItemMatchesFilter(item: HistoryItem, filter: HistoryFilter): boolean {
+  return filter === 'all' || historyFilterOf(item) === filter;
+}
+
+/** The filters that would show something, in one order. */
+export function presentHistoryFilters(history: readonly HistoryItem[]): HistoryFilter[] {
+  const present = new Set(history.map(historyFilterOf));
+  return HISTORY_FILTERS.filter((filter) => present.has(filter));
 }
 
 /**
@@ -70,11 +102,20 @@ export function historyTarget(item: Pick<HistoryItem, 'request' | 'resolvedUrl'>
   return 'params' in r && !url.includes('?') ? buildDisplayUrl(url, r.params ?? []) : url;
 }
 
-/** Message counts of a streaming-session entry (`↑ 3 · ↓ 12`), or undefined. */
+/** The host and the path of a target, so that a narrow row can keep its path. No scheme. */
+export function splitTarget(target: string): { host: string; path: string } {
+  const bare = target.replace(/^[a-z][a-z\d+.-]*:\/\//i, '');
+  const slash = bare.indexOf('/');
+  return slash < 0
+    ? { host: bare, path: '' }
+    : { host: bare.slice(0, slash), path: bare.slice(slash) };
+}
+
+/** Message counts of a streaming-session entry (`3 sent, 12 received`), or undefined. */
 export function historySessionSummary(item: Pick<HistoryItem, 'session'>): string | undefined {
   const session = item.session;
   if (!session) return undefined;
-  return `↑ ${session.sent} · ↓ ${session.received}`;
+  return `${session.sent} sent, ${session.received} received`;
 }
 
 /** Whether a history entry matches the sidebar search text. */
@@ -89,6 +130,27 @@ export function historyItemMatches(item: HistoryItem, query: string): boolean {
   if (r.type === 'kafka') fields.push(...r.consume.topics, r.produce.topic);
   if (r.type === 'socketio') fields.push(r.namespace, ...r.subscribedEvents);
   return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(q));
+}
+
+/** When an entry ran, as short as its bucket heading allows: the row's title has it in full. */
+export function historyTime(
+  timestamp: number,
+  bucket: HistoryBucket,
+  now: number = Date.now()
+): string {
+  const date = new Date(timestamp);
+  if (bucket === 'Earlier this week') {
+    return date.toLocaleDateString(undefined, { weekday: 'short' });
+  }
+  if (bucket === 'Older') {
+    const thisYear = date.getFullYear() === new Date(now).getFullYear();
+    return date.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      ...(!thisYear && { year: 'numeric' }),
+    });
+  }
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 export type HistoryBucket = 'Today' | 'Yesterday' | 'Earlier this week' | 'Older';

@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, FolderUp, Trash2, Upload } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -69,12 +69,9 @@ export default function GrpcProtoUploader({
         onMethodChange(firstMethod.name);
         onMethodTypeChange(grpcMethodType(firstMethod));
       }
-      const methodCount = services.reduce((n, s) => n + s.methods.length, 0);
-      toast.success('Schema loaded', {
-        description: `Found ${services.length} service(s) and ${methodCount} method(s)`,
-      });
+      toast.success('Schema loaded');
     } catch (error) {
-      toast.error('Proto parsing failed', {
+      toast.error('Could not read the schema', {
         description: error instanceof Error ? error.message : 'Failed to parse the schema',
       });
     }
@@ -103,12 +100,12 @@ export default function GrpcProtoUploader({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            title={protoFileName ?? 'Upload .proto file(s), a folder, or a FileDescriptorSet'}
-            className="h-8 shrink-0 px-2 text-sp-12 max-w-[180px]"
+            title={protoFileName ?? 'Upload .proto files, a folder or a descriptor set'}
+            className="max-w-[180px]"
           >
-            <Upload className="h-3.5 w-3.5" />
+            <Upload className={cn('hidden', !protoFileName && '@max-[560px]:block')} />
             <span className={cn('truncate', !protoFileName && '@max-[560px]:sr-only')}>
               {protoFileName ?? 'Upload .proto'}
             </span>
@@ -116,21 +113,18 @@ export default function GrpcProtoUploader({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => document.getElementById('proto-upload')?.click()}>
-            <FileText className="mr-2 h-3.5 w-3.5" />
-            Files… (.proto, .binpb, .protoset)
+            Files (.proto, .binpb, .protoset)…
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => document.getElementById('proto-upload-folder')?.click()}
           >
-            <FolderUp className="mr-2 h-3.5 w-3.5" />
             Folder of .proto files…
           </DropdownMenuItem>
           {protoFileName && onClear && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem className="text-destructive" onSelect={() => setConfirmClear(true)}>
-                <Trash2 className="mr-2 h-3.5 w-3.5" />
-                Clear uploaded schema
+                Remove uploaded schema
               </DropdownMenuItem>
             </>
           )}
@@ -139,9 +133,9 @@ export default function GrpcProtoUploader({
       <ConfirmDialog
         open={confirmClear}
         onOpenChange={setConfirmClear}
-        title="Clear uploaded schema?"
-        description={`Removes ${protoFileName ?? 'the uploaded schema'} and its methods from this request. Services discovered by reflection stay.`}
-        confirmText="Clear"
+        title="Remove uploaded schema?"
+        description={`${protoFileName ?? 'The uploaded schema'} and its methods are removed from this request. Services loaded from the server stay.`}
+        confirmText="Remove schema"
         variant="destructive"
         onConfirm={() => {
           setConfirmClear(false);

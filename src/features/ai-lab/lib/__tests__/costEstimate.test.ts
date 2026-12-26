@@ -74,7 +74,9 @@ describe('estimateEvalCost', () => {
       providers,
     });
     expect(estimate.unpricedModels).toEqual(['g:mystery']);
-    expect(formatCostEstimate(estimate)).toMatch(/^≥ \$0\.0000 for 1 calls .*no price for 1 model/);
+    expect(formatCostEstimate(estimate)).toBe(
+      'At least $0.0000 for 1 model call. 1 model has no known price.'
+    );
   });
 });
 
@@ -131,16 +133,18 @@ describe('cost estimate edge cases', () => {
 
   it('formats large, tiny, free and multi-unpriced estimates', () => {
     const base = { calls: 1, inputTokens: 2_000_000, outputTokens: 0, usd: 0, unpricedModels: [] };
-    expect(formatCostEstimate(base)).toContain('$0 for 1 calls (≈ 2.0M tokens');
-    expect(formatCostEstimate({ ...base, inputTokens: 5_000, usd: 0.001 })).toContain('≈ $0.0010');
+    expect(formatCostEstimate(base)).toBe('$0 for 1 model call');
+    expect(formatCostEstimate({ ...base, inputTokens: 5_000, usd: 0.001 })).toBe(
+      'About $0.0010 for 1 model call'
+    );
     expect(
       formatCostEstimate({ ...base, inputTokens: 10, usd: 3, unpricedModels: ['x', 'y'] })
-    ).toContain('≥ $3.00 for 1 calls (≈ 10 tokens');
+    ).toBe('At least $3.00 for 1 model call. 2 models have no known price.');
     expect(formatCostEstimate({ ...base, usd: 1, unpricedModels: ['x'] })).toContain(
-      'no price for 1 model'
+      '1 model has no known price'
     );
     expect(formatCostEstimate({ ...base, usd: 1, unpricedModels: ['x', 'y'] })).toContain(
-      'no price for 2 models'
+      '2 models have no known price'
     );
   });
 });

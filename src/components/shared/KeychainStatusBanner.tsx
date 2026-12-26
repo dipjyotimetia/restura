@@ -1,19 +1,20 @@
-import { RefreshCw, Settings2, ShieldOff, X } from 'lucide-react';
+import { ShieldOff, X } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI, getPlatform } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { KeychainStatus } from '../../../electron/types/electron-api';
+import { storeContents } from './lib/storeContents';
 
 function installHint(platform: ReturnType<typeof getPlatform>): string {
   if (platform === 'linux') {
-    return 'Install gnome-keyring (GNOME), kwallet (KDE), or libsecret-1-0 to enable OS-keychain encryption.';
+    return 'Install gnome-keyring (GNOME), kwallet (KDE) or libsecret-1-0.';
   }
   if (platform === 'win32') {
-    return 'Windows DPAPI is missing — this usually indicates a corrupted user profile. Try signing out and back in.';
+    return 'Your Windows user profile may be damaged. Sign out of Windows and back in.';
   }
-  return 'macOS Keychain should always be available. Try running the app from /Applications and grant Keychain access if prompted.';
+  return 'Run Restura from /Applications, and allow Keychain access if macOS asks.';
 }
 
 export function KeychainStatusBanner(): ReactElement | null {
@@ -29,7 +30,7 @@ export function KeychainStatusBanner(): ReactElement | null {
       const next = await api.keychain.status();
       setStatus(next);
     } catch {
-      // IPC unavailable — banner stays hidden rather than alarming the user
+      // IPC unavailable: the banner stays hidden rather than alarming the user
       // with an error about its own status check.
     }
   }, []);
@@ -48,7 +49,7 @@ export function KeychainStatusBanner(): ReactElement | null {
       setStatus(result.status);
       setNotice(result.reason ?? null);
     } catch {
-      setNotice('Could not re-check the keychain status. Restart the app and try again.');
+      setNotice('Could not check the keychain. Restart the app and try again.');
     } finally {
       setRotating(false);
     }
@@ -63,8 +64,8 @@ export function KeychainStatusBanner(): ReactElement | null {
   // storage is closed and stays visible.
   if (dismissed && !keyUnavailable) return null;
   const reasonText = keyUnavailable
-    ? 'A stored encryption key could not be unlocked by the OS keychain (it may be locked, unavailable or reset). The affected storage stays closed and its key file is untouched.'
-    : 'Your OS does not expose a keychain backend to Electron.';
+    ? 'The keychain may be locked, unavailable or reset. The affected storage stays closed and its key file is untouched.'
+    : 'This computer has no keychain that Restura can use.';
 
   return (
     <div
@@ -80,12 +81,12 @@ export function KeychainStatusBanner(): ReactElement | null {
           <div className="font-medium">
             {keyUnavailable
               ? 'Encrypted storage is unavailable: the keychain could not unlock its key'
-              : 'Secrets are stored without OS-keychain protection'}
+              : 'Secrets are stored without keychain protection'}
           </div>
           <p className="text-sp-12 text-sp-muted">
             {reasonText} {installHint(platform)}
             {status.plaintextStores.length > 0 && (
-              <> Affected: {status.plaintextStores.join(', ')}</>
+              <> Affected: {status.plaintextStores.map(storeContents).join(', ')}.</>
             )}
           </p>
           {notice && (
@@ -100,8 +101,7 @@ export function KeychainStatusBanner(): ReactElement | null {
           disabled={rotating}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          <RefreshCw className={`h-3 w-3 ${rotating ? 'animate-spin' : ''}`} aria-hidden />
-          {rotating ? 'Checking…' : 'Re-check'}
+          {rotating ? 'Checking…' : 'Check again'}
         </button>
         <button
           type="button"
@@ -110,8 +110,7 @@ export function KeychainStatusBanner(): ReactElement | null {
           }
           className={buttonVariants({ variant: 'ghost', size: 'sm' })}
         >
-          <Settings2 className="h-3 w-3" aria-hidden />
-          Secrets settings
+          Open keychain settings
         </button>
         {!keyUnavailable && (
           <button

@@ -1,5 +1,5 @@
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
-import { KeyRound, LockOpen, type LucideIcon, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import {
   type AuthPlacement,
@@ -68,13 +68,8 @@ export function useUnsetAuthChoice(request: AuthedRequest): UnsetAuthChoice | un
   return useSavedAuth(request, unsetAuthChoiceFor);
 }
 
-function Hint({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center gap-2 rounded-sp-card border border-sp-line bg-sp-active px-3 py-2 text-xs text-muted-foreground">
-      <Icon className="h-3.5 w-3.5 shrink-0 text-sp-accent" />
-      <span>{children}</span>
-    </div>
-  );
+function Hint({ children }: { children: ReactNode }) {
+  return <p className="mb-3 text-sp-13 text-muted-foreground">{children}</p>;
 }
 
 const Strong = ({ children }: { children: ReactNode }) => (
@@ -94,7 +89,7 @@ export function InheritedAuthHint({ request }: { request: AuthedRequest }) {
     return (
       <div
         role="alert"
-        className="mb-3 flex items-center gap-2 rounded-sp-card border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-muted-foreground"
+        className="mb-3 flex items-center gap-2 rounded-sp-card bg-destructive/10 px-3 py-2 text-xs text-muted-foreground"
       >
         <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />
         <span>Not sent: {blocked.replace(/^not sent: /, '')}</span>
@@ -105,7 +100,7 @@ export function InheritedAuthHint({ request }: { request: AuthedRequest }) {
   const { above, noAuth, noAuthFolder } = placement;
   if (noAuth) {
     return above ? (
-      <Hint icon={LockOpen}>
+      <Hint>
         Sent with <Strong>no auth</Strong>. It does not inherit the{' '}
         <Strong>{authTypeLabel(above.auth.type)}</Strong> auth of{' '}
         <Strong>“{above.sourceName}”</Strong>.
@@ -114,7 +109,7 @@ export function InheritedAuthHint({ request }: { request: AuthedRequest }) {
   }
   if (noAuthFolder !== undefined) {
     return (
-      <Hint icon={LockOpen}>
+      <Hint>
         Sent with <Strong>no auth</Strong>: the folder <Strong>“{noAuthFolder}”</Strong> is set to
         No Auth, so nothing above it is inherited.
       </Hint>
@@ -122,10 +117,9 @@ export function InheritedAuthHint({ request }: { request: AuthedRequest }) {
   }
   if (!above) return null;
   return (
-    <Hint icon={KeyRound}>
+    <Hint>
       Inherits <Strong>{authTypeLabel(above.auth.type)}</Strong> auth from{' '}
-      <Strong>“{above.sourceName}”</Strong> — sent with this request unless you configure auth below
-      or choose No Auth.
+      <Strong>“{above.sourceName}”</Strong>
     </Hint>
   );
 }

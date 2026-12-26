@@ -93,12 +93,12 @@ export async function runArena(
   signal: AbortSignal
 ): Promise<ArenaResult> {
   // Fail loudly instead of silently no-opping a contestant/judge whose provider
-  // was removed after being selected (e.g. deleted in the Providers tab while
+  // was removed after being selected (e.g. deleted in the Models section while
   // this config was still open) — a missing config previously left that
   // model's outputs as '' with no indication anything was wrong.
   for (const m of input.models) {
     if (!input.providers[m.providerConfigId]) {
-      throw new Error(`Provider config for contestant "${modelKeyOf(m)}" no longer exists.`);
+      throw new Error(`The provider of model "${m.model}" was removed. Pick your models again.`);
     }
   }
   if (input.models.some((model) => sameModelRef(model, input.judgeModel))) {
@@ -106,7 +106,7 @@ export async function runArena(
   }
   if (!input.providers[input.judgeModel.providerConfigId]) {
     throw new Error(
-      `Provider config for judge "${modelKeyOf(input.judgeModel)}" no longer exists.`
+      `The provider of the judge model "${input.judgeModel.model}" was removed. Pick a judge again.`
     );
   }
 

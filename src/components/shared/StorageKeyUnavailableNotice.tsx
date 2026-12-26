@@ -33,7 +33,7 @@ function usePersistenceToasts(): void {
       toast.error('Some saved data could not be decrypted and was reset', {
         id: 'storage-quarantine',
         duration: Infinity,
-        description: `Affected: ${getQuarantinedStores().join(', ')}. The original encrypted data was kept as a backup in the local database.`,
+        description: `Affected: ${getQuarantinedStores().join(', ')}. The original data was kept as a backup in the local database.`,
       });
     const peer = () =>
       toast.warning('Your data was changed in another window', {
@@ -92,10 +92,10 @@ export function StorageKeyUnavailableNotice(): ReactElement | null {
         <AlertDialogHeader>
           <AlertDialogTitle>Saved data is locked</AlertDialogTitle>
           <AlertDialogDescription>
-            Restura found its encryption key but could not read it from the OS keychain, so your
-            saved collections, environments and history cannot be loaded. Nothing has been deleted,
-            but changes made now will not be saved. Unlock the keychain (or allow Restura to access
-            it), then reload.
+            Restura found its encryption key but could not read it from the keychain, so your saved
+            collections, environments and history cannot be loaded. Nothing has been deleted, but
+            changes made now will not be saved. Unlock the keychain (or allow Restura to access it),
+            then reload.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

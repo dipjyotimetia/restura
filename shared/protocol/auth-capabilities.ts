@@ -45,7 +45,7 @@ export const AUTH_TYPE_INFO: Readonly<Record<AuthType, AuthTypeInfo>> = {
   oauth1: { label: 'OAuth 1.0', pickerLabel: 'OAuth 1.0', group: 'OAuth', signAtWire: true },
   'aws-signature': {
     label: 'AWS Signature',
-    pickerLabel: 'AWS Sig v4',
+    pickerLabel: 'AWS Signature v4',
     group: 'Enterprise',
     signAtWire: true,
   },

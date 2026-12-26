@@ -1,5 +1,5 @@
-import { Trash2 } from 'lucide-react';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
+import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { McpNotificationEntry } from '@/features/mcp/lib/mcpNotifications';
 
@@ -8,65 +8,39 @@ interface McpNotificationsPanelProps {
   onClear: () => void;
 }
 
-const KIND_LABEL: Record<McpNotificationEntry['kind'], string> = {
-  progress: 'PROGRESS',
-  log: 'LOG',
-  list_changed: 'LIST',
-  resource_updated: 'UPDATED',
-  subscription_closed: 'UNSUB',
-  error: 'ERROR',
-  close: 'CLOSED',
-  other: 'NOTIFY',
-};
-
+/** Failures and severe log levels stand out; everything else is quiet. */
 function kindColor(entry: McpNotificationEntry): string {
-  switch (entry.kind) {
-    case 'error':
-    case 'close':
-      return 'var(--color-danger)';
-    case 'subscription_closed':
-      return 'var(--color-warning)';
-    case 'log':
-      return entry.level === 'error' ||
-        entry.level === 'critical' ||
-        entry.level === 'alert' ||
-        entry.level === 'emergency'
-        ? 'var(--color-danger)'
-        : entry.level === 'warning'
-          ? 'var(--color-warning)'
-          : 'var(--color-neutral)';
-    case 'resource_updated':
-    case 'list_changed':
-      return 'var(--color-success)';
-    default:
-      return 'var(--color-neutral)';
-  }
+  if (entry.kind === 'error' || entry.kind === 'close') return 'var(--color-danger)';
+  if (['error', 'critical', 'alert', 'emergency'].includes(entry.level ?? ''))
+    return 'var(--color-danger)';
+  return entry.level === 'warning' ? 'var(--color-warning)' : 'var(--sp-text-muted)';
 }
 
-function ProgressBar({ progress }: { progress: NonNullable<McpNotificationEntry['progress']> }) {
+/** How far a call is. Without a total there is only a number to show. */
+function Progress({
+  progress,
+  label,
+}: {
+  progress: NonNullable<McpNotificationEntry['progress']>;
+  label: string;
+}) {
   const { value, total } = progress;
   const pct = total && total > 0 ? Math.min(100, Math.max(0, (value / total) * 100)) : undefined;
   return (
-    <div className="mt-1 flex items-center gap-2">
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total ?? undefined}
-        aria-valuenow={value}
-        className="h-1.5 flex-1 rounded-full bg-sp-hover overflow-hidden"
-      >
+    <div className="mt-1 flex items-center gap-2 text-sp-11 text-sp-muted tabular-nums">
+      {pct !== undefined && (
         <div
-          className="h-full rounded-full"
-          style={{
-            width: pct !== undefined ? `${pct}%` : '100%',
-            background: 'var(--sp-accent)',
-            opacity: pct !== undefined ? 1 : 0.4,
-          }}
-        />
-      </div>
-      <span className="text-sp-11 text-sp-dim font-mono tabular-nums shrink-0">
-        {total !== undefined ? `${value}/${total}` : value}
-      </span>
+          role="progressbar"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={value}
+          className="h-1.5 flex-1 overflow-hidden rounded-full bg-sp-hover"
+        >
+          <div className="h-full rounded-full bg-sp-accent" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      <span className="shrink-0">{total !== undefined ? `${value}/${total}` : value}</span>
     </div>
   );
 }
@@ -77,56 +51,48 @@ function ProgressBar({ progress }: { progress: NonNullable<McpNotificationEntry[
  * connection errors/closure. Newest first; the store bounds the buffer.
  */
 export function McpNotificationsPanel({ entries, onClear }: McpNotificationsPanelProps) {
+  if (entries.length === 0) return <LogEmpty>No events yet</LogEmpty>;
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between px-3 h-9 border-b border-sp-line shrink-0">
-        <span className="sp-label">{entries.length} EVENTS</span>
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={entries.length === 0}
-          className="inline-flex items-center gap-1 text-sp-11 text-sp-muted hover:text-sp-text disabled:opacity-50"
-        >
-          <Trash2 className="h-3 w-3" /> Clear
-        </button>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 justify-end px-2 pt-1">
+        <Button size="sm" variant="ghost" onClick={onClear}>
+          Clear events
+        </Button>
       </div>
-      {entries.length === 0 ? (
-        <LogEmpty>
-          No server events
-          <span className="mt-1 block text-sp-11-5 text-sp-dim">
-            Progress, log messages, list changes and resource updates appear here.
-          </span>
-        </LogEmpty>
-      ) : (
-        <ScrollArea fitWidth className="flex-1 min-h-0">
-          <ul className="p-2 space-y-1" aria-label="MCP server events">
-            {entries.map((entry) => (
-              <li key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="font-mono text-sp-11 font-bold shrink-0"
-                    style={{ color: kindColor(entry) }}
-                  >
-                    {entry.kind === 'log' && entry.level
-                      ? entry.level.toUpperCase()
-                      : KIND_LABEL[entry.kind]}
+      <ScrollArea fitWidth className="min-h-0 flex-1">
+        <ul className="space-y-1 p-2" aria-label="MCP server events">
+          {entries.map((entry) => (
+            <li key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
+              <div className="flex items-baseline gap-2 text-sp-11-5">
+                {entry.kind === 'log' && entry.level && (
+                  <span className="shrink-0 font-medium" style={{ color: kindColor(entry) }}>
+                    {entry.level}
                   </span>
-                  <span className="text-sp-11 text-sp-dim font-mono tabular-nums">
-                    {new Date(entry.timestamp).toLocaleTimeString()}
-                  </span>
-                </div>
-                <div className="mt-0.5 text-sp-11-5 text-sp-text break-words">{entry.summary}</div>
-                {entry.progress && <ProgressBar progress={entry.progress} />}
-                {entry.detail && (
-                  <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-sp-11 text-sp-muted">
-                    {entry.detail}
-                  </pre>
                 )}
-              </li>
-            ))}
-          </ul>
-        </ScrollArea>
-      )}
+                <span
+                  className="min-w-0 flex-1 text-sp-text break-words"
+                  style={
+                    entry.kind === 'error' || entry.kind === 'close'
+                      ? { color: kindColor(entry) }
+                      : undefined
+                  }
+                >
+                  {entry.summary}
+                </span>
+                <span className="shrink-0 text-sp-11 text-sp-muted tabular-nums">
+                  {new Date(entry.timestamp).toLocaleTimeString()}
+                </span>
+              </div>
+              {entry.progress && <Progress progress={entry.progress} label={entry.summary} />}
+              {entry.detail && (
+                <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-sp-11 text-sp-muted">
+                  {entry.detail}
+                </pre>
+              )}
+            </li>
+          ))}
+        </ul>
+      </ScrollArea>
     </div>
   );
 }

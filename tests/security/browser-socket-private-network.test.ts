@@ -3,7 +3,7 @@
 // On the web build WebSocket, Socket.IO and GraphQL subscriptions connect
 // straight from the browser, so the Worker's SSRF guard never sees them. The
 // renderer must refuse loopback / private / cloud-metadata targets itself
-// (unless a dev build or the user's "Allow private / internal IPs" opt-in),
+// (unless a dev build or the user's "Allow private network addresses" opt-in),
 // BEFORE any socket is constructed. Desktop is unaffected (IPC + DNS pinning).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -141,7 +141,7 @@ describe('web socket clients refuse private targets before connecting', () => {
     expect(WebSocketSpy).not.toHaveBeenCalled();
   });
 
-  it('honours the "Allow private / internal IPs" opt-in', () => {
+  it('honours the "Allow private network addresses" opt-in', () => {
     useSettingsStore.getState().updateSettings({ allowPrivateIPs: true });
     openSubscriptionSocket('ws://10.1.2.3/graphql', ['graphql-transport-ws'], {});
     expect(WebSocketSpy).toHaveBeenCalledTimes(1);

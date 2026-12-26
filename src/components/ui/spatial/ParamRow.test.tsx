@@ -12,9 +12,9 @@ describe('ParamRow', () => {
     const onRemove = vi.fn();
     render(<ParamRow row={row} onChange={onChange} onRemove={onRemove} />);
 
-    fireEvent.change(screen.getByPlaceholderText('key'), { target: { value: 'k2' } });
+    fireEvent.change(screen.getByLabelText('Parameter key'), { target: { value: 'k2' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...row, key: 'k2' });
-    fireEvent.change(screen.getByPlaceholderText('value'), { target: { value: 'v2' } });
+    fireEvent.change(screen.getByLabelText('Parameter value'), { target: { value: 'v2' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...row, value: 'v2' });
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'd2' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...row, description: 'd2' });

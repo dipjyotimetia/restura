@@ -20,7 +20,7 @@ describe('useWorkflowStore OWS workflows', () => {
     expect(workflow).toMatchObject({
       collectionId: 'collection-1',
       document: {
-        document: { dsl: '1.0.3', namespace: 'restura', name: 'my-flow' },
+        document: { dsl: '1.0.3', namespace: 'restura', name: 'my-flow', title: 'My Flow' },
         do: [{ initialize: { wait: { milliseconds: 0 } } }],
       },
       bindings: { version: 1, tasks: {} },
@@ -96,6 +96,9 @@ describe('useWorkflowStore OWS workflows', () => {
 
     expect(useWorkflowStore.getState().getWorkflowById(first.id)?.document.document.name).toBe(
       'release-candidate'
+    );
+    expect(useWorkflowStore.getState().getWorkflowById(first.id)?.document.document.title).toBe(
+      'Release candidate!'
     );
     expect(useWorkflowStore.getState().getWorkflowsByCollectionId('collection-1')).toHaveLength(1);
     expect(useWorkflowStore.getState().getWorkflowById('missing')).toBeUndefined();

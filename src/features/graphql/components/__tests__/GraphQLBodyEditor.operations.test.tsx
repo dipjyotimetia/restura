@@ -109,9 +109,9 @@ describe('GraphQLBodyEditor — operations (#903)', () => {
 
   it('accepts a bare {{variable}} in the variables', () => {
     renderEditor({ variables: '{"n": {{n}}}' });
-    expect(screen.getByText('valid')).toBeTruthy();
+    expect(screen.queryByText('Invalid JSON')).toBeNull();
     renderEditor({ variables: '{"n": {{n}}' });
-    expect(screen.getByText('invalid')).toBeTruthy();
+    expect(screen.getByText('Invalid JSON')).toBeTruthy();
   });
 
   it('binds Cmd/Ctrl+Enter to run the operation under the cursor', () => {

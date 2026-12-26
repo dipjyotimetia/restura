@@ -73,6 +73,6 @@ describe('AssistantProviderPicker', () => {
       sharedProvider: { labConfigId: 'cfg', label: 'Gemini', provider: 'gemini', model: 'old' },
     });
     render(<AssistantProviderPicker options={options} />);
-    expect(screen.getByText('Gemini · old')).toBeInTheDocument();
+    expect(screen.getByText('old (Gemini)')).toBeInTheDocument();
   });
 });

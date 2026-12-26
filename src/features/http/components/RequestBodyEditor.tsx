@@ -1,6 +1,5 @@
 'use client';
 
-import { FileText } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { patchFormDataItemOnTab, writeBinaryBodyToTab } from '@/features/http/lib/tabBodyWrites';
@@ -59,17 +58,7 @@ export default function RequestBodyEditor({
   const activeTabId = useActiveTabField((tab) => tab?.id);
   const getVariableStatus = useVariableStatus();
 
-  if (body.type === 'none') {
-    return (
-      <div className="flex flex-col items-center justify-center py-14 text-center">
-        <div className="mb-3 inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-hover text-sp-dim">
-          <FileText size={18} />
-        </div>
-        <p className="text-sp-13 text-sp-muted font-medium">No body for this request</p>
-        <p className="text-sp-11 text-sp-dim mt-1">Pick a body type above to start composing.</p>
-      </div>
-    );
-  }
+  if (body.type === 'none') return null;
 
   if (body.type === 'graphql') {
     return (
@@ -127,7 +116,7 @@ export default function RequestBodyEditor({
           ? 'JSON request body'
           : body.type === 'xml'
             ? 'XML request body'
-            : 'Raw request body'
+            : 'Text request body'
       }
       getVariableStatus={getVariableStatus}
       formatOnMount={false}

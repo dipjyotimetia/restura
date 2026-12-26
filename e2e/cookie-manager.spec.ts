@@ -7,7 +7,15 @@ import { expect, test } from './fixtures/servers';
 import { sendButton, setUrl } from './utils/selectors';
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Cookies' });
-const openCookies = (page: Page) => page.getByRole('button', { name: /^Cookies(,|$)/ }).click();
+/** The button sits under the request's headers. */
+const cookiesButton = (page: Page) => page.getByRole('button', { name: /^Manage cookies(,|$)/ });
+const openCookies = async (page: Page) => {
+  await page
+    .getByRole('tab', { name: /^Headers/ })
+    .first()
+    .click();
+  await cookiesButton(page).first().click();
+};
 
 test('web: a response cookie can be edited and deleted, and a reload empties the jar', async ({
   app: page,
@@ -25,10 +33,14 @@ test('web: a response cookie can be edited and deleted, and a reload empties the
   await setUrl(page, `${http.url}/cookies/set?session=first`);
   await sentCookies();
   await setUrl(page, `${http.url}/cookies`);
-  await expect(page.getByRole('button', { name: /^Cookies, 1 sent/ })).toBeVisible();
+  await page
+    .getByRole('tab', { name: /^Headers/ })
+    .first()
+    .click();
+  await expect(page.getByRole('button', { name: /^Manage cookies, 1 sent/ })).toBeVisible();
 
   await openCookies(page);
-  await expect(dialog(page).getByText(/Kept in memory only/)).toBeVisible();
+  await expect(dialog(page).getByText(/lost when you reload or close/)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Edit cookie session' }).click();
   await dialog(page).getByLabel('Value', { exact: true }).fill('edited');
   await page.keyboard.press('Enter');

@@ -33,7 +33,7 @@ Folder hierarchy, environment variables with `{{variable}}` substitution in ever
 
 ### Collection sync and sharing
 
-Opt-in and off by default ([ADR 0047](adr/0047-collection-sync-and-sharing.md)): one **Settings → General → Collection sync & sharing** toggle, with the `collections.sync` kill switch able to veto it. No Restura account, and Restura never holds a collection it can read. Inline secrets never leave the machine: share links and bucket sync upload only what the always-redact `prepareCollectionForSync` returns, folder-backed collections are saved through the same secret redaction, and git Sync refuses to commit or push inline secrets. Four channels:
+Opt-in and off by default ([ADR 0047](adr/0047-collection-sync-and-sharing.md)): one **Settings → General → Collection sync and sharing** toggle, with the `collections.sync` kill switch able to veto it. No Restura account, and Restura never holds a collection it can read. Inline secrets never leave the machine: share links and bucket sync upload only what the always-redact `prepareCollectionForSync` returns, folder-backed collections are saved through the same secret redaction, and git Sync refuses to commit or push inline secrets. Four channels:
 
 - **Folder sync** (desktop) — a filesystem-backed collection in an iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud folder; provider conflict copies are detected and resolved with the structured 3-way merge.
 - **Git Sync** (desktop) — one button in the Git dialog: commit collection files, fetch, merge (structured), push, with an inline-secret scan of every outgoing commit.

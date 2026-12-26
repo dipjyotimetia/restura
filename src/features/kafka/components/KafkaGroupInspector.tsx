@@ -1,49 +1,34 @@
-import { RefreshCw, Trash2, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { HelpTip } from '@/components/ui/spatial';
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import type {
   KafkaGroupDescription,
   KafkaPartitionLag,
 } from '../../../../electron/types/electron-api';
+import { AdminTable } from './AdminTable';
 import { KafkaOffsetResetPanel } from './KafkaOffsetResetPanel';
-import { partitionColor } from './shared';
 import { useInspectorFetch } from './useInspectorFetch';
 
-function stateTone(state: string): 'green' | 'amber' | 'muted' {
-  if (state === 'STABLE') return 'green';
-  if (state === 'EMPTY' || state === 'DEAD') return 'muted';
-  return 'amber';
-}
-
-const TONE_COLOR: Record<'green' | 'amber' | 'muted', string> = {
-  green: 'var(--color-success)',
-  amber: 'var(--color-warning)',
-  muted: 'var(--color-neutral)',
-};
-
 /**
- * Consumer-group inspector — members/state, per-partition committed offset, topic
- * log-end and computed lag, plus offset reset/delete (KafkaOffsetResetPanel) and
- * delete-group actions. These require an inactive group; rejections surface inline.
+ * A consumer group's members, committed offsets and lag, under its row in the
+ * group list, with offset reset (KafkaOffsetResetPanel) and delete. Those need
+ * an inactive group; the broker's refusal shows here.
  */
 export function KafkaGroupInspector({
   connectionId,
   groupId,
-  onClose,
   onDeleted,
 }: {
   connectionId: string;
   groupId: string;
-  onClose: () => void;
   onDeleted: () => void;
 }) {
   const [group, setGroup] = useState<KafkaGroupDescription | null>(null);
   const [offsets, setOffsets] = useState<KafkaPartitionLag[] | null>(null);
-
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const { busy, error, refresh, run } = useInspectorFetch(
     `${connectionId}:${groupId}`,
@@ -58,143 +43,84 @@ export function KafkaGroupInspector({
   );
 
   const handleDelete = async (): Promise<void> => {
-    setDeleteConfirm(false);
     const result = await run(() => kafkaManager.deleteGroup(connectionId, groupId));
     if (result.ok) onDeleted();
   };
 
-  const tone = group ? stateTone(group.state) : 'muted';
-
   return (
-    <div className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-      <div className="flex items-center gap-2">
-        <p className="text-xs sp-label">Group</p>
-        <span className="font-mono text-sp-12 text-sp-text truncate" title={groupId}>
-          {groupId}
-        </span>
-        {group && (
-          <Badge
-            variant="outline"
-            className="font-mono text-sp-11"
-            style={{
-              color: TONE_COLOR[tone],
-              borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 33%, transparent)`,
-            }}
-          >
-            {group.state}
-          </Badge>
-        )}
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => void refresh()}
-          disabled={busy}
-          className="ml-auto"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onClose}
-          className="h-7 w-7 p-0"
-          title="Close inspector"
-          aria-label="Close group inspector"
-        >
-          <X className="h-3.5 w-3.5" />
+    <div role="region" aria-label={`Group ${groupId}`} className="space-y-4 px-2 pt-1 pb-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          {error && (
+            <p role="alert" className="text-sp-12 text-danger [overflow-wrap:anywhere]">
+              {error}
+            </p>
+          )}
+          {!group && !error && <p className="text-sp-12 text-sp-muted">Loading group…</p>}
+          {group && (
+            <>
+              <h4 className="sp-label">Members</h4>
+              {group.members.length === 0 ? (
+                <p className="text-sp-12 text-sp-text">No active members.</p>
+              ) : (
+                <ul className="space-y-1 font-mono text-sp-12">
+                  {group.members.map((m) => (
+                    <li key={m.memberId} className="flex flex-wrap gap-x-4">
+                      <span className="text-sp-text">{m.clientId || m.memberId}</span>
+                      <span className="text-sp-muted">{m.clientHost}</span>
+                      {m.assignments.map((a) => (
+                        <span key={a.topic} className="text-sp-muted">
+                          {a.topic}[{a.partitions.join(',')}]
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => void refresh()} disabled={busy}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh group
         </Button>
       </div>
 
-      {error && <div className="font-mono text-sp-12 text-danger break-all">{error}</div>}
+      {offsets && (
+        <div className="space-y-1">
+          <h4 className="sp-label">Committed offsets</h4>
+          {offsets.length === 0 ? (
+            <p className="text-sp-12 text-sp-text">No committed offsets.</p>
+          ) : (
+            <AdminTable
+              columns={[
+                { label: 'Topic' },
+                { label: 'Partition' },
+                { label: 'Committed', numeric: true },
+                { label: 'Log end', numeric: true },
+                { label: 'Lag', numeric: true },
+              ]}
+              rows={offsets.map((o) => {
+                const lag = Number(o.lag);
+                return {
+                  key: `${o.topic}/${o.partition}`,
+                  cells: [
+                    <span key="topic" className="font-mono">
+                      {o.topic}
+                    </span>,
+                    o.partition,
+                    o.committed ?? 'None',
+                    o.logEnd,
+                    <span key="lag" className={lag > 0 ? 'text-warning' : undefined}>
+                      {lag.toLocaleString()}
+                    </span>,
+                  ],
+                };
+              })}
+            />
+          )}
+        </div>
+      )}
 
-      {/* Members */}
-      <div className="space-y-1.5">
-        <p className="text-xs sp-label">Members ({group?.members.length ?? 0})</p>
-        {group && group.members.length > 0 ? (
-          <ul className="space-y-1">
-            {group.members.map((m) => (
-              <li
-                key={m.memberId}
-                className="rounded-sp-btn border border-sp-line px-2 py-1 text-sp-11 font-mono"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-sp-text truncate" title={m.clientId}>
-                    {m.clientId || m.memberId}
-                  </span>
-                  <span className="text-sp-dim truncate" title={m.clientHost}>
-                    {m.clientHost}
-                  </span>
-                </div>
-                {m.assignments.length > 0 && (
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    {m.assignments.map((a) => (
-                      <span key={a.topic} className="text-sp-muted">
-                        {a.topic}[{a.partitions.join(',')}]
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-xs text-sp-dim">No active members (group is idle).</p>
-        )}
-      </div>
-
-      {/* Committed offsets + lag */}
-      <div className="space-y-1.5">
-        <p className="text-xs sp-label">Offsets &amp; lag</p>
-        {offsets === null ? (
-          <p className="text-xs text-sp-dim">Loading…</p>
-        ) : offsets.length === 0 ? (
-          <p className="text-xs text-sp-dim">No committed offsets for this group.</p>
-        ) : (
-          <ScrollArea className="max-h-56">
-            <table className="w-full text-sp-11 font-mono tabular-nums">
-              <thead className="text-sp-dim">
-                <tr className="border-b border-sp-line">
-                  <th className="px-2 py-1 text-left font-medium">Topic</th>
-                  <th className="px-2 py-1 text-left font-medium">P</th>
-                  <th className="px-2 py-1 text-right font-medium">Committed</th>
-                  <th className="px-2 py-1 text-right font-medium">Log end</th>
-                  <th className="px-2 py-1 text-right font-medium">Lag</th>
-                </tr>
-              </thead>
-              <tbody>
-                {offsets.map((o) => {
-                  const lagN = Number(o.lag);
-                  return (
-                    <tr
-                      key={`${o.topic}/${o.partition}`}
-                      className="border-b border-sp-line/60 last:border-0"
-                    >
-                      <td className="px-2 py-1 text-sp-muted truncate" title={o.topic}>
-                        {o.topic}
-                      </td>
-                      <td className="px-2 py-1" style={{ color: partitionColor(o.partition) }}>
-                        P{o.partition}
-                      </td>
-                      <td className="px-2 py-1 text-right text-sp-muted">{o.committed ?? '—'}</td>
-                      <td className="px-2 py-1 text-right text-sp-text">{o.logEnd}</td>
-                      <td
-                        className="px-2 py-1 text-right font-bold"
-                        style={{
-                          color: lagN > 0 ? 'var(--color-warning)' : 'var(--color-success)',
-                        }}
-                      >
-                        {lagN.toLocaleString()}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </ScrollArea>
-        )}
-      </div>
-
-      {/* Reset / delete committed offsets */}
       {offsets && (
         <KafkaOffsetResetPanel
           // Remount per group so preview/applied results and inputs never leak.
@@ -208,30 +134,31 @@ export function KafkaGroupInspector({
         />
       )}
 
-      {/* Delete group */}
-      <div className="flex items-center gap-2">
-        {deleteConfirm ? (
-          <>
-            <Button size="sm" variant="destructive" onClick={handleDelete} disabled={busy}>
-              <Trash2 className="h-3.5 w-3.5" /> Confirm delete
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDeleteConfirm(false)}>
-              Cancel
-            </Button>
-          </>
-        ) : (
+      <InlineConfirm
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={`Delete group "${groupId}"?`}
+        description="This also deletes its committed offsets."
+        confirmText="Delete group"
+        variant="destructive"
+        onConfirm={() => void handleDelete()}
+      />
+      {!confirmingDelete && (
+        <div className="flex items-center gap-1">
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => setDeleteConfirm(true)}
+            variant="outline"
+            onClick={() => setConfirmingDelete(true)}
             disabled={busy}
-            className="text-danger hover:text-danger/80"
+            className="text-danger hover:text-danger"
           >
-            <Trash2 className="h-3.5 w-3.5" /> Delete group
+            Delete group
           </Button>
-        )}
-        <span className="text-sp-11 text-sp-dim">Group must be empty to delete.</span>
-      </div>
+          <HelpTip label="Delete group">
+            Only a group with no active members can be deleted.
+          </HelpTip>
+        </div>
+      )}
     </div>
   );
 }

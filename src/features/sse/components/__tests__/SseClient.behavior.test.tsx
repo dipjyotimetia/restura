@@ -14,14 +14,6 @@ vi.mock('@/components/shared/KeyValueTable', () => ({
 vi.mock('@/features/auth/components/AuthConfig', () => ({
   default: ({ auth }: { auth: AuthConfig }) => <div>{`auth:${auth.type}`}</div>,
 }));
-vi.mock('@/components/shared/StreamSplit', () => ({
-  StreamSplit: ({ config, log }: { config: React.ReactNode; log: React.ReactNode }) => (
-    <div>
-      {config}
-      {log}
-    </div>
-  ),
-}));
 
 import SseClient from '@/features/sse/components/SseClient';
 import { useSseStore } from '@/features/sse/store/useSseStore';
@@ -81,7 +73,7 @@ describe('SseClient behaviour', () => {
     const user = userEvent.setup();
     openSse({ auth: { type: 'oauth2', oauth2: { accessToken: '}}', tokenType: '{{sec' } } });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect).not.toHaveBeenCalled();
     const log = useSseStore.getState().getFilteredLog(activeId());
     expect(log.at(-1)).toMatchObject({
@@ -94,7 +86,7 @@ describe('SseClient behaviour', () => {
     const user = userEvent.setup();
     openSse({ auth: { type: 'api-key', apiKey: { key: 'X-Unusual', value: 'k', in: 'header' } } });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect.mock.calls[0]?.[3]).toMatchObject({
       stripOnOriginChange: ['X-Unusual'],
     });
@@ -114,7 +106,7 @@ describe('SseClient behaviour', () => {
       resolveVariables: (v: string) => v.replace('{{host}}', 'resolved.test'),
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect).toHaveBeenCalledWith(
       activeId(),
       'https://resolved.test/events?topic=news',
@@ -158,7 +150,7 @@ describe('SseClient behaviour', () => {
       ],
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect).toHaveBeenCalledWith(
       activeId(),
       'https://col.example.com/events',
@@ -195,7 +187,7 @@ describe('SseClient behaviour', () => {
         ],
       });
       render(<SseClient />);
-      await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
       expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
       expect(manager.connect).not.toHaveBeenCalled();
     }
@@ -211,7 +203,7 @@ describe('SseClient behaviour', () => {
       },
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     useEnvironmentStore.setState({ resolveVariables: original });
     expect(manager.connect).not.toHaveBeenCalled();
     expect(
@@ -229,7 +221,7 @@ describe('SseClient behaviour', () => {
       auth: { type: 'api-key', apiKey: { key: 'k', value: 'v', in: 'query' } },
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect.mock.calls[0]?.[1]).toBe('https://stream.example.com/events?k=v');
   });
 
@@ -237,7 +229,7 @@ describe('SseClient behaviour', () => {
     const user = userEvent.setup();
     openSse({ url: 'not a url' });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect.mock.calls[0]?.[1]).toBe('https://not a url');
   });
 
@@ -245,18 +237,18 @@ describe('SseClient behaviour', () => {
     const user = userEvent.setup();
     openSse({ params: [] });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect.mock.calls[0]?.[1]).toBe('https://stream.example.com/events');
   });
 
-  it('shows Stop while connected and disconnects on click', async () => {
+  it('shows Disconnect, and no status pill, while connected', async () => {
     const user = userEvent.setup();
     openSse();
     render(<SseClient />);
     await ready();
     await act(async () => useSseStore.getState().updateConnectionStatus(activeId(), 'connected'));
-    expect(screen.getByText('Streaming')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Stop SSE stream' }));
+    expect(screen.queryByTestId('sse-status')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     expect(manager.disconnect).toHaveBeenCalledWith(activeId());
   });
 
@@ -264,11 +256,13 @@ describe('SseClient behaviour', () => {
     openSse();
     render(<SseClient />);
     await ready();
-    await act(async () =>
-      useSseStore.getState().updateConnectionStatus(activeId(), 'reconnecting')
-    );
-    expect(screen.getByText('Reconnecting')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Stop SSE stream' })).toBeInTheDocument();
+    await act(async () => {
+      useSseStore.getState().setReconnectAttempts(activeId(), 2);
+      useSseStore.getState().updateConnectionStatus(activeId(), 'reconnecting');
+    });
+    expect(screen.getByTestId('sse-status')).toHaveTextContent('Reconnecting (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(manager.disconnect).toHaveBeenCalledWith(activeId());
   });
 
   it('keeps a background tab streaming and gives each SSE tab its own connection', async () => {
@@ -313,7 +307,7 @@ describe('SseClient behaviour', () => {
     expect(useRequestStore.getState().tabs[0]?.request).toMatchObject({ eventFilter: undefined });
     expect(screen.getByRole('combobox', { name: 'Filter by event name' })).toHaveValue('all');
 
-    await user.click(screen.getByRole('button', { name: 'Clear log' }));
+    await user.click(screen.getByRole('button', { name: 'Clear events' }));
     expect(useSseStore.getState().connections[id]?.log).toEqual([]);
   });
 
@@ -338,6 +332,54 @@ describe('SseClient behaviour', () => {
     expect(useRequestStore.getState().tabs[0]?.request).toMatchObject({ autoReconnect: false });
     await user.click(screen.getByRole('button', { name: /Options/ }));
     expect(screen.queryByText('table:header')).not.toBeInTheDocument();
+  });
+
+  it('shows an event in full beside the log only while its row is selected', async () => {
+    const user = userEvent.setup();
+    openSse();
+    render(<SseClient />);
+    await ready();
+    act(() => {
+      useSseStore
+        .getState()
+        .appendEvent(activeId(), { event: 'tick', data: '{"n":1}', lastEventId: 'evt-9' });
+    });
+    expect(screen.queryByRole('region', { name: 'Selected event' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /tick/ }));
+    const detail = screen.getByRole('region', { name: 'Selected event' });
+    expect(detail.querySelector('pre')?.textContent).toBe('{\n  "n": 1\n}');
+    expect(detail).toHaveTextContent('evt-9');
+    await user.click(within(detail).getByRole('button', { name: 'Close selected event' }));
+    expect(screen.queryByRole('region', { name: 'Selected event' })).toBeNull();
+  });
+
+  it('puts the text of a token stream together, and only for such a stream', async () => {
+    openSse();
+    render(<SseClient />);
+    await ready();
+    act(() => useSseStore.getState().appendEvent(activeId(), { event: 'tick', data: '1' }));
+    expect(screen.queryByRole('region', { name: 'Combined text' })).toBeNull();
+    act(() => {
+      useSseStore.getState().appendEvent(activeId(), { event: 'token', data: 'Hel' });
+      useSseStore.getState().appendEvent(activeId(), { event: 'token', data: 'lo' });
+    });
+    expect(screen.getByRole('region', { name: 'Combined text' })).toHaveTextContent('Hello');
+  });
+
+  it('shows the last event ID beside the resume option that sends it', async () => {
+    const user = userEvent.setup();
+    openSse();
+    render(<SseClient />);
+    await ready();
+    act(() => {
+      useSseStore
+        .getState()
+        .appendEvent(activeId(), { event: 'tick', data: '1', lastEventId: 'evt-42' });
+    });
+    await user.click(screen.getByRole('button', { name: /Options/ }));
+    const options = screen.getByRole('region', { name: 'Connection options' });
+    expect(options).toHaveTextContent('Resume after the last event ID');
+    expect(options).toHaveTextContent('evt-42');
   });
 
   it('re-filters the log as soon as the search query changes, without a new event (T-3)', async () => {
@@ -373,7 +415,7 @@ describe('SseClient behaviour', () => {
       auth: { type: 'bearer', bearer: { token: 'tok' } },
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(manager.connect).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
@@ -384,7 +426,7 @@ describe('SseClient behaviour', () => {
     const user = userEvent.setup();
     openSse({ url: 'http://stream.example.com/events', headers: [], params: [] });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect).toHaveBeenCalled();
   });
 
@@ -396,7 +438,7 @@ describe('SseClient behaviour', () => {
       headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer inline-secret', enabled: true }],
     });
     render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(useHistoryStore.getState().history).toHaveLength(0);
     act(() => {
       useSseStore.getState().updateConnectionStatus(activeId(), 'connected');
@@ -435,7 +477,7 @@ describe('SseClient behaviour', () => {
     useHistoryStore.setState({ history: [] });
     openSse();
     const { unmount } = render(<SseClient />);
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     const connectionId = activeId();
     unmount(); // e.g. the user switched to a non-SSE tab before it connected
     act(() => {

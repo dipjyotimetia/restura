@@ -1,13 +1,5 @@
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { useId } from 'react';
+import { OPTION_GRID, OptionField, OptionToggle } from '@/components/shared/StreamSplit';
 import type { KafkaConnectionFormController } from '../hooks/useKafkaConnection';
 import { type KafkaHandleSecretField, kafkaSaslPreflightError } from '../lib/kafkaSaslSecrets';
 import type {
@@ -22,19 +14,20 @@ import {
   isKafkaStaticOAuthSasl,
   KAFKA_SECRET_SENTINEL,
 } from '../store/useKafkaStore';
+import { OptionSelect } from './OptionSelect';
+import { LabeledInput, STORED_SECRET } from './shared';
 
-const SASL_MECHANISMS: Array<{ value: KafkaSaslMechanism; label: string; disabled?: boolean }> = [
+const SASL_MECHANISMS: ReadonlyArray<{ value: KafkaSaslMechanism; label: string }> = [
   { value: 'PLAIN', label: 'PLAIN' },
   { value: 'SCRAM-SHA-256', label: 'SCRAM-SHA-256' },
   { value: 'SCRAM-SHA-512', label: 'SCRAM-SHA-512' },
   { value: 'OAUTHBEARER', label: 'OAUTHBEARER' },
   { value: 'AWS_MSK_IAM', label: 'AWS MSK IAM' },
-  // The authenticator exists in main, but nobody has run it against a
-  // Kerberos-enabled broker, so the option is not selectable.
-  { value: 'GSSAPI', label: 'GSSAPI (Kerberos) — not available in this build', disabled: true },
 ];
 
-const fieldClass = 'h-8 text-xs font-mono';
+// The authenticator exists in main, but nobody has run it against a
+// Kerberos-enabled broker, so it is listed only for a connection that has it.
+const GSSAPI_OPTION = { value: 'GSSAPI', label: 'GSSAPI (Kerberos)' } as const;
 
 type SaslFieldsController = Pick<
   KafkaConnectionFormController,
@@ -71,210 +64,208 @@ export function KafkaSaslFields({ connection, sasl, controller }: KafkaSaslField
     connection.bootstrapBrokers
   );
 
-  const textInput = (label: string, value: string, onChange: (next: string) => void) => (
-    <Input
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={label}
-      className={fieldClass}
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
+
+  const secretField = (
+    label: string,
+    field: KafkaHandleSecretField,
+    stored: KafkaSecretHandle | undefined
+  ) => (
+    <LabeledInput
+      label={label}
+      type="password"
+      value={secretDrafts[field] ?? ''}
+      onValueChange={(value) => setSecretDraft(field, value)}
+      placeholder={stored ? STORED_SECRET : undefined}
     />
   );
-
-  const handleSecretInput = (
-    field: KafkaHandleSecretField,
-    stored: KafkaSecretHandle | undefined,
-    placeholder: string
-  ) => (
-    <Input
+  /** The password or token that the connection form drafts. */
+  const saslSecretField = (label: string, isStored: boolean) => (
+    <LabeledInput
+      label={label}
       type="password"
-      aria-label={placeholder}
-      value={secretDrafts[field] ?? ''}
-      onChange={(event) => setSecretDraft(field, event.target.value)}
-      placeholder={stored ? `${placeholder} (stored securely — leave blank to keep)` : placeholder}
-      className={fieldClass}
+      value={saslPasswordDraft}
+      onValueChange={setSaslPasswordDraft}
+      placeholder={isStored ? STORED_SECRET : undefined}
     />
   );
 
   return (
-    <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-      <p className="text-xs sp-label">SASL</p>
-      <Select
-        value={sasl.mechanism}
-        onValueChange={(value) => replaceSasl(defaultKafkaSasl(value as KafkaSaslMechanism))}
-      >
-        <SelectTrigger className="h-8 text-xs" aria-label="SASL mechanism">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SASL_MECHANISMS.map((mechanism) => (
-            <SelectItem
-              key={mechanism.value}
-              value={mechanism.value}
-              {...(mechanism.disabled ? { disabled: true } : {})}
-            >
-              {mechanism.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {isKafkaPasswordSasl(sasl) && (
-        <>
-          {textInput('Username', sasl.username, (username) => setSasl({ ...sasl, username }))}
-          <Input
-            type="password"
-            aria-label="Password"
-            value={saslPasswordDraft}
-            onChange={(event) => setSaslPasswordDraft(event.target.value)}
-            placeholder={
-              sasl.password === KAFKA_SECRET_SENTINEL
-                ? 'Password (stored — leave blank to keep)'
-                : 'Password'
+    <div className="space-y-2">
+      <div className={OPTION_GRID}>
+        <OptionField label="SASL mechanism" htmlFor={fid('mechanism')}>
+          <OptionSelect<KafkaSaslMechanism>
+            id={fid('mechanism')}
+            value={sasl.mechanism}
+            onValueChange={(mechanism) => replaceSasl(defaultKafkaSasl(mechanism))}
+            options={
+              sasl.mechanism === 'GSSAPI' ? [...SASL_MECHANISMS, GSSAPI_OPTION] : SASL_MECHANISMS
             }
-            className={fieldClass}
           />
-        </>
-      )}
+        </OptionField>
 
-      {sasl.mechanism === 'OAUTHBEARER' && (
-        <Select
-          value={sasl.mode ?? 'static'}
-          onValueChange={(mode) =>
-            replaceSasl(
-              mode === 'client-credentials'
-                ? {
-                    mechanism: 'OAUTHBEARER',
-                    mode: 'client-credentials',
-                    tokenEndpoint: '',
-                    clientId: '',
-                  }
-                : defaultKafkaSasl('OAUTHBEARER')
-            )
-          }
-        >
-          <SelectTrigger className="h-8 text-xs" aria-label="OAuth token source">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="static">Static token</SelectItem>
-            <SelectItem value="client-credentials">Client credentials (auto-refresh)</SelectItem>
-          </SelectContent>
-        </Select>
-      )}
+        {isKafkaPasswordSasl(sasl) && (
+          <>
+            <LabeledInput
+              label="Username"
+              value={sasl.username}
+              onValueChange={(username) => setSasl({ ...sasl, username })}
+            />
+            {saslSecretField('Password', sasl.password === KAFKA_SECRET_SENTINEL)}
+          </>
+        )}
 
-      {isKafkaStaticOAuthSasl(sasl) && (
-        <Input
-          type="password"
-          aria-label="Bearer token"
-          value={saslPasswordDraft}
-          onChange={(event) => setSaslPasswordDraft(event.target.value)}
-          placeholder={
-            sasl.token === KAFKA_SECRET_SENTINEL
-              ? 'Token (stored — leave blank to keep)'
-              : 'Bearer token'
-          }
-          className={fieldClass}
-        />
-      )}
+        {sasl.mechanism === 'OAUTHBEARER' && (
+          <OptionField
+            label="Token source"
+            htmlFor={fid('token-source')}
+            help={
+              sasl.mode === 'client-credentials'
+                ? 'The desktop app gets the token over https and refreshes it before it expires.'
+                : undefined
+            }
+          >
+            <OptionSelect<'static' | 'client-credentials'>
+              id={fid('token-source')}
+              value={sasl.mode ?? 'static'}
+              onValueChange={(mode) =>
+                replaceSasl(
+                  mode === 'client-credentials'
+                    ? {
+                        mechanism: 'OAUTHBEARER',
+                        mode: 'client-credentials',
+                        tokenEndpoint: '',
+                        clientId: '',
+                      }
+                    : defaultKafkaSasl('OAUTHBEARER')
+                )
+              }
+              options={[
+                { value: 'static', label: 'Static token' },
+                { value: 'client-credentials', label: 'Client credentials' },
+              ]}
+            />
+          </OptionField>
+        )}
 
-      {sasl.mechanism === 'OAUTHBEARER' && sasl.mode === 'client-credentials' && (
-        <>
-          {textInput(
-            'Token endpoint (https://idp.example.com/oauth2/token)',
-            sasl.tokenEndpoint,
-            (tokenEndpoint) => setSasl({ ...sasl, tokenEndpoint })
-          )}
-          {textInput('Client ID', sasl.clientId, (clientId) => setSasl({ ...sasl, clientId }))}
-          {handleSecretInput('oauthClientSecret', sasl.clientSecret, 'Client secret')}
-          {textInput('Scope (optional)', sasl.scope ?? '', (scope) => setSasl({ ...sasl, scope }))}
-          <p className="text-sp-11 text-sp-muted">
-            The token is fetched by the desktop app over https and refreshed before it expires.
-          </p>
-        </>
-      )}
+        {isKafkaStaticOAuthSasl(sasl) &&
+          saslSecretField('Bearer token', sasl.token === KAFKA_SECRET_SENTINEL)}
+
+        {sasl.mechanism === 'OAUTHBEARER' && sasl.mode === 'client-credentials' && (
+          <>
+            <LabeledInput
+              label="Token endpoint"
+              value={sasl.tokenEndpoint}
+              onValueChange={(tokenEndpoint) => setSasl({ ...sasl, tokenEndpoint })}
+              placeholder="https://idp.example.com/oauth2/token"
+            />
+            <LabeledInput
+              label="OAuth client ID"
+              value={sasl.clientId}
+              onValueChange={(clientId) => setSasl({ ...sasl, clientId })}
+            />
+            {secretField('Client secret', 'oauthClientSecret', sasl.clientSecret)}
+            <LabeledInput
+              label="Scope"
+              value={sasl.scope ?? ''}
+              onValueChange={(scope) => setSasl({ ...sasl, scope })}
+            />
+          </>
+        )}
+
+        {sasl.mechanism === 'GSSAPI' && (
+          <>
+            <LabeledInput
+              label="Kerberos service name"
+              value={sasl.serviceName ?? ''}
+              onValueChange={(serviceName) => setSasl({ ...sasl, serviceName })}
+              placeholder="kafka"
+            />
+            <LabeledInput
+              label="Client principal"
+              value={sasl.principal ?? ''}
+              onValueChange={(principal) => setSasl({ ...sasl, principal })}
+              placeholder="alice@EXAMPLE.COM"
+            />
+          </>
+        )}
+
+        {sasl.mechanism === 'AWS_MSK_IAM' && (
+          <>
+            <LabeledInput
+              label="AWS region"
+              value={sasl.region}
+              onValueChange={(region) => setSasl({ ...sasl, region })}
+              placeholder="us-east-1"
+            />
+            <OptionField label="AWS credentials" htmlFor={fid('aws-source')}>
+              <OptionSelect<'static' | 'profile'>
+                id={fid('aws-source')}
+                value={sasl.credentialSource}
+                onValueChange={(credentialSource) =>
+                  // Switching source drops the other source's key id, profile and
+                  // stored secret handles.
+                  replaceSasl({
+                    mechanism: 'AWS_MSK_IAM',
+                    region: sasl.region,
+                    credentialSource,
+                    ...(sasl.allowNonAwsBrokerHosts ? { allowNonAwsBrokerHosts: true } : {}),
+                  })
+                }
+                options={[
+                  { value: 'static', label: 'Access keys' },
+                  { value: 'profile', label: 'AWS profile' },
+                ]}
+              />
+            </OptionField>
+            {sasl.credentialSource === 'profile' ? (
+              <LabeledInput
+                label="Profile name"
+                help="A profile from ~/.aws/config."
+                value={sasl.profile ?? ''}
+                onValueChange={(profile) => setSasl({ ...sasl, profile })}
+              />
+            ) : (
+              <>
+                <LabeledInput
+                  label="Access key ID"
+                  value={sasl.accessKeyId ?? ''}
+                  onValueChange={(accessKeyId) => setSasl({ ...sasl, accessKeyId })}
+                />
+                {secretField('Secret access key', 'awsSecretAccessKey', sasl.secretAccessKey)}
+                {secretField('Session token', 'awsSessionToken', sasl.sessionToken)}
+              </>
+            )}
+          </>
+        )}
+      </div>
 
       {sasl.mechanism === 'GSSAPI' && (
-        <>
-          {textInput(
-            'Kerberos service name (default: kafka)',
-            sasl.serviceName ?? '',
-            (serviceName) => setSasl({ ...sasl, serviceName })
-          )}
-          {textInput(
-            'Client principal (optional, e.g. alice@EXAMPLE.COM)',
-            sasl.principal ?? '',
-            (principal) => setSasl({ ...sasl, principal })
-          )}
-          <p className="text-sp-11 text-sp-muted">
-            GSSAPI has not been tested in this build of Restura, so connections may fail.
-          </p>
-        </>
+        <p className="text-sp-12 text-warning">
+          GSSAPI has not been tested in this build of Restura, so connections may fail.
+        </p>
       )}
 
       {sasl.mechanism === 'AWS_MSK_IAM' && (
         <>
-          {textInput('AWS region (e.g. us-east-1)', sasl.region, (region) =>
-            setSasl({ ...sasl, region })
-          )}
-          <Select
-            value={sasl.credentialSource}
-            onValueChange={(value) =>
-              // Switching source drops the other source's key id, profile and
-              // stored secret handles.
-              replaceSasl({
-                mechanism: 'AWS_MSK_IAM',
-                region: sasl.region,
-                credentialSource: value as 'static' | 'profile',
-                ...(sasl.allowNonAwsBrokerHosts ? { allowNonAwsBrokerHosts: true } : {}),
-              })
-            }
-          >
-            <SelectTrigger className="h-8 text-xs" aria-label="AWS credentials source">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="static">Access keys</SelectItem>
-              <SelectItem value="profile">AWS profile</SelectItem>
-            </SelectContent>
-          </Select>
-          {sasl.credentialSource === 'profile' ? (
-            textInput('Profile name (from ~/.aws/config)', sasl.profile ?? '', (profile) =>
-              setSasl({ ...sasl, profile })
-            )
-          ) : (
-            <>
-              {textInput('Access key ID', sasl.accessKeyId ?? '', (accessKeyId) =>
-                setSasl({ ...sasl, accessKeyId })
-              )}
-              {handleSecretInput('awsSecretAccessKey', sasl.secretAccessKey, 'Secret access key')}
-              {handleSecretInput('awsSessionToken', sasl.sessionToken, 'Session token (optional)')}
-            </>
-          )}
-          <div className="flex items-center gap-2">
-            <Switch
-              id={`kafka-msk-non-aws-${connection.id}`}
-              checked={sasl.allowNonAwsBrokerHosts === true}
-              onCheckedChange={(checked) =>
-                setSasl({ ...sasl, allowNonAwsBrokerHosts: checked ? true : undefined })
-              }
-            />
-            <Label htmlFor={`kafka-msk-non-aws-${connection.id}`} className="text-xs">
-              Allow non-AWS broker hostnames (PrivateLink / custom DNS)
-            </Label>
-          </div>
+          <OptionToggle
+            label="Allow non-AWS broker hostnames"
+            help="For PrivateLink or custom DNS."
+            checked={sasl.allowNonAwsBrokerHosts === true}
+            onChange={(on) => setSasl({ ...sasl, allowNonAwsBrokerHosts: on ? true : undefined })}
+          />
           {sasl.allowNonAwsBrokerHosts === true && (
-            <p className="text-sp-11 text-warning" role="note">
+            <p className="text-sp-12 text-warning" role="note">
               The signed AWS token for these credentials will be sent to every bootstrap broker.
               Only enable this for brokers you control.
             </p>
           )}
-          <p className="text-sp-11 text-sp-muted">Requires SASL_SSL (the MSK IAM listener).</p>
         </>
       )}
 
       {preflight && (
-        <p className="text-sp-11 text-danger" role="alert">
+        <p className="text-sp-12 text-danger" role="alert">
           {preflight}
         </p>
       )}

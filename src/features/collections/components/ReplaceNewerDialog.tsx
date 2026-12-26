@@ -11,8 +11,8 @@ export function ReplaceNewerDialog() {
         if (!open) useReplaceNewerPrompt.setState({ prompt: null });
       }}
       title="Replace the newer version?"
-      description={`"${prompt?.name ?? ''}" was changed outside this tab after you started editing it. Saving replaces that newer version with this tab. To see the newer version instead, cancel, close this tab without saving and open the request again.`}
-      confirmText="Replace it"
+      description={`"${prompt?.name ?? ''}" changed outside this tab after you started editing it. Saving replaces those changes. To see them first, cancel, close this tab without saving and open the request again.`}
+      confirmText="Replace newer version"
       onConfirm={() => prompt?.onReplace()}
       variant="destructive"
     />

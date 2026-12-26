@@ -13,20 +13,21 @@ test.describe('Desktop SSE', () => {
     await page
       .getByPlaceholder('https://echo.restura.dev/sse')
       .fill(`${servers.http.url}/stream/sse`);
-    await page.getByRole('button', { name: 'Start SSE stream' }).click();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-    const messageBadges = page
-      .locator('div')
+    const events = page
+      .getByRole('log', { name: 'SSE events' })
+      .getByRole('listitem')
       .filter({ has: page.getByText('message', { exact: true }) });
     await expect
-      .poll(async () => await messageBadges.count(), { timeout: 10_000 })
+      .poll(async () => await events.count(), { timeout: 10_000 })
       .toBeGreaterThanOrEqual(3);
 
     expect(
       servers.http.requests().filter((r) => r.path === '/stream/sse').length
     ).toBeGreaterThanOrEqual(1);
 
-    await page.getByRole('button', { name: 'Stop SSE stream' }).click();
-    await expect(page.getByRole('button', { name: 'Start SSE stream' })).toBeVisible();
+    await page.getByRole('button', { name: /^(Cancel|Disconnect)$/ }).click();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
   });
 });

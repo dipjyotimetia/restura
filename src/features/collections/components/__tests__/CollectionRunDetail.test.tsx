@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionRequestResult, CollectionRunResult } from '../../lib/collectionRunner';
 import { CollectionRunDetail } from '../CollectionRunDetail';
@@ -114,28 +115,24 @@ describe('CollectionRunDetail', () => {
     expect(screen.getByText('UNAVAILABLE')).toBeTruthy();
     expect(screen.getByText('Not supported in runner')).toBeTruthy();
     expect(screen.getByText('status is 200')).toBeTruthy();
-    expect(screen.getByText('has body — expected body')).toBeTruthy();
+    expect(screen.getByText('has body: expected body')).toBeTruthy();
     expect(screen.getByText('no error text')).toBeTruthy();
     expect(
-      screen.getByText('application/json · 42 bytes · excerpt truncated · redacted')
+      screen.getByText('application/json, 42 bytes (cut short, secrets redacted)')
     ).toBeTruthy();
     expect(screen.getByText('{"ok":true}')).toBeTruthy();
-    expect(
-      screen.getByText('Response evidence unavailable: binary body was not retained.')
-    ).toBeTruthy();
-    expect(screen.getByText('Response evidence was not retained.')).toBeTruthy();
-    expect(screen.getByText('text · 42 bytes')).toBeTruthy();
+    expect(screen.getByText('Binary response body not kept.')).toBeTruthy();
+    expect(screen.getByText('Response body not kept.')).toBeTruthy();
+    expect(screen.getByText('text, 42 bytes')).toBeTruthy();
     // No onRerun → no per-request run buttons, no iteration headers for 1 iteration.
     expect(screen.queryByRole('button', { name: 'Run request' })).toBeNull();
     expect(screen.queryByText(/Iteration 1/)).toBeNull();
   });
 
-  it('omits the skipped count when nothing was skipped and disables rerun-failed', () => {
-    render(<CollectionRunDetail run={run([req()])} onClose={vi.fn()} />);
+  it('omits the skipped count when nothing was skipped, and the rerun when nothing failed', () => {
+    render(<CollectionRunDetail run={run([req()])} onClose={vi.fn()} onRerun={vi.fn()} />);
     expect(screen.queryByText(/skipped/)).toBeNull();
-    expect(
-      (screen.getByRole('button', { name: /Rerun failed/ }) as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(screen.queryByRole('button', { name: /Rerun failed/ })).toBeNull();
   });
 
   it('reruns failed and individual requests', () => {
@@ -154,18 +151,18 @@ describe('CollectionRunDetail', () => {
     expect(onRerun).toHaveBeenLastCalledWith(['bad1']);
   });
 
-  it('rerun failed is a no-op without an onRerun handler', () => {
+  it('offers no rerun when it could do nothing', () => {
     render(<CollectionRunDetail run={run([req({ status: 'failed' })])} onClose={vi.fn()} />);
-    // Enabled because there is a failure; clicking must not throw.
-    fireEvent.click(screen.getByRole('button', { name: /Rerun failed/ }));
-    expect(downloadBlob).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Rerun failed/ })).toBeNull();
   });
 
-  it('downloads JSON, JUnit and HTML exports', () => {
+  it('downloads JSON, JUnit and HTML exports', async () => {
+    const user = userEvent.setup();
     render(<CollectionRunDetail run={run([req()])} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /JSON/ }));
-    fireEvent.click(screen.getByRole('button', { name: /JUnit/ }));
-    fireEvent.click(screen.getByRole('button', { name: /HTML/ }));
+    for (const format of ['JSON', 'JUnit', 'HTML']) {
+      await user.click(screen.getByRole('button', { name: 'Export results' }));
+      await user.click(screen.getByRole('menuitem', { name: format }));
+    }
     expect(downloadBlob.mock.calls).toEqual([
       ['json:run-1', 'restura-run-run-1.json'],
       ['junit:run-1', 'restura-run-run-1.xml', 'application/xml'],
@@ -186,7 +183,7 @@ describe('CollectionRunDetail', () => {
     expect(headers).toEqual(['Iteration 1', 'Iteration 2']);
   });
 
-  it('compares against a previous run', () => {
+  it('compares against another run chosen inside the dialog', () => {
     const current = run([
       req({ itemId: 'same', evidence: { ...evidence, hash: 'h1' } }),
       req({ itemId: 'changed', httpStatus: 500, status: 'failed', durationMs: 30 }),
@@ -201,14 +198,18 @@ describe('CollectionRunDetail', () => {
       ],
       { scopeName: 'Yesterday', id: 'run-0' }
     );
-    render(<CollectionRunDetail run={current} onClose={vi.fn()} comparisonRun={previous} />);
-    expect(screen.getByText(/Comparing with Yesterday/)).toBeTruthy();
+    render(<CollectionRunDetail run={current} onClose={vi.fn()} otherRuns={[current, previous]} />);
+    expect(screen.queryByRole('region', { name: 'What changed between the runs' })).toBeNull();
+    const choice = screen.getByRole('combobox', { name: 'Compare with' });
+    // A run is never offered against itself.
+    expect(within(choice).getAllByRole('option')).toHaveLength(2);
+    fireEvent.change(choice, { target: { value: 'run-0' } });
     expect(screen.getByText('Same status and response.')).toBeTruthy();
     expect(
-      screen.getByText('Changed: status 200 → 500, passed → failed · 20 ms slower')
+      screen.getByText('Changed: status 200 → 500, passed → failed, 20 ms slower')
     ).toBeTruthy();
-    expect(screen.getByText('Changed: failed → passed · 12 ms faster')).toBeTruthy();
-    expect(screen.getByText('No matching request in comparison run.')).toBeTruthy();
+    expect(screen.getByText('Changed: failed → passed, 12 ms faster')).toBeTruthy();
+    expect(screen.getByText('Not in the other run.')).toBeTruthy();
     const summary = screen.getByRole('region', { name: 'What changed between the runs' });
     expect(summary.textContent).toContain('1 request started failing');
     expect(summary.textContent).toContain('ran only in the newer run');
@@ -226,7 +227,10 @@ describe('CollectionRunDetail', () => {
     const later = run(many, { id: 'later', startedAt: 10, iterations: 2, outcome: 'aborted' });
     const earlier = run([], { id: 'earlier', startedAt: 5 });
     // The run on screen started first: the comparison run is the newer one.
-    render(<CollectionRunDetail run={earlier} onClose={vi.fn()} comparisonRun={later} />);
+    render(<CollectionRunDetail run={earlier} onClose={vi.fn()} otherRuns={[later]} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Compare with' }), {
+      target: { value: 'later' },
+    });
     const summary = screen.getByRole('region', { name: 'What changed between the runs' });
     expect(summary.textContent).toContain('Iterations changed: 1 → 2.');
     expect(summary.textContent).toContain('The newer run was stopped before it finished.');

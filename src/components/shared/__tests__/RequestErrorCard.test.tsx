@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readUrlChoice, writeUrlChoice } from '@/hooks/useUrlChoice';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { RequestErrorCard } from '../ResponseNotices';
@@ -7,14 +8,16 @@ import { RequestErrorCard } from '../ResponseNotices';
 describe('RequestErrorCard', () => {
   beforeEach(() => {
     useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
-    useConsoleStore.setState({ isExpanded: false, activeTab: 'scripts' });
+    useConsoleStore.setState({ isExpanded: false });
+    writeUrlChoice('console', 'scripts');
   });
 
-  it('opens the Network console', () => {
+  it('opens the console on its Network tab', () => {
     render(<RequestErrorCard info={{ title: 'Request failed', raw: 'x' }} url="https://a.dev" />);
     expect(screen.queryByRole('button', { name: 'Open environments' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Network console' }));
-    expect(useConsoleStore.getState()).toMatchObject({ isExpanded: true, activeTab: 'network' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open console' }));
+    expect(useConsoleStore.getState()).toMatchObject({ isExpanded: true });
+    expect(readUrlChoice('console')).toBe('network');
   });
 
   it('offers environments for an unset variable and says it once', () => {

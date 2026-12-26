@@ -8,6 +8,9 @@ import {
   historyItemMatchesFilter,
   historySessionSummary,
   historyTarget,
+  historyTime,
+  presentHistoryFilters,
+  splitTarget,
 } from './sidebarSearch';
 
 const http = (name: string, url = 'https://x.dev'): HttpRequest => ({
@@ -78,17 +81,27 @@ describe('historyItemMatchesFilter', () => {
   const get = entry(http('Get'));
 
   it('keeps everything with no filter', () => {
-    expect(historyItemMatchesFilter(ws, null)).toBe(true);
-    expect(historyItemMatchesFilter(get, null)).toBe(true);
+    expect(historyItemMatchesFilter(ws, 'all')).toBe(true);
+    expect(historyItemMatchesFilter(get, 'all')).toBe(true);
   });
 
   it('filters HTTP by method and other protocols by protocol', () => {
     expect(historyItemMatchesFilter(get, 'GET')).toBe(true);
     expect(historyItemMatchesFilter(get, 'POST')).toBe(false);
     expect(historyItemMatchesFilter(ws, 'GET')).toBe(false);
-    expect(historyItemMatchesFilter(ws, 'protocol:websocket')).toBe(true);
-    expect(historyItemMatchesFilter(get, 'protocol:websocket')).toBe(false);
-    expect(historyItemMatchesFilter(get, 'protocol:http')).toBe(true);
+    expect(historyItemMatchesFilter(ws, 'websocket')).toBe(true);
+    expect(historyItemMatchesFilter(get, 'websocket')).toBe(false);
+  });
+
+  it('offers only the filters that would show something, in one order', () => {
+    const purge = entry({ ...http('Purge'), method: 'PURGE' } as never);
+    const post = entry({ ...http('Post'), method: 'POST' });
+    expect(presentHistoryFilters([ws, purge, post, get, get])).toEqual([
+      'GET',
+      'POST',
+      'websocket',
+    ]);
+    expect(presentHistoryFilters([])).toEqual([]);
   });
 });
 
@@ -145,14 +158,14 @@ describe('historyItemMatches', () => {
     expect(historyItemMatches(kafka, 'orders-in')).toBe(true);
     expect(historyItemMatches(kafka, 'b2:9092')).toBe(true);
     expect(historyItemMatches(mqtt, 'broker.test')).toBe(true);
-    expect(historyItemMatchesFilter(kafka, 'protocol:kafka')).toBe(true);
+    expect(historyItemMatchesFilter(kafka, 'kafka')).toBe(true);
     expect(historyItemMatchesFilter(kafka, 'GET')).toBe(false);
     expect(historySessionSummary(ws)).toBeUndefined();
     expect(
       historySessionSummary({
         session: { startedAt: 0, endedAt: 1, sent: 3, received: 12, sample: [], omitted: 15 },
       })
-    ).toBe('↑ 3 · ↓ 12');
+    ).toBe('3 sent, 12 received');
   });
 });
 
@@ -165,6 +178,20 @@ describe('history buckets', () => {
     expect(historyBucket(new Date(2026, 8, 30, 23).getTime(), now)).toBe('Yesterday');
     expect(historyBucket(new Date(2026, 8, 26, 9).getTime(), now)).toBe('Earlier this week');
     expect(historyBucket(new Date(2026, 8, 24, 9).getTime(), now)).toBe('Older');
+  });
+
+  it('shows the part of the date that the bucket heading does not say', () => {
+    const timestamp = at(1, 9);
+    const time = new Date(timestamp).toLocaleTimeString(undefined, { timeStyle: 'short' });
+    for (const bucket of ['Today', 'Yesterday'] as const) {
+      expect(historyTime(timestamp, bucket)).not.toMatch(/Oct|Thu/);
+    }
+    expect(historyTime(timestamp, 'Today')).toBe(time);
+    expect(historyTime(timestamp, 'Earlier this week')).toMatch(/Thu/);
+    expect(historyTime(timestamp, 'Older', timestamp)).toMatch(/Oct/);
+    expect(historyTime(timestamp, 'Older', timestamp)).not.toMatch(/20\d\d/);
+    const nextYear = timestamp + 366 * 24 * 60 * 60 * 1000;
+    expect(historyTime(timestamp, 'Older', nextYear)).toMatch(/20\d\d/);
   });
 
   it('groups consecutive items, preserving order', () => {
@@ -195,4 +222,10 @@ describe('historyTarget of a URL with params', () => {
       'https://x.dev/echo?i=6'
     );
   });
+});
+
+it('splits a target into host and path, without the scheme', () => {
+  expect(splitTarget('https://x.dev/a/b?q=1')).toEqual({ host: 'x.dev', path: '/a/b?q=1' });
+  expect(splitTarget('{{base}}/a')).toEqual({ host: '{{base}}', path: '/a' });
+  expect(splitTarget('catalog.v1.Products')).toEqual({ host: 'catalog.v1.Products', path: '' });
 });

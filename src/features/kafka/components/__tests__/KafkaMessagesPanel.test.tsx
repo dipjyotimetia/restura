@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import { formatClockTime } from '@/lib/shared/console-format';
 import type { KafkaConnection, KafkaMessage } from '../../store/useKafkaStore';
 import { useKafkaStore } from '../../store/useKafkaStore';
@@ -58,14 +57,17 @@ const connection: KafkaConnection = {
 function MessagesPanel({ conn = connection }: { conn?: KafkaConnection }) {
   const [paused, setPaused] = useState(false);
   return (
-    <Tabs value="messages">
-      <KafkaMessagesPanel connection={conn} paused={paused} onPausedChange={setPaused} />
-    </Tabs>
+    <KafkaMessagesPanel
+      connection={conn}
+      paused={paused}
+      onPausedChange={setPaused}
+      compose={null}
+    />
   );
 }
 
 describe('KafkaMessagesPanel', () => {
-  it('owns view freezing and distinguishes activity from Kafka records', async () => {
+  it('owns view freezing and distinguishes system rows from Kafka records', async () => {
     useKafkaStore.setState((state) => ({
       ...state,
       connections: { ...state.connections, [connection.id]: connection },
@@ -75,13 +77,13 @@ describe('KafkaMessagesPanel', () => {
     const user = userEvent.setup();
     render(<MessagesPanel />);
 
-    expect(screen.getByRole('button', { name: 'Freeze message view' })).toBeVisible();
-    expect(screen.getByText('Activity')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Pause updates' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'System: Subscribed to orders' })).toBeVisible();
     expect(screen.getByText('Subscribed to orders')).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    await user.click(screen.getByRole('button', { name: 'Pause updates' }));
 
-    expect(screen.getByRole('button', { name: 'Resume live messages' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Resume updates' })).toBeVisible();
   });
 
   it('pretty-prints JSON values in the inspector without rounding large integers', async () => {
@@ -127,23 +129,32 @@ describe('KafkaMessagesPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /Kafka record.*offset 42/i }));
 
-    expect(screen.getByText('Tombstone')).toBeVisible();
-    expect(screen.getByText(/Kafka null value/)).toBeVisible();
+    expect(screen.getByText(/Null value \(tombstone\)/)).toBeVisible();
   });
 
-  it('shows no consumer group in browse mode', () => {
-    const browse = { ...connection, consumer: { ...connection.consumer, membership: 'browse' } };
-    render(
-      <Tabs value="messages">
-        <KafkaMessagesPanel
-          connection={browse as KafkaConnection}
-          paused={false}
-          onPausedChange={() => {}}
-        />
-      </Tabs>
+  it('draws nothing while Admin has the room, and keeps the selected message', async () => {
+    useKafkaStore.setState((state) => ({
+      ...state,
+      connections: { ...state.connections, [connection.id]: connection },
+      messageFilter: 'all',
+      searchQuery: '',
+    }));
+    const user = userEvent.setup();
+    const panel = (hidden: boolean) => (
+      <KafkaMessagesPanel
+        hidden={hidden}
+        connection={connection}
+        paused={false}
+        onPausedChange={() => {}}
+        compose={null}
+      />
     );
-    expect(screen.getByText('None (browse)')).toBeVisible();
-    expect(screen.queryByText('restura-test')).not.toBeInTheDocument();
+    const { container, rerender } = render(panel(false));
+    await user.click(screen.getByRole('button', { name: /Kafka record.*offset 42/i }));
+    rerender(panel(true));
+    expect(container).toBeEmptyDOMElement();
+    rerender(panel(false));
+    expect(screen.getByRole('region', { name: 'Selected message' })).toBeVisible();
   });
 
   it('shows message times in the shared 24h clock format, and keeps the log out of the live region', () => {
@@ -159,7 +170,7 @@ describe('KafkaMessagesPanel', () => {
   });
 });
 
-describe('KafkaMessagesPanel record assertions (#936)', () => {
+describe('KafkaMessagesPanel message assertions (#936)', () => {
   it('shows the per-record badge, the selected record results and edits the config', async () => {
     const record = {
       ...messages[1]!,
@@ -183,8 +194,8 @@ describe('KafkaMessagesPanel record assertions (#936)', () => {
     await user.click(screen.getByRole('button', { name: /Kafka record.*offset 42/i }));
     expect(screen.getByLabelText('Assertion results')).toHaveTextContent('has key');
 
-    await user.click(screen.getByRole('button', { name: 'Record assertions' }));
-    await user.click(screen.getByRole('switch', { name: 'Enable record assertions' }));
+    await user.click(screen.getByRole('button', { name: 'Message assertions' }));
+    await user.click(screen.getByRole('switch', { name: 'Enable message assertions' }));
     expect(useKafkaStore.getState().connections[connection.id]?.messageAssertion).toEqual({
       enabled: true,
       script: '',

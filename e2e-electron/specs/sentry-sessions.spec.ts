@@ -59,7 +59,7 @@ function cacheContains(value: string): boolean {
 }
 
 async function dismissOnboarding(page: Page): Promise<void> {
-  // Desktop first run shows the welcome screen (the tour no longer auto-opens).
+  // Desktop first run shows the welcome screen.
   await page.getByRole('button', { name: 'Skip to workspace' }).click();
 }
 
@@ -165,7 +165,7 @@ test('opting out in onboarding persists, and a relaunch sends nothing at all', a
   mkdirSync(profile, { recursive: true });
 
   const first = await launch();
-  // The first-run welcome carries the same consent switch the tour did.
+  // The first-run welcome carries the consent switch.
   await first.page.getByRole('switch', { name: 'Send crash and error reports' }).click();
   await first.page.getByRole('button', { name: 'Skip to workspace' }).click();
   await first.page.waitForTimeout(SETTLE_MS);

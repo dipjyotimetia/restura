@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ vi.mock('@/lib/shared/feature-flags', async (importOriginal) => ({
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
   isElectron: () => h.electron,
+  getElectronAPI: () => (h.electron ? { telemetry: { setConsent: vi.fn() } } : null),
 }));
 vi.mock('@/store/useFileCollectionStore', () => ({
   applyFolderSyncSetting: h.applyFolderSyncSetting,
@@ -53,14 +54,37 @@ describe('GeneralSection layout orientation (A6)', () => {
   });
 });
 
-describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
+describe('GeneralSection crash and error reports', () => {
+  beforeEach(() => setNarrow(false));
+  afterEach(() => {
+    h.electron = false;
+  });
+
+  it('says in view what the desktop app sends, install ID included', () => {
+    h.electron = true;
+    render(<GeneralSection />);
+    const note = screen.getByText(/^Reports include the error/);
+    expect(note).toHaveTextContent('never your requests or responses');
+    expect(note).toHaveTextContent('Each launch is also reported with a random install ID.');
+  });
+
+  it('says in view what the web app sends, which has no install ID', () => {
+    render(<GeneralSection />);
+    expect(screen.getByText(/^Reports include the error/)).toHaveTextContent('browser version');
+    expect(screen.queryByText(/install ID/)).toBeNull();
+  });
+});
+
+describe('GeneralSection collection sync and sharing (ADR 0047)', () => {
   const setOptIn = (enabled: boolean) =>
     useSettingsStore.setState((s) => ({
       settings: { ...s.settings, collectionSync: { enabled } },
     }));
-  const group = () =>
-    screen.getByText('Collection sync & sharing').closest('section') as HTMLElement;
-  const toggle = () => screen.getByRole('switch', { name: 'Turn on collection sync & sharing' });
+  const toggle = () => screen.getByRole('switch', { name: 'Collection sync and sharing' });
+  const help = async () => {
+    fireEvent.focus(screen.getByRole('button', { name: 'About Collection sync and sharing' }));
+    return (await screen.findByRole('tooltip')).textContent ?? '';
+  };
 
   beforeEach(() => {
     setNarrow(false);
@@ -74,21 +98,20 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
   it.each([
     ['web', false],
     ['desktop', true],
-  ])('shows one toggle on %s when the kill switch is on', (_platform, electron) => {
+  ])('shows one toggle on %s when the kill switch is on', async (_platform, electron) => {
     h.electron = electron;
     render(<GeneralSection />);
-    expect(within(group()).getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getAllByRole('switch', { name: /sync/i })).toHaveLength(1);
     expect(toggle()).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByText('Folder sync')).toBeNull();
-    const hint = group().textContent ?? '';
+    const hint = await help();
     expect(hint).toMatch(/encrypted share links/i);
     expect(hint).toMatch(/S3-compatible bucket/i);
-    expect(hint).toMatch(/on desktop/i);
-    expect(hint).toMatch(/conflict copies/i);
+    // Folder sync exists on desktop only, so web does not mention it.
+    expect(/conflict copies in folders synced by/i.test(hint)).toBe(electron);
     expect(hint).toMatch(/nothing is uploaded until/i);
-    expect(hint).toMatch(/secrets are stripped/i);
+    expect(hint).toMatch(/secrets are left out/i);
     expect(hint).toMatch(/can encrypt everything on your device before upload/i);
-    expect(hint).toMatch(/off by default/i);
   });
 
   it.each([
@@ -98,15 +121,15 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     h.electron = electron;
     h.flag = false;
     render(<GeneralSection />);
-    expect(screen.queryByText('Collection sync & sharing')).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Turn on collection sync & sharing' })).toBeNull();
+    expect(screen.queryByText('Collection sync and sharing')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Collection sync and sharing' })).toBeNull();
   });
 
-  it('does not promise end-to-end encryption for bucket sync, where it is a per-bucket choice', () => {
+  it('does not promise end-to-end encryption for bucket sync, where it is a per-bucket choice', async () => {
     render(<GeneralSection />);
-    const text = group().textContent ?? '';
+    const text = await help();
     expect(text).not.toMatch(/bucket sync is end-to-end encrypted/i);
-    expect(text).toMatch(/bucket sync can encrypt everything on your device before upload/i);
+    expect(text).toMatch(/bucket, which can encrypt everything on your device before upload/i);
   });
 
   it('writes settings.collectionSync.enabled; the sync gate (not the toggle) re-applies folder sync', () => {

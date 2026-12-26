@@ -20,12 +20,16 @@ describe('KeychainStatusBanner', () => {
     keychain.status.mockReset();
   });
 
-  it('opens Secrets settings and can be dismissed when no keychain backend exists', async () => {
-    keychain.status.mockResolvedValue({ mode: 'plaintext', plaintextStores: [] });
+  it('opens the keychain settings and can be dismissed when no keychain backend exists', async () => {
+    keychain.status.mockResolvedValue({
+      mode: 'plaintext',
+      plaintextStores: ['restura-vault', 'some-new-store'],
+    });
     const onOpen = vi.fn();
     window.addEventListener('restura:open-settings', onOpen);
     render(<KeychainStatusBanner />);
-    await userEvent.click(await screen.findByRole('button', { name: /secrets settings/i }));
+    expect(await screen.findByText(/Affected: secret variables, some-new-store\./)).toBeVisible();
+    await userEvent.click(await screen.findByRole('button', { name: /open keychain settings/i }));
     expect((onOpen.mock.calls[0]?.[0] as CustomEvent).detail).toBe('secrets');
     await userEvent.click(screen.getByRole('button', { name: /dismiss keychain warning/i }));
     expect(screen.queryByRole('alert')).toBeNull();

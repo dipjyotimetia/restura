@@ -87,13 +87,13 @@ describe('inline AI actions without a provider (M5)', () => {
     render(<AiActionButton action="fix" />);
     const btn = screen.getByRole('button', { name: /Fix request/ });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
-    expect(btn).toHaveAttribute('title', expect.stringContaining('Configure an AI provider'));
+    expect(btn).toHaveAttribute('title', expect.stringContaining('Set up an AI provider'));
   });
 
   it('desktop: the actions menu trigger is shown with a configure hint', () => {
     render(<AiActionsMenu />);
     const trigger = screen.getByRole('button', { name: /AI actions/ });
-    expect(trigger).toHaveAttribute('title', expect.stringContaining('Configure an AI provider'));
+    expect(trigger).toHaveAttribute('title', expect.stringContaining('Set up an AI provider'));
   });
 
   it('web: stays hidden', () => {

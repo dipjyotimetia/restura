@@ -35,7 +35,8 @@ interface WorkflowState {
   workflows: OwsStoredWorkflow[];
 
   addWorkflow: (workflow: OwsStoredWorkflow) => void;
-  renameWorkflow: (id: string, name: string) => void;
+  /** `name` is the id-like name, made from the title when the caller has none. */
+  renameWorkflow: (id: string, title: string, name?: string) => void;
   updateWorkflowArtifacts: (
     id: string,
     document: OwsWorkflow,
@@ -46,7 +47,7 @@ interface WorkflowState {
   removeWorkflowsByCollectionId: (collectionId: string) => void;
   getWorkflowById: (id: string) => OwsStoredWorkflow | undefined;
   getWorkflowsByCollectionId: (collectionId: string) => OwsStoredWorkflow[];
-  createNewWorkflow: (name: string, collectionId: string) => OwsStoredWorkflow;
+  createNewWorkflow: (title: string, collectionId: string, name?: string) => OwsStoredWorkflow;
 }
 
 /** Slug a user-entered workflow name the way the store persists it. */
@@ -60,6 +61,25 @@ export function normalizeWorkflowName(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return normalized || 'workflow';
+}
+
+/** What the app calls a workflow: its title, or its name when it has none. */
+export function workflowTitle({ document }: Pick<OwsStoredWorkflow, 'document'>): string {
+  return document.document.title?.trim() || document.document.name;
+}
+
+/** `document` under another title. A title that only repeats the name is left out. */
+export function withWorkflowTitle(
+  document: OwsWorkflow,
+  title: string,
+  name = normalizeWorkflowName(title)
+): OwsWorkflow {
+  const { title: _old, ...metadata } = document.document;
+  const next = title.trim();
+  return {
+    ...document,
+    document: { ...metadata, name, ...(next && next !== name ? { title: next } : {}) },
+  } as OwsWorkflow;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -105,18 +125,14 @@ export function normalizeOwsWorkflowArtifacts(
   return { document: normalized, bindings, layout };
 }
 
-function createDocument(name: string): OwsWorkflow {
-  return {
-    document: {
-      dsl: '1.0.3',
-      namespace: 'restura',
-      name: normalizeWorkflowName(name),
-      version: '1.0.0',
-    },
+function createDocument(title: string, name?: string): OwsWorkflow {
+  const document: OwsWorkflow = {
+    document: { dsl: '1.0.3', namespace: 'restura', name: 'workflow', version: '1.0.0' },
     // OWS requires a task list entry. A zero-duration wait is a bounded no-op
     // and replaces the old persisted synthetic graph start/end nodes.
     do: [{ initialize: { wait: { milliseconds: 0 } } }],
   };
+  return withWorkflowTitle(document, title, name);
 }
 
 type StoredWorkflowParse =
@@ -216,14 +232,11 @@ export const useWorkflowStore = create<WorkflowState>()(
         if (!normalized) throw new Error('Invalid workflow artifact.');
         set((state) => ({ workflows: [...state.workflows, normalized] }));
       },
-      renameWorkflow: (id, name) =>
+      renameWorkflow: (id, title, name) =>
         set((state) => ({
           workflows: state.workflows.map((workflow) => {
             if (workflow.id !== id) return workflow;
-            const document = {
-              ...workflow.document,
-              document: { ...workflow.document.document, name: normalizeWorkflowName(name) },
-            } as OwsWorkflow;
+            const document = withWorkflowTitle(workflow.document, title, name);
             return {
               ...workflow,
               ...normalizeOwsWorkflowArtifacts(document, workflow.bindings, workflow.layout),
@@ -248,14 +261,14 @@ export const useWorkflowStore = create<WorkflowState>()(
       getWorkflowById: (id) => get().workflows.find((workflow) => workflow.id === id),
       getWorkflowsByCollectionId: (collectionId) =>
         get().workflows.filter((workflow) => workflow.collectionId === collectionId),
-      createNewWorkflow: (name, collectionId) => {
+      createNewWorkflow: (title, collectionId, name) => {
         const now = Date.now();
         const bindings: OwsBindings = { version: 1, tasks: {} };
         const layout: OwsLayout = { version: 1, nodes: {} };
         return {
           id: uuidv4(),
           collectionId,
-          ...normalizeOwsWorkflowArtifacts(createDocument(name), bindings, layout),
+          ...normalizeOwsWorkflowArtifacts(createDocument(title, name), bindings, layout),
           createdAt: now,
           updatedAt: now,
         };

@@ -2,7 +2,6 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import type { KafkaConnectionFormController } from '../../hooks/useKafkaConnection';
 import type { KafkaConnection, KafkaRegistry } from '../../store/useKafkaStore';
 import { KAFKA_SECRET_SENTINEL } from '../../store/useKafkaStore';
@@ -91,7 +90,8 @@ const baseConnection: KafkaConnection = {
 function renderForm(
   registry: KafkaRegistry | undefined,
   tokenDraft = '',
-  overrides: Partial<KafkaConnection> = {}
+  overrides: Partial<KafkaConnection> = {},
+  live = false
 ) {
   const controller = {
     updateConnection: vi.fn(),
@@ -116,15 +116,36 @@ function renderForm(
     setSecurityProtocol: vi.fn(),
   } satisfies KafkaConnectionFormController;
   render(
-    <Tabs value="connection">
-      <KafkaConnectionForm
-        connection={{ ...baseConnection, ...(registry ? { registry } : {}), ...overrides }}
-        controller={controller}
-      />
-    </Tabs>
+    <KafkaConnectionForm
+      connection={{ ...baseConnection, ...(registry ? { registry } : {}), ...overrides }}
+      live={live}
+      controller={controller}
+    />
   );
   return controller;
 }
+
+describe('KafkaConnectionForm while connected', () => {
+  it('locks every option, but not the help beside it', () => {
+    renderForm(
+      { url: 'https://registry', authType: 'bearer' },
+      '',
+      {
+        auth: {
+          securityProtocol: 'SASL_SSL',
+          sasl: { mechanism: 'AWS_MSK_IAM', region: 'us-east-1', credentialSource: 'profile' },
+        },
+      },
+      true
+    );
+    const tips = screen.getAllByRole('button', { name: /^About / });
+    expect(tips).toHaveLength(3);
+    for (const tip of tips) expect(tip).toBeEnabled();
+    const controls = [...document.querySelectorAll('input, select, textarea, button')];
+    expect(controls.length).toBeGreaterThan(tips.length);
+    for (const el of controls) if (!tips.includes(el as HTMLElement)) expect(el).toBeDisabled();
+  });
+});
 
 describe('KafkaConnectionForm — switches', () => {
   it('adds a broker with Enter only', async () => {
@@ -154,8 +175,7 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
   it('keeps HTTP Basic as the default and switches to bearer', async () => {
     const user = userEvent.setup();
     const controller = renderForm({ url: 'https://registry.example.test' });
-    expect(screen.getByPlaceholderText('Username (optional)')).toBeVisible();
-    expect(screen.getByText(/Settings → Certificates/)).toBeVisible();
+    expect(screen.getByLabelText('Registry username')).toBeVisible();
 
     const authSelect = screen.getAllByRole('combobox').at(-1)!;
     expect(authSelect).toHaveValue('basic');
@@ -172,8 +192,8 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
     expect(screen.getByTestId('secret-value')).toHaveTextContent('"draft"');
     expect(screen.getByTestId('secret-scope')).toHaveTextContent('kafka');
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('Token (stored — leave blank to keep)')).toBeVisible();
-    expect(screen.queryByPlaceholderText('Username (optional)')).toBeNull();
+    expect(screen.getByText('Stored. Leave blank to keep it.')).toBeVisible();
+    expect(screen.queryByLabelText('Registry username')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Type token' }));
     expect(controller.setRegistryTokenDraft).toHaveBeenCalledWith('typed-token');
@@ -195,7 +215,7 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
       bearerToken: handle,
     });
     expect(screen.getByTestId('secret-value')).toHaveTextContent('"kind":"handle"');
-    expect(screen.getByText('Bearer token', { selector: 'span' })).toBeVisible();
+    expect(screen.queryByText('Stored. Leave blank to keep it.')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Replace' }));
     expect(controller.setRegistryTokenDraft).toHaveBeenCalledWith('');
@@ -208,12 +228,15 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
       url: 'https://r.test',
       auth: { username: 'u', password: KAFKA_SECRET_SENTINEL },
     });
-    expect(screen.getByPlaceholderText('Password (stored — leave blank to keep)')).toBeVisible();
-    await user.type(screen.getByPlaceholderText('Username (optional)'), 'x');
+    expect(screen.getByLabelText('Registry password')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
+    await user.type(screen.getByLabelText('Registry username'), 'x');
     expect(controller.patchRegistry).toHaveBeenLastCalledWith({
       auth: { username: 'ux', password: KAFKA_SECRET_SENTINEL },
     });
-    await user.type(screen.getByPlaceholderText('Password (stored — leave blank to keep)'), 'p');
+    await user.type(screen.getByLabelText('Registry password'), 'p');
     expect(controller.setRegistryPasswordDraft).toHaveBeenLastCalledWith('p');
     await user.type(screen.getByPlaceholderText('https://schema-registry:8081'), '/');
     expect(controller.patchRegistry).toHaveBeenLastCalledWith({ url: 'https://r.test/' });
@@ -243,31 +266,29 @@ describe('KafkaConnectionForm — broker auth', () => {
         tls: { caPath: '/ca.pem', passphrase: KAFKA_SECRET_SENTINEL, rejectUnauthorized: false },
       },
     });
-    expect(screen.getByPlaceholderText('Password (stored — leave blank to keep)')).toBeVisible();
-    expect(
-      screen.getByPlaceholderText('Key passphrase (stored — leave blank to keep)')
-    ).toBeVisible();
+    for (const name of ['Password', 'Key passphrase']) {
+      expect(screen.getByLabelText(name)).toHaveAttribute(
+        'placeholder',
+        'Stored. Leave blank to keep it.'
+      );
+    }
     expect(screen.getByDisplayValue('/ca.pem')).toBeVisible();
 
-    await user.type(screen.getByPlaceholderText('Username'), 'z');
+    await user.type(screen.getByLabelText('Username'), 'z');
     expect(controller.updateAuth).toHaveBeenLastCalledWith(
       'connection-1',
       expect.objectContaining({
         sasl: { mechanism: 'PLAIN', username: 'alicez', password: KAFKA_SECRET_SENTINEL },
       })
     );
-    await user.type(screen.getByPlaceholderText('Password (stored — leave blank to keep)'), 's');
+    await user.type(screen.getByLabelText('Password'), 's');
     expect(controller.setSaslPasswordDraft).toHaveBeenLastCalledWith('s');
-    await user.type(
-      screen.getByPlaceholderText('Key passphrase (stored — leave blank to keep)'),
-      'k'
-    );
+    await user.type(screen.getByLabelText('Key passphrase'), 'k');
     expect(controller.setTlsPassphraseDraft).toHaveBeenLastCalledWith('k');
-    await user.click(screen.getAllByRole('button', { name: 'Browse' })[1]!);
+    await user.click(screen.getAllByRole('button', { name: 'Choose file' })[1]!);
     expect(controller.pickTlsFile).toHaveBeenCalledWith('certPath');
 
-    const switches = screen.getAllByRole('switch');
-    await user.click(switches.find((s) => s.getAttribute('aria-checked') === 'false')!);
+    await user.click(screen.getByRole('switch', { name: 'Verify server certificate' }));
     expect(controller.updateAuth).toHaveBeenLastCalledWith(
       'connection-1',
       expect.objectContaining({ tls: expect.objectContaining({ rejectUnauthorized: true }) })
@@ -293,8 +314,8 @@ describe('KafkaConnectionForm — broker auth', () => {
     renderForm(undefined, '', {
       auth: { securityProtocol: 'SASL_PLAINTEXT', sasl: { mechanism: 'OAUTHBEARER', token: '' } },
     });
-    expect(screen.getByPlaceholderText('Bearer token')).toBeVisible();
-    expect(screen.queryByPlaceholderText('Username')).toBeNull();
+    expect(screen.getByLabelText('Bearer token')).toBeVisible();
+    expect(screen.queryByLabelText('Username')).toBeNull();
   });
 
   it('shows stored OAUTHBEARER tokens and default TLS options', () => {
@@ -304,8 +325,11 @@ describe('KafkaConnectionForm — broker auth', () => {
         sasl: { mechanism: 'OAUTHBEARER', token: KAFKA_SECRET_SENTINEL },
       },
     });
-    expect(screen.getByPlaceholderText('Token (stored — leave blank to keep)')).toBeVisible();
-    expect(screen.getByPlaceholderText('Key passphrase (optional)')).toBeVisible();
+    expect(screen.getByLabelText('Bearer token')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
+    expect(screen.getByLabelText('Key passphrase')).not.toHaveAttribute('placeholder');
   });
 
   it('warns when credentials would cross plain HTTP', () => {
@@ -313,7 +337,21 @@ describe('KafkaConnectionForm — broker auth', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /only sent if schema-registry resolves to a loopback or private-network address/
     );
-    expect(screen.getByText(/reconnect after rotating a stored token/)).toBeVisible();
+  });
+
+  it('says in its help tip when a rotated token applies', async () => {
+    renderForm({ url: 'https://registry.example.test', authType: 'bearer' });
+    await userEvent.click(screen.getByRole('button', { name: 'About Schema Registry' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Reconnect after you rotate a stored token.'
+    );
+  });
+
+  it('locks every option while connected', () => {
+    renderForm({ url: 'https://registry.example.test' }, '', {}, true);
+    expect(screen.getByText('Disconnect to change these options.')).toBeVisible();
+    expect(screen.getByLabelText('Client ID')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Schema Registry' })).toBeDisabled();
   });
 });
 
@@ -328,9 +366,9 @@ describe('KafkaConnectionForm — label associations', () => {
     for (const name of [
       'CA certificate file',
       'Key passphrase',
-      'Schema Registry URL',
-      'Schema Registry username',
-      'Schema Registry password',
+      'Registry URL',
+      'Registry username',
+      'Registry password',
     ]) {
       expect(screen.getByLabelText(name)).toBeTruthy();
     }

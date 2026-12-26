@@ -1,8 +1,9 @@
 'use client';
 
 import { MAX_PROXY_TIMEOUT_MS } from '@shared/protocol/proxy-limits';
+import { isManualProxyType } from '@shared/types/security';
 import { ChevronDown } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
@@ -15,12 +16,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
-import { describeProxy } from '@/features/http/lib/proxyHelper';
 import type { RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
+import { FieldWarning } from '@/features/settings/components/SettingsSectionPrimitives';
 import { wholeNumber } from '@/hooks/useNumberDraft';
-import { CAPABILITIES } from '@/lib/shared/capabilities';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { cn } from '@/lib/shared/utils';
 import type {
@@ -35,15 +36,91 @@ import { CertificateOverride } from './CertificateOverride';
 import { ProxyBypassNote } from './ProxyBypassNote';
 
 const HTTP_VERSION_OPTIONS: ReadonlyArray<{ value: HttpVersionPreference; label: string }> = [
-  { value: 'auto', label: 'Auto (negotiate via ALPN)' },
+  { value: 'auto', label: 'Auto' },
   { value: 'http1.1', label: 'HTTP/1.1 only' },
   { value: 'http2', label: 'HTTP/2 only' },
   { value: 'h2c-prior-knowledge', label: 'HTTP/2 cleartext (h2c, prior knowledge)' },
 ];
 
-function describeTimeout(ms: number): string {
-  if (ms === 0) return 'ms · no time limit';
-  return `ms · ~${ms < 1000 ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(0)}s`;
+const DESKTOP_SETTINGS_TITLE =
+  'On the web, the browser and its runtime decide the HTTP version, proxy and TLS. These settings take effect in the desktop app.';
+
+/** Fields that belong to the switch above them. */
+const DEPENDENT = 'space-y-4 pl-4';
+
+interface SwitchRowProps {
+  label: string;
+  help?: string;
+  /** What a risky value does. Shown only while the switch has that value. */
+  warning?: string | false;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function SwitchRow({ label, help, warning, checked, onChange }: SwitchRowProps) {
+  const id = useId();
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1">
+          <Label htmlFor={id}>{label}</Label>
+          {help && !warning && <HelpTip label={label}>{help}</HelpTip>}
+        </div>
+        {warning && <FieldWarning>{warning}</FieldWarning>}
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+/** The proxy a request without its own settings goes through, as Settings names it. */
+function inheritedProxy(proxy: ProxyConfig | undefined): string | undefined {
+  if (!proxy?.enabled) return undefined;
+  if (proxy.type === 'system') return 'System';
+  if (proxy.type === 'pac') return 'PAC';
+  const host = proxy.host.trim();
+  return isManualProxyType(proxy.type) && host ? `${host}:${proxy.port}` : undefined;
+}
+
+/**
+ * What a request takes from Settings that its user should know about. Nothing
+ * on web, where the browser checks certificates itself and no proxy applies.
+ */
+function InheritedSettings({ globalSettings }: { globalSettings: GlobalSettings }) {
+  if (!hasCapability('http.proxy.perRequest')) return null;
+  const proxy = inheritedProxy(globalSettings.proxy);
+  return (
+    <>
+      {globalSettings.verifySsl === false && (
+        <FieldWarning>
+          Verify SSL certificates is off in Settings, so a server can be impersonated.
+        </FieldWarning>
+      )}
+      {proxy && <p className="text-sp-12 text-sp-muted">Proxy from Settings: {proxy}</p>}
+    </>
+  );
+}
+
+function Field({
+  id,
+  label,
+  help,
+  children,
+}: {
+  id: string;
+  label: string;
+  help?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        {help && <HelpTip label={label}>{help}</HelpTip>}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 interface RequestSettingsEditorProps {
@@ -54,6 +131,7 @@ interface RequestSettingsEditorProps {
   onProxyOverrideChange: (useOverride: boolean) => void;
 }
 
+/** A request's Settings tab. Shared rows use the same words as Settings > Requests. */
 export default function RequestSettingsEditor({
   settings,
   globalSettings,
@@ -71,16 +149,16 @@ export default function RequestSettingsEditor({
   // Shares the executor's fold so the controls below display exactly the
   // effective settings that will reach the wire (no per-request override → the
   // global defaults), and enabling override seeds the identical object.
-  const getEffectiveSettings = (): RequestSettings =>
-    resolveEffectiveSettings(settings, globalSettings);
+  const effective: RequestSettings = resolveEffectiveSettings(settings, globalSettings);
+  const proxy = settings?.proxy;
 
   // Per-request proxy credentials are typed inline (a plain string SecretValue).
-  const proxyAuth = settings?.proxy?.auth;
+  const proxyAuth = proxy?.auth;
   const proxyAuthUsername = typeof proxyAuth?.username === 'string' ? proxyAuth.username : '';
   const proxyAuthPassword = typeof proxyAuth?.password === 'string' ? proxyAuth.password : '';
 
   const updateProxyAuth = (patch: Partial<NonNullable<ProxyConfig['auth']>>) => {
-    if (!settings?.proxy) return;
+    if (!proxy) return;
     const username = patch.username ?? proxyAuthUsername;
     // Keep an untouched password verbatim: a SecretRef handle can't be displayed.
     const password = patch.password !== undefined ? patch.password : (proxyAuth?.password ?? '');
@@ -88,12 +166,12 @@ export default function RequestSettingsEditor({
     const passwordEmpty = typeof password === 'string' ? password === '' : false;
     const basic = (patch.scheme ?? proxyAuth?.scheme ?? 'basic') === 'basic';
     if (basic && !username && passwordEmpty) {
-      const { auth: _omit, ...restProxy } = settings.proxy;
+      const { auth: _omit, ...restProxy } = proxy;
       void _omit;
       onSettingsChange({ proxy: restProxy });
     } else {
       const auth = { ...proxyAuth, ...patch, username, password };
-      onSettingsChange({ proxy: { ...settings.proxy, auth } });
+      onSettingsChange({ proxy: { ...proxy, auth } });
     }
   };
 
@@ -112,38 +190,22 @@ export default function RequestSettingsEditor({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-4 rounded-sp-card border border-sp-line bg-sp-surface px-3 py-2.5">
-        <div className="space-y-0.5">
-          <Label htmlFor={`${uid}-override-global-settings`} className="text-sm font-medium">
-            Override global settings
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            {settings
-              ? 'This request uses custom settings below.'
-              : 'Currently following the workspace defaults.'}
-          </p>
-        </div>
-        <Switch
-          id={`${uid}-override-global-settings`}
-          checked={!!settings}
-          onCheckedChange={onToggleOverride}
-          aria-label="Toggle settings override"
-        />
-      </div>
+    <div className="space-y-6">
+      <SwitchRow
+        label="Use custom settings for this request"
+        checked={!!settings}
+        onChange={onToggleOverride}
+      />
+      {!settings && <InheritedSettings globalSettings={globalSettings} />}
 
-      {settings ? (
+      {settings && (
         <>
           <section className="space-y-4">
-            <h3 className="sp-label">Request</h3>
-
-            {/* Timeout */}
-            <div className="space-y-2">
-              <Label htmlFor={`${uid}-timeout`}>Request timeout</Label>
+            <Field id={`${uid}-timeout`} label="Request timeout">
               <div className="flex items-center gap-2">
                 <DraftNumberInput
                   id={`${uid}-timeout`}
-                  value={getEffectiveSettings().timeout}
+                  value={effective.timeout}
                   toSaved={wholeNumber(0, MAX_PROXY_TIMEOUT_MS)}
                   onValueChange={(timeout) => onSettingsChange({ timeout })}
                   min={0}
@@ -152,121 +214,82 @@ export default function RequestSettingsEditor({
                   className="w-40"
                 />
                 <span className="text-xs text-muted-foreground">
-                  {describeTimeout(getEffectiveSettings().timeout)}
+                  {effective.timeout === 0 ? 'ms, no time limit' : 'ms'}
                 </span>
               </div>
-            </div>
+            </Field>
 
-            {/* Follow Redirects */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label htmlFor={`${uid}-follow-redirects`}>Follow redirects</Label>
-                <p className="text-xs text-muted-foreground">
-                  Automatically follow HTTP 3xx redirects
-                </p>
-              </div>
-              <Switch
-                id={`${uid}-follow-redirects`}
-                checked={getEffectiveSettings().followRedirects}
-                onCheckedChange={(followRedirects) => onSettingsChange({ followRedirects })}
-                aria-label="Toggle follow redirects"
-              />
-            </div>
-
-            {getEffectiveSettings().followRedirects && (
-              <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-                <div className="space-y-2">
-                  <Label htmlFor={`${uid}-maxRedirects`}>Max redirects</Label>
+            <SwitchRow
+              label="Follow redirects"
+              checked={effective.followRedirects}
+              onChange={(followRedirects) => onSettingsChange({ followRedirects })}
+            />
+            {effective.followRedirects && (
+              <div className={DEPENDENT}>
+                <Field id={`${uid}-maxRedirects`} label="Max redirects">
                   <DraftNumberInput
                     id={`${uid}-maxRedirects`}
-                    value={getEffectiveSettings().maxRedirects}
+                    value={effective.maxRedirects}
                     toSaved={wholeNumber(0, 50)}
                     onValueChange={(maxRedirects) => onSettingsChange({ maxRedirects })}
                     min={0}
                     max={50}
-                    className="w-28"
+                    className="w-40"
                   />
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <Label htmlFor={`${uid}-follow-original-http-method`}>
-                      Follow original HTTP method
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      RFC-compliant: don&apos;t downgrade 301 / 302 to GET.
-                    </p>
-                  </div>
-                  <Switch
-                    id={`${uid}-follow-original-http-method`}
-                    checked={getEffectiveSettings().followOriginalMethod === true}
-                    onCheckedChange={(followOriginalMethod) =>
-                      onSettingsChange({ followOriginalMethod })
-                    }
-                    aria-label="Toggle follow original method on redirect"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <Label htmlFor={`${uid}-follow-authorization-header`}>
-                      Follow Authorization header
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Keep Authorization on cross-origin redirects. Default off.
-                    </p>
-                  </div>
-                  <Switch
-                    id={`${uid}-follow-authorization-header`}
-                    checked={getEffectiveSettings().followAuthHeader === true}
-                    onCheckedChange={(followAuthHeader) => onSettingsChange({ followAuthHeader })}
-                    aria-label="Toggle follow Authorization across hostnames"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <Label htmlFor={`${uid}-remove-referer-on-redirect`}>
-                      Remove Referer on redirect
-                    </Label>
-                    <p className="text-xs text-muted-foreground">
-                      Strip the Referer header on every hop.
-                    </p>
-                  </div>
-                  <Switch
-                    id={`${uid}-remove-referer-on-redirect`}
-                    checked={getEffectiveSettings().stripReferer === true}
-                    onCheckedChange={(stripReferer) => onSettingsChange({ stripReferer })}
-                    aria-label="Toggle strip Referer on redirect"
-                  />
-                </div>
+                </Field>
+                <SwitchRow
+                  label="Keep the method on 301 and 302"
+                  checked={effective.followOriginalMethod === true}
+                  onChange={(followOriginalMethod) => onSettingsChange({ followOriginalMethod })}
+                />
+                <SwitchRow
+                  label="Send Authorization to other hosts on redirect"
+                  help="When off, a redirect to another host does not receive the Authorization header."
+                  warning={
+                    effective.followAuthHeader === true &&
+                    'A redirect to another host sends your credentials there.'
+                  }
+                  checked={effective.followAuthHeader === true}
+                  onChange={(followAuthHeader) => onSettingsChange({ followAuthHeader })}
+                />
+                <SwitchRow
+                  label="Remove Referer on redirect"
+                  checked={effective.stripReferer === true}
+                  onChange={(stripReferer) => onSettingsChange({ stripReferer })}
+                />
               </div>
             )}
 
-            {/* HTTP version (#864) — desktop-only; web is pinned to Auto */}
-            <div className="space-y-2">
-              <div className="flex items-center">
-                <Label htmlFor={`${uid}-httpVersion`}>HTTP version</Label>
-                {!httpVersionCapable && (
-                  <DesktopOnlyBadge title={CAPABILITIES['http.version'].notes ?? ''} />
-                )}
-              </div>
+            <SwitchRow
+              label="Encode URL automatically"
+              help="Turn off when a server rejects percent-encoded characters."
+              checked={effective.encodeUrlAutomatically !== false}
+              onChange={(encodeUrlAutomatically) => onSettingsChange({ encodeUrlAutomatically })}
+            />
+            <SwitchRow
+              label="Store and send cookies"
+              checked={effective.disableCookieJar !== true}
+              onChange={(useCookies) => onSettingsChange({ disableCookieJar: !useCookies })}
+            />
+          </section>
+
+          <section className="space-y-4">
+            <h3 className="flex items-center text-sp-13 font-semibold text-sp-text">
+              Proxy and TLS
+              <DesktopOnlyBadge title={DESKTOP_SETTINGS_TITLE} />
+            </h3>
+
+            <Field id={`${uid}-httpVersion`} label="HTTP version">
               <Select
-                value={httpVersionCapable ? (getEffectiveSettings().httpVersion ?? 'auto') : 'auto'}
+                value={httpVersionCapable ? (effective.httpVersion ?? 'auto') : 'auto'}
                 disabled={!httpVersionCapable}
-                onValueChange={(value) => {
-                  if (value === 'auto') {
-                    onSettingsChange({ httpVersion: undefined });
-                  } else {
-                    onSettingsChange({ httpVersion: value as HttpVersionPreference });
-                  }
-                }}
+                onValueChange={(value) =>
+                  onSettingsChange({
+                    httpVersion: value === 'auto' ? undefined : (value as HttpVersionPreference),
+                  })
+                }
               >
-                <SelectTrigger
-                  id={`${uid}-httpVersion`}
-                  aria-label="HTTP version"
-                  className="w-full max-w-80"
-                >
+                <SelectTrigger id={`${uid}-httpVersion`} className="w-full max-w-80">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -277,310 +300,105 @@ export default function RequestSettingsEditor({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                {httpVersionCapable
-                  ? 'The protocol actually used is shown as the HTTP stat on the response.'
-                  : 'The web runtime negotiates the protocol — open the desktop app to force HTTP/1.1, HTTP/2 or h2c.'}
-              </p>
-            </div>
+            </Field>
 
-            {/* Encode URL automatically — standalone (default ON) */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label htmlFor={`${uid}-encode-url-automatically`}>Encode URL automatically</Label>
-                <p className="text-xs text-muted-foreground">
-                  Percent-encode path &amp; query. Disable when the upstream rejects encoded special
-                  chars.
-                </p>
-              </div>
-              <Switch
-                id={`${uid}-encode-url-automatically`}
-                checked={getEffectiveSettings().encodeUrlAutomatically !== false}
-                onCheckedChange={(encodeUrlAutomatically) =>
-                  onSettingsChange({ encodeUrlAutomatically })
-                }
-                aria-label="Toggle automatic URL encoding"
-              />
-            </div>
-          </section>
+            <SwitchRow
+              label="Custom proxy for this request"
+              checked={!!proxy}
+              onChange={onProxyOverrideChange}
+            />
+            {proxy && (
+              <div className={DEPENDENT}>
+                <SwitchRow
+                  label="Use a proxy"
+                  checked={proxy.enabled}
+                  onChange={(enabled) => onSettingsChange({ proxy: { ...proxy, enabled } })}
+                />
+                {proxy.enabled && (
+                  <>
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="col-span-2 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor={`${uid}-proxyHost`}>Proxy host</Label>
+                          {/* The type comes from Settings and can't be changed here. */}
+                          {proxy.type !== 'http' && (
+                            <span className="text-xs text-muted-foreground">
+                              {proxy.type.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <Input
+                          id={`${uid}-proxyHost`}
+                          value={proxy.host}
+                          onChange={(e) =>
+                            onSettingsChange({ proxy: { ...proxy, host: e.target.value } })
+                          }
+                          placeholder="proxy.example.com"
+                        />
+                      </div>
+                      <Field id={`${uid}-proxyPort`} label="Port">
+                        <DraftNumberInput
+                          id={`${uid}-proxyPort`}
+                          value={proxy.port}
+                          toSaved={wholeNumber(1, 65535)}
+                          onValueChange={(port) => onSettingsChange({ proxy: { ...proxy, port } })}
+                          min={1}
+                          max={65535}
+                        />
+                      </Field>
+                    </div>
 
-          <div className="h-px bg-sp-line" />
+                    <ProxySignInMethod
+                      value={proxyAuth?.scheme}
+                      onChange={(scheme) => updateProxyAuth({ scheme })}
+                    />
+                    <div className="grid grid-cols-2 gap-4">
+                      <Field id={`${uid}-proxyUser`} label="Username">
+                        <Input
+                          id={`${uid}-proxyUser`}
+                          value={proxyAuthUsername}
+                          onChange={(e) => updateProxyAuth({ username: e.target.value })}
+                          autoComplete="off"
+                        />
+                      </Field>
+                      <Field id={`${uid}-proxyPass`} label="Password">
+                        <Input
+                          id={`${uid}-proxyPass`}
+                          type="password"
+                          value={proxyAuthPassword}
+                          onChange={(e) => updateProxyAuth({ password: e.target.value })}
+                          autoComplete="off"
+                        />
+                      </Field>
+                    </div>
 
-          <section className="space-y-4">
-            <h3 className="sp-label">Security</h3>
-
-            {/* SSL Verification */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <div className="flex items-center">
-                  <Label htmlFor={`${uid}-verify-ssl-certificates`}>Verify SSL certificates</Label>
-                  <DesktopOnlyBadge title="Browsers always validate TLS — this toggle has no effect in the web client. The Electron desktop app honours it for self-signed / dev certificates." />
-                </div>
-                <p className="text-xs text-muted-foreground">Validate SSL/TLS certificates</p>
-              </div>
-              <Switch
-                id={`${uid}-verify-ssl-certificates`}
-                checked={getEffectiveSettings().verifySsl}
-                onCheckedChange={(verifySsl) => onSettingsChange({ verifySsl })}
-                aria-label="Toggle SSL verification"
-              />
-            </div>
-
-            {/* Server cipher order (desktop-only) */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <div className="flex items-center">
-                  <Label htmlFor={`${uid}-use-server-cipher-suite-order`}>
-                    Use server cipher suite order
-                  </Label>
-                  <DesktopOnlyBadge title="Browsers/Workers can't influence TLS handshake parameters from JS. Desktop only." />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Honour the server&apos;s cipher preference order during handshake.
-                </p>
-              </div>
-              <Switch
-                id={`${uid}-use-server-cipher-suite-order`}
-                checked={getEffectiveSettings().serverCipherOrder === true}
-                onCheckedChange={(serverCipherOrder) => onSettingsChange({ serverCipherOrder })}
-                aria-label="Toggle server cipher order"
-              />
-            </div>
-
-            {/* Advanced TLS disclosure */}
-            <button
-              type="button"
-              onClick={() => setTlsAdvancedOpen((v) => !v)}
-              aria-expanded={tlsAdvancedOpen}
-              className="flex items-center gap-1.5 text-sp-12 text-sp-muted hover:text-sp-text transition-colors"
-            >
-              <ChevronDown
-                size={14}
-                className={cn('transition-transform', tlsAdvancedOpen && 'rotate-180')}
-              />
-              <span>TLS advanced</span>
-            </button>
-
-            {tlsAdvancedOpen && (
-              <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-                <div className="space-y-2">
-                  <div className="flex items-center">
-                    <Label htmlFor={`${uid}-minTlsVersion`}>Minimum TLS version</Label>
-                    <DesktopOnlyBadge title="Web client uses the runtime's TLS floor. Desktop only." />
-                  </div>
-                  <Select
-                    value={getEffectiveSettings().minTlsVersion ?? 'default'}
-                    onValueChange={(value) => {
-                      if (value === 'default') {
-                        onSettingsChange({ minTlsVersion: undefined });
-                      } else {
-                        onSettingsChange({ minTlsVersion: value as MinTlsVersion });
-                      }
-                    }}
-                  >
-                    <SelectTrigger id={`${uid}-minTlsVersion`} className="w-56">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="default">Default (use Node default)</SelectItem>
-                      <SelectItem value="TLSv1">TLSv1.0</SelectItem>
-                      <SelectItem value="TLSv1.1">TLSv1.1</SelectItem>
-                      <SelectItem value="TLSv1.2">TLSv1.2</SelectItem>
-                      <SelectItem value="TLSv1.3">TLSv1.3</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    Reject handshakes below this protocol version.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center">
-                    <Label htmlFor={`${uid}-cipherSuites`}>Cipher suites</Label>
-                    <DesktopOnlyBadge title="Cipher suite control requires direct TLS handshake control. Desktop only." />
-                  </div>
-                  <Input
-                    id={`${uid}-cipherSuites`}
-                    value={getEffectiveSettings().cipherSuites ?? ''}
-                    onChange={(e) => onSettingsChange({ cipherSuites: e.target.value })}
-                    placeholder="ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
-                    className="font-mono"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    OpenSSL-format colon-separated list. Leave blank for default.
-                  </p>
-                </div>
+                    <ProxyBypassNote
+                      hosts={proxy.bypassList}
+                      onUseProxy={() => onSettingsChange({ proxy: { ...proxy, bypassList: [] } })}
+                    />
+                  </>
+                )}
               </div>
             )}
-          </section>
 
-          <div className="h-px bg-sp-line" />
+            <SwitchRow
+              label="Verify SSL certificates"
+              help="Turn this off only for development servers you trust."
+              warning={
+                !effective.verifySsl &&
+                'Certificates are not checked, so a server can be impersonated. Use this only with development servers you trust.'
+              }
+              checked={effective.verifySsl}
+              onChange={(verifySsl) => onSettingsChange({ verifySsl })}
+            />
 
-          <section className="space-y-4">
-            <h3 className="sp-label">Network</h3>
-
-            {/* Disable cookie jar */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label htmlFor={`${uid}-disable-cookie-jar`}>Disable cookie jar</Label>
-                <p className="text-xs text-muted-foreground">
-                  Skip the shared cookie store for this request — no Cookie header is added and
-                  Set-Cookie responses are not stored.
-                </p>
-              </div>
-              <Switch
-                id={`${uid}-disable-cookie-jar`}
-                checked={getEffectiveSettings().disableCookieJar === true}
-                onCheckedChange={(disableCookieJar) => onSettingsChange({ disableCookieJar })}
-                aria-label="Toggle disable cookie jar"
-              />
-            </div>
-
-            {/* Proxy Override */}
-            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-0.5">
-                  <div className="flex items-center">
-                    <Label
-                      htmlFor={`${uid}-custom-proxy-for-this-request`}
-                      className="text-sm font-medium"
-                    >
-                      Custom proxy for this request
-                    </Label>
-                    {!hasCapability('http.proxy.perRequest') && (
-                      <DesktopOnlyBadge title={CAPABILITIES['http.proxy.perRequest'].notes ?? ''} />
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">Override global proxy settings</p>
-                </div>
-                <Switch
-                  id={`${uid}-custom-proxy-for-this-request`}
-                  checked={!!settings?.proxy}
-                  onCheckedChange={onProxyOverrideChange}
-                  aria-label="Toggle custom proxy"
-                />
-              </div>
-
-              {settings?.proxy && (
-                <div className="space-y-4 mt-4">
-                  <div className="flex items-center justify-between gap-4">
-                    <Label htmlFor={`${uid}-enable-proxy`}>Enable proxy</Label>
-                    <Switch
-                      id={`${uid}-enable-proxy`}
-                      checked={settings.proxy.enabled}
-                      onCheckedChange={(enabled) =>
-                        onSettingsChange({
-                          proxy: { ...settings.proxy!, enabled },
-                        })
-                      }
-                      aria-label="Enable proxy"
-                    />
-                  </div>
-
-                  {settings.proxy.enabled && (
-                    <>
-                      <div className="grid grid-cols-3 gap-4">
-                        <div className="col-span-2 space-y-2">
-                          <Label htmlFor={`${uid}-proxyHost`}>Proxy host</Label>
-                          <Input
-                            id={`${uid}-proxyHost`}
-                            value={settings.proxy.host}
-                            onChange={(e) =>
-                              onSettingsChange({
-                                proxy: { ...settings.proxy!, host: e.target.value },
-                              })
-                            }
-                            placeholder="proxy.example.com"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor={`${uid}-proxyPort`}>Port</Label>
-                          <DraftNumberInput
-                            id={`${uid}-proxyPort`}
-                            value={settings.proxy.port}
-                            toSaved={wholeNumber(1, 65535)}
-                            onValueChange={(port) =>
-                              onSettingsChange({ proxy: { ...settings.proxy!, port } })
-                            }
-                            placeholder="8080"
-                            min={1}
-                            max={65535}
-                          />
-                        </div>
-                      </div>
-
-                      <ProxySignInMethod
-                        value={proxyAuth?.scheme}
-                        onChange={(scheme) => updateProxyAuth({ scheme })}
-                      />
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label htmlFor={`${uid}-proxyUser`}>Username</Label>
-                          <Input
-                            id={`${uid}-proxyUser`}
-                            value={proxyAuthUsername}
-                            onChange={(e) => updateProxyAuth({ username: e.target.value })}
-                            placeholder="optional"
-                            autoComplete="off"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor={`${uid}-proxyPass`}>Password</Label>
-                          <Input
-                            id={`${uid}-proxyPass`}
-                            type="password"
-                            value={proxyAuthPassword}
-                            onChange={(e) => updateProxyAuth({ password: e.target.value })}
-                            placeholder="optional"
-                            autoComplete="off"
-                          />
-                        </div>
-                      </div>
-
-                      <p className="text-xs text-muted-foreground">
-                        <strong>Proxy URL:</strong>{' '}
-                        <code className="bg-sp-hover px-1 rounded-sp-chip">
-                          {settings.proxy.type}://{settings.proxy.host}:{settings.proxy.port}
-                        </code>
-                      </p>
-                      <ProxyBypassNote
-                        hosts={settings.proxy.bypassList}
-                        onUseProxy={() =>
-                          onSettingsChange({ proxy: { ...settings.proxy!, bypassList: [] } })
-                        }
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Client Certificate Override */}
-            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-0.5">
-                  <div className="flex items-center">
-                    <Label
-                      htmlFor={`${uid}-client-certificate-for-this-request`}
-                      className="text-sm font-medium"
-                    >
-                      Client certificate for this request
-                    </Label>
-                    <DesktopOnlyBadge title="Browsers don't allow JavaScript to present a client certificate. mTLS is only enforced in the Electron desktop app." />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Use a custom client certificate (mTLS)
-                  </p>
-                </div>
-                <Switch
-                  id={`${uid}-client-certificate-for-this-request`}
-                  checked={!!settings?.clientCert}
-                  onCheckedChange={handleCertOverrideToggle}
-                  aria-label="Toggle custom client certificate"
-                />
-              </div>
-
-              {settings?.clientCert && (
+            <SwitchRow
+              label="Client certificate for this request"
+              checked={!!settings.clientCert}
+              onChange={handleCertOverrideToggle}
+            />
+            {settings.clientCert && (
+              <div className={DEPENDENT}>
                 <CertificateOverride
                   keepOpenOnFormatChange
                   clientCert={settings.clientCert}
@@ -591,82 +409,86 @@ export default function RequestSettingsEditor({
                     onSettingsChange({ clientCert: cert } as Partial<RequestSettings>)
                   }
                 />
-              )}
-            </div>
-
-            {/* CA Certificate Override */}
-            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="space-y-0.5">
-                  <div className="flex items-center">
-                    <Label
-                      htmlFor={`${uid}-ca-certificate-for-this-request`}
-                      className="text-sm font-medium"
-                    >
-                      CA certificate for this request
-                    </Label>
-                    <DesktopOnlyBadge title="Custom CA trust requires Node's TLS stack. Only enforced in the Electron desktop app." />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Trust a custom CA bundle for this request only
-                  </p>
-                </div>
-                <Switch
-                  id={`${uid}-ca-certificate-for-this-request`}
-                  checked={!!settings?.caCert}
-                  onCheckedChange={handleCaOverrideToggle}
-                  aria-label="Toggle custom CA certificate"
-                />
               </div>
+            )}
 
-              {settings?.caCert && (
-                <textarea
-                  value={settings.caCert.pem}
-                  onChange={(e) => onSettingsChange({ caCert: { pem: e.target.value } })}
-                  aria-label="CA certificate PEM"
-                  placeholder="-----BEGIN CERTIFICATE-----&#10;..."
-                  spellCheck={false}
-                  className={cn(
-                    'w-full min-h-[100px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
-                    'p-2 font-mono text-xs text-foreground placeholder:text-sp-dim',
-                    'focus:outline-none focus:ring-2 focus:ring-sp-accent/40 resize-y'
-                  )}
+            <SwitchRow
+              label="CA certificate for this request"
+              checked={!!settings.caCert}
+              onChange={handleCaOverrideToggle}
+            />
+            {settings.caCert && (
+              <textarea
+                value={settings.caCert.pem}
+                onChange={(e) => onSettingsChange({ caCert: { pem: e.target.value } })}
+                aria-label="CA certificate PEM"
+                placeholder="-----BEGIN CERTIFICATE-----&#10;..."
+                spellCheck={false}
+                className={cn(
+                  'w-full min-h-[100px] rounded-sp-btn bg-sp-field border border-sp-line',
+                  'p-2 font-mono text-xs text-foreground placeholder:text-sp-dim',
+                  'focus:outline-none focus:ring-2 focus:ring-sp-accent/40 resize-y'
+                )}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setTlsAdvancedOpen((v) => !v)}
+              aria-expanded={tlsAdvancedOpen}
+              className="flex items-center gap-1.5 rounded-sp-chip text-sp-12 text-sp-muted transition-colors hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            >
+              <ChevronDown
+                size={14}
+                className={cn('transition-transform', tlsAdvancedOpen && 'rotate-180')}
+              />
+              TLS (advanced)
+            </button>
+            {tlsAdvancedOpen && (
+              <div className={DEPENDENT}>
+                <SwitchRow
+                  label="Use server cipher suite order"
+                  checked={effective.serverCipherOrder === true}
+                  onChange={(serverCipherOrder) => onSettingsChange({ serverCipherOrder })}
                 />
-              )}
-            </div>
+                <Field id={`${uid}-minTlsVersion`} label="Minimum TLS version">
+                  <Select
+                    value={effective.minTlsVersion ?? 'default'}
+                    onValueChange={(value) =>
+                      onSettingsChange({
+                        minTlsVersion: value === 'default' ? undefined : (value as MinTlsVersion),
+                      })
+                    }
+                  >
+                    <SelectTrigger id={`${uid}-minTlsVersion`} className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">Default</SelectItem>
+                      <SelectItem value="TLSv1">TLSv1.0</SelectItem>
+                      <SelectItem value="TLSv1.1">TLSv1.1</SelectItem>
+                      <SelectItem value="TLSv1.2">TLSv1.2</SelectItem>
+                      <SelectItem value="TLSv1.3">TLSv1.3</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field
+                  id={`${uid}-cipherSuites`}
+                  label="Cipher suites"
+                  help="OpenSSL format, colon-separated. Empty uses the default."
+                >
+                  <Input
+                    id={`${uid}-cipherSuites`}
+                    value={effective.cipherSuites ?? ''}
+                    onChange={(e) => onSettingsChange({ cipherSuites: e.target.value })}
+                    placeholder="ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
+                    className="font-mono"
+                  />
+                </Field>
+              </div>
+            )}
           </section>
         </>
-      ) : (
-        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <div className="flex items-center justify-between mb-3">
-            <p className="sp-label">Workspace defaults</p>
-            <p className="text-sp-11 text-sp-dim">Toggle override above to customize</p>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sp-12">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted-foreground">Timeout</dt>
-              <dd className="font-mono text-sp-text">
-                {(globalSettings.defaultTimeout / 1000).toFixed(0)}s
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted-foreground">Follow redirects</dt>
-              <dd className="font-mono text-sp-text">
-                {globalSettings.followRedirects ? 'Yes' : 'No'}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted-foreground">Verify SSL</dt>
-              <dd className="font-mono text-sp-text">{globalSettings.verifySsl ? 'Yes' : 'No'}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-muted-foreground">Proxy</dt>
-              <dd className="font-mono text-sp-text truncate ml-2">
-                {describeProxy(globalSettings.proxy)}
-              </dd>
-            </div>
-          </dl>
-        </div>
       )}
     </div>
   );

@@ -66,24 +66,26 @@ describe('describeItemDeletion', () => {
 
   it('names a folder and counts what is inside it', () => {
     expect(describeItemDeletion('c', ['folder'])).toEqual({
-      title: 'Delete "Users"?',
+      title: 'Delete folder "Users"?',
+      confirmText: 'Delete folder',
       description:
-        'Delete the folder "Users" and the 3 items inside it (2 requests)? This action cannot be undone.',
+        "The folder and the 3 items inside it (2 requests) are deleted. You can't undo this.",
     });
   });
 
   it('names a single request', () => {
     expect(describeItemDeletion('c', ['other'])).toEqual({
-      title: 'Delete "Health"?',
-      description: 'Delete the request "Health"? This action cannot be undone.',
+      title: 'Delete request "Health"?',
+      confirmText: 'Delete request',
+      description: "You can't undo this.",
     });
   });
 
   it('counts a multi-selection including descendants', () => {
     expect(describeItemDeletion('c', ['folder', 'other'])).toEqual({
       title: 'Delete 2 items?',
-      description:
-        'Delete 2 selected items ("Users", "Health") and the 3 items inside them? This action cannot be undone.',
+      confirmText: 'Delete 2 items',
+      description: `"Users", "Health", with 3 items inside them. You can't undo this.`,
     });
   });
 });
@@ -113,34 +115,32 @@ describe('deleteItems edge cases', () => {
   it('falls back to generic copy for unknown items or collections', () => {
     const generic = {
       title: 'Delete item?',
-      description: 'Delete this item? This action cannot be undone.',
+      confirmText: 'Delete item',
+      description: "You can't undo this.",
     };
     expect(describeItemDeletion('s', ['missing'])).toEqual(generic);
     expect(describeItemDeletion('nope', ['leaf'])).toEqual(generic);
   });
 
   it('describes empty folders without an inside clause', () => {
-    expect(describeItemDeletion('s', ['empty']).description).toBe(
-      'Delete the folder "Empty"? This action cannot be undone.'
-    );
-    expect(describeItemDeletion('s', ['bare']).description).toBe(
-      'Delete the folder "Bare"? This action cannot be undone.'
-    );
+    expect(describeItemDeletion('s', ['empty']).description).toBe("You can't undo this.");
+    expect(describeItemDeletion('s', ['bare']).description).toBe("You can't undo this.");
   });
 
   it('uses singular nouns for a single descendant', () => {
     expect(describeItemDeletion('s', ['one']).description).toBe(
-      'Delete the folder "One" and the 1 item inside it (1 request)? This action cannot be undone.'
+      "The folder and the 1 item inside it (1 request) are deleted. You can't undo this."
     );
     expect(describeItemDeletion('s', ['one', 'empty']).description).toBe(
-      'Delete 2 selected items ("One", "Empty") and the 1 item inside them? This action cannot be undone.'
+      `"One", "Empty", with 1 item inside them. You can't undo this.`
     );
   });
 
   it('omits the inside clause for a multi-selection with no descendants', () => {
     expect(describeItemDeletion('s', ['leaf', 'empty', 'missing'])).toEqual({
       title: 'Delete 2 items?',
-      description: 'Delete 2 selected items ("Leaf", "Empty")? This action cannot be undone.',
+      confirmText: 'Delete 2 items',
+      description: `"Leaf", "Empty". You can't undo this.`,
     });
   });
 

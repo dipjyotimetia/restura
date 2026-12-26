@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KafkaConnection } from '../../store/useKafkaStore';
 import KafkaClient from '../KafkaClient';
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   pauseConsumer: vi.fn(),
   resumeConsumer: vi.fn(),
   removeConnection: vi.fn(),
+  ensureConnectionForTab: vi.fn(),
   updateConnection: vi.fn(),
   updateConsumer: vi.fn(),
   connect: vi.fn(),
@@ -40,6 +42,8 @@ vi.mock('@/features/kafka/lib/kafkaManager', async (importOriginal) => {
 vi.mock('../../hooks/useKafkaConnection', () => ({
   useKafkaConnection: () => ({
     isDesktop: true,
+    activeTabId: 'tab-1',
+    ensureConnectionForTab: mocks.ensureConnectionForTab,
     activeConnectionId: mocks.activeConnectionId,
     connection: mocks.connection,
     removeConnection: mocks.removeConnection,
@@ -49,17 +53,31 @@ vi.mock('../../hooks/useKafkaConnection', () => ({
     disconnect: mocks.disconnect,
   }),
 }));
-vi.mock('../KafkaConnectionForm', () => ({ KafkaConnectionForm: () => null }));
+vi.mock('../KafkaConnectionForm', () => ({
+  KafkaConnectionForm: ({ live }: { live: boolean }) => (
+    <p>{live ? 'Locked options' : 'Editable options'}</p>
+  ),
+}));
 vi.mock('../KafkaAdminPanel', async () => {
   const { useState } = await import('react');
   return {
-    KafkaAdminPanel: ({ connection }: { connection: KafkaConnection }) => {
+    KafkaAdminPanel: ({ hidden, connection }: { hidden: boolean; connection: KafkaConnection }) => {
       const [mountedFor] = useState(connection.id);
-      return <span data-testid="admin-mounted-for">{mountedFor}</span>;
+      return (
+        <span data-testid="admin-mounted-for" hidden={hidden}>
+          {mountedFor}
+        </span>
+      );
     },
   };
 });
-vi.mock('../KafkaMessagesPanel', () => ({ KafkaMessagesPanel: () => null }));
+vi.mock('../KafkaMessagesPanel', () => ({
+  KafkaMessagesPanel: ({ hidden, compose }: { hidden: boolean; compose: ReactNode }) => (
+    <div data-testid="messages" hidden={hidden}>
+      {compose}
+    </div>
+  ),
+}));
 vi.mock('../KafkaProducerPanel', () => ({
   KafkaProducerPanel: (props: Record<string, unknown>) => {
     mocks.producer = props;
@@ -129,26 +147,27 @@ describe('KafkaClient branches', () => {
   });
 
   describe('header', () => {
-    it('shows an empty state with no connection and no header controls', () => {
+    it('offers to create a connection when there is none', async () => {
       mocks.connection = null;
       mocks.activeConnectionId = null;
       render(<KafkaClient />);
-      expect(screen.getByText(/No Kafka connection/)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Connect/ })).not.toBeInTheDocument();
+      expect(screen.getByText('This tab has no Kafka connection.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Create connection' }));
+      expect(mocks.ensureConnectionForTab).toHaveBeenCalledWith('tab-1');
     });
 
-    it('shows a disabled Connect and a connecting badge while connecting, wiring delete and connect', async () => {
+    it('shows a disabled Connect while connecting, wiring delete and connect', async () => {
       setConn({ status: 'connecting' });
       const user = userEvent.setup();
       const { rerender } = render(<KafkaClient />);
-      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Connecting');
       expect(screen.getByRole('button', { name: /Connecting/ })).toBeDisabled();
       setConn({ status: 'disconnected' });
       rerender(<KafkaClient />);
       await user.click(screen.getByRole('button', { name: /^Connect$/ }));
       expect(mocks.connect).toHaveBeenCalled();
       await user.click(screen.getByRole('button', { name: 'Delete connection' }));
-      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      await user.click(await screen.findByRole('button', { name: 'Delete connection' }));
       expect(mocks.removeConnection).toHaveBeenCalledWith(currentId);
     });
 
@@ -162,17 +181,21 @@ describe('KafkaClient branches', () => {
       expect(screen.getByTestId('admin-mounted-for')).toHaveTextContent('other-cluster');
     });
 
-    it('shows Disconnected, a placeholder for no brokers and no topic chip', () => {
-      setConn({ status: 'disconnected', bootstrapBrokers: [], defaultTopic: '' });
+    it('swaps the log for Admin and back, keeping both', async () => {
+      const user = userEvent.setup();
       render(<KafkaClient />);
-      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Disconnected');
-      expect(screen.getByText('no broker')).toBeInTheDocument();
+      expect(screen.getByTestId('messages')).toBeVisible();
+      expect(screen.getByTestId('admin-mounted-for')).not.toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Admin' }));
+      expect(screen.getByTestId('messages')).not.toBeVisible();
+      expect(screen.getByTestId('admin-mounted-for')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Admin' }));
+      expect(screen.getByTestId('messages')).toBeVisible();
     });
 
     it('disconnects from the header when connected', async () => {
       const user = userEvent.setup();
       render(<KafkaClient />);
-      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Connected');
       await user.click(screen.getByRole('button', { name: /Disconnect/ }));
       expect(mocks.disconnect).toHaveBeenCalled();
     });
@@ -193,21 +216,37 @@ describe('KafkaClient branches', () => {
       expect(dialog).not.toHaveTextContent('plain-secret');
     });
 
-    it('opens the Connection tab from the read-only broker target', async () => {
+    it('opens the options from the brokers in the target bar', async () => {
+      setConn({ status: 'disconnected', bootstrapBrokers: [] });
       const user = userEvent.setup();
       render(<KafkaClient />);
-      await user.click(screen.getByRole('button', { name: /^Edit brokers/ }));
-      expect(screen.getByRole('tab', { name: 'Connection' })).toHaveAttribute(
-        'aria-selected',
+      expect(screen.queryByText('Editable options')).toBeNull();
+      await user.click(screen.getByText('Add a broker'));
+      expect(screen.getByText('Editable options')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute(
+        'aria-expanded',
         'true'
       );
+      // Connecting gives the room back to the log.
+      await user.click(screen.getByRole('button', { name: 'Connect' }));
+      expect(screen.queryByText('Editable options')).toBeNull();
+    });
+
+    it('shows every broker, and locks the options while connected', async () => {
+      setConn({ bootstrapBrokers: ['a:9092', 'b:9092'] });
+      const user = userEvent.setup();
+      render(<KafkaClient />);
+      expect(screen.getByText('a:9092, b:9092')).toBeVisible();
+      expect(screen.queryByRole('button', { name: /^Edit brokers/ })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Options' }));
+      expect(screen.getByText('Locked options')).toBeVisible();
     });
   });
 
   describe('produce validation', () => {
     async function publish(): Promise<void> {
       await act(async () => {
-        await producer().onPublish();
+        await producer().onProduce();
       });
     }
     function edit(fn: () => void): void {

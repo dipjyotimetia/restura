@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,12 +33,30 @@ beforeEach(() => {
 });
 
 describe('WebSocketClient target bar', () => {
-  it('shows a sentence-case status badge with reconnect progress and no own live region', () => {
+  it('shows a status badge only while reconnecting, with its progress and no own live region', () => {
     seed({ status: 'reconnecting', reconnectAttempts: 2, maxReconnectAttempts: 5 });
     render(<WebSocketClient />);
     const badge = screen.getByTestId('websocket-status');
     expect(badge).toHaveTextContent('Reconnecting (2/5)');
     expect(badge).not.toHaveAttribute('aria-live');
+    act(() => {
+      seed({ status: 'connected' });
+    });
+    expect(screen.queryByTestId('websocket-status')).toBeNull();
+  });
+
+  it('connects on Ctrl+Enter while disconnected, and only then', async () => {
+    const id = seed({ status: 'disconnected', url: 'wss://echo.example' });
+    render(<WebSocketClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await vi.waitFor(() => expect(manager.connect).toHaveBeenCalledOnce());
+    expect(manager.connect.mock.calls[0]?.[0]).toBe(id);
+    act(() => {
+      seed({ status: 'connected' });
+    });
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await act(async () => {});
+    expect(manager.connect).toHaveBeenCalledOnce();
   });
 
   it('offers Cancel while connecting, which closes the socket', async () => {
@@ -63,9 +81,23 @@ describe('WebSocketClient target bar', () => {
       'aria-live',
       'off'
     );
-    expect(
-      screen.getByText('No messages yet. Connect to start sending and receiving messages.')
-    ).toBeTruthy();
+    expect(screen.getByText('No messages yet')).toBeTruthy();
+  });
+
+  it('keeps Options readable but locked while connected, with what the server accepted', async () => {
+    seed({
+      status: 'connected',
+      protocols: ['graphql-transport-ws'],
+      negotiated: { protocol: 'graphql-transport-ws', extensions: 'permessage-deflate' },
+    });
+    render(<WebSocketClient />);
+    expect(screen.queryByRole('region', { name: 'Connection options' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Options (1)' }));
+    const options = screen.getByRole('region', { name: 'Connection options' });
+    expect(options).toHaveTextContent('Subprotocol in usegraphql-transport-ws');
+    expect(options).toHaveTextContent('Extensions in usepermessage-deflate');
+    expect(screen.getByLabelText('Subprotocols')).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Auto-reconnect' })).toBeDisabled();
   });
 
   it('labels the subprotocols field', () => {
@@ -92,7 +124,7 @@ describe('WebSocketClient selected message', () => {
     });
     render(<WebSocketClient />);
     await userEvent.click(screen.getByRole('button', { name: /Binary data/ }));
-    expect(screen.getByText(/· 4 B/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Selected message' })).toHaveTextContent('4 B');
   });
 
   it('clears selection and the filter/search when switching to another tab', async () => {

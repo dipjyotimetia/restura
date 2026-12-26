@@ -1,4 +1,3 @@
-import { ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -8,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { plural } from '@/lib/shared/plural';
 
 /**
  * Shown before exporting a collection that contains plaintext (inline)
@@ -23,28 +23,17 @@ interface Props {
   onCancel: () => void;
   /** Called with the user's choice; the caller runs the actual export. */
   onExport: (includeSecrets: boolean) => void;
-  /** What a redacted export keeps; defaults to the collection wording. */
-  redactedHint?: string;
 }
 
-const COLLECTION_REDACTED_HINT =
-  'Redacted exports keep the auth configuration but blank the credential values.';
-
-export function ExportSecretsDialog({
-  secretCount,
-  open,
-  onCancel,
-  onExport,
-  redactedHint = COLLECTION_REDACTED_HINT,
-}: Props) {
+export function ExportSecretsDialog({ secretCount, open, onCancel, onExport }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent className="max-w-md">
-        <DialogHeader icon={ShieldAlert} tone="warning">
+        <DialogHeader>
           <DialogTitle>This export contains secrets</DialogTitle>
           <DialogDescription>
-            {secretCount} plaintext credential{secretCount === 1 ? '' : 's'} (tokens, passwords, API
-            keys) would be written into the exported file. {redactedHint}
+            {plural(secretCount, 'secret')} (tokens, passwords, API keys) can be read by anyone who
+            gets the file. Without them, the auth settings are kept and the values are blank.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -52,9 +41,9 @@ export function ExportSecretsDialog({
             Cancel
           </Button>
           <Button variant="outline" onClick={() => onExport(true)}>
-            Include secrets
+            Export with secrets
           </Button>
-          <Button onClick={() => onExport(false)}>Export redacted</Button>
+          <Button onClick={() => onExport(false)}>Export without secrets</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

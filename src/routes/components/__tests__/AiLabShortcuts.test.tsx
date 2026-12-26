@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 import { takeDeferredCommand } from '@/lib/shared/deferredCommand';
 import { onMenuEvent } from '@/lib/shared/platform';
 import { AiLabShortcuts } from '../AiLabShortcuts';
@@ -15,6 +16,11 @@ vi.mock('@/components/shared/SettingsDrawer', () => ({
     ) : null,
 }));
 
+vi.mock('@/features/http/components/CookieManager/CookieManager', () => ({
+  default: ({ open }: { open: boolean }) =>
+    open ? <div role="dialog" aria-label="Cookies" /> : null,
+}));
+
 const show = () =>
   render(
     <MemoryRouter initialEntries={['/ai-lab']}>
@@ -26,6 +32,7 @@ const show = () =>
   );
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '#/ai-lab');
   menu.clear();
   window.electron = {
     isElectron: true,
@@ -49,6 +56,12 @@ describe('AiLabShortcuts', () => {
     expect(screen.queryByText('workspace')).toBeNull();
     choose('menu:settings');
     expect(await screen.findByRole('dialog', { name: 'Settings: general' })).toBeInTheDocument();
+  });
+
+  it('shows the Cookies dialog that Settings asks for', async () => {
+    show();
+    act(() => openCookieManager());
+    expect(await screen.findByRole('dialog', { name: 'Cookies' })).toBeInTheDocument();
   });
 
   it('opens the palette in the request workspace', () => {

@@ -28,10 +28,22 @@ interface GitMergeResolverProps {
   onBusyChange: (busy: boolean) => void;
 }
 
+const SIDE_NAME = { base: 'Base', local: 'Local', incoming: 'Incoming' } as const;
+
+/** How the two sides disagree; the case Git cannot name says nothing. */
+const CONFLICT_STATUS: Record<GitMergeConflictSummary['status'], string | null> = {
+  'both-modified': 'Changed on both sides',
+  'both-added': 'Added on both sides',
+  'deleted-by-local': 'Deleted locally',
+  'deleted-by-incoming': 'Deleted in the incoming version',
+  rename: 'Renamed',
+  unknown: null,
+};
+
 export function GitMergeResolver({
   state,
   title = 'Merge interrupted',
-  description = 'Resolve every file below. Restura reconstructs this list from Git’s index, so it remains available after closing and reopening the dialog.',
+  description = 'Resolve every file below. You can close this dialog and continue later.',
   busy,
   getConflict,
   resolveConflict,
@@ -83,10 +95,10 @@ export function GitMergeResolver({
   };
 
   return (
-    <section className="space-y-3 rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
+    <section className="space-y-3">
       <div>
-        <div className="text-sp-12 font-medium text-warning">{title}</div>
-        <p className="mt-1 text-sp-11-5 text-sp-muted">{description}</p>
+        <h3 className="text-sp-13 font-medium text-warning">{title}</h3>
+        <p className="mt-1 text-sp-12 text-sp-muted">{description}</p>
       </div>
       <div className="grid min-h-64 gap-3 md:grid-cols-[minmax(12rem,0.36fr)_minmax(0,1fr)]">
         <div className="space-y-1">
@@ -98,17 +110,19 @@ export function GitMergeResolver({
               onClick={() => void selectConflict(conflict.id)}
               aria-label={`Resolve ${conflict.path}`}
               className={cn(
-                'w-full rounded-sp-btn border px-2.5 py-2 text-left font-mono text-sp-11-5 transition-colors',
+                'w-full rounded-sp-btn px-2.5 py-2 text-left text-sp-12 transition-colors',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 detail?.id === conflict.id
-                  ? 'border-sp-accent/50 bg-sp-accent/10 text-sp-text'
-                  : 'border-sp-line text-sp-muted hover:bg-sp-hover'
+                  ? 'bg-sp-active text-sp-text'
+                  : 'bg-sp-surface-lo text-sp-text hover:bg-sp-hover'
               )}
             >
-              <span className="block truncate">{conflict.path}</span>
-              <span className="mt-0.5 block text-sp-dim">
-                {conflict.kind} · {conflict.status}
-              </span>
+              <span className="block truncate font-mono">{conflict.path}</span>
+              {CONFLICT_STATUS[conflict.status] && (
+                <span className="mt-0.5 block text-sp-muted">
+                  {CONFLICT_STATUS[conflict.status]}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -116,9 +130,9 @@ export function GitMergeResolver({
           {detail ? (
             <ConflictEditor key={detail.id} detail={detail} busy={busy} onSubmit={submit} />
           ) : (
-            <div className="flex h-full items-center justify-center rounded-sp-btn border border-dashed border-sp-line p-5 text-center text-sp-11-5 text-sp-dim">
-              Select a conflicted file to inspect its base, local, and incoming versions.
-            </div>
+            <p className="p-2.5 text-sp-12 text-sp-muted">
+              Select a conflicted file to compare its versions.
+            </p>
           )}
         </div>
       </div>
@@ -137,18 +151,17 @@ function ConflictEditor({
 }) {
   if (detail.strategy === 'unsupported') {
     return (
-      <div className="rounded-sp-btn border border-sp-line p-3 text-sp-12 text-sp-muted">
-        Resolve this submodule with Git outside Restura, then refresh this dialog. Restura does not
-        rewrite gitlinks.
-      </div>
+      <p className="p-2.5 text-sp-12 text-sp-muted">
+        Resolve this submodule with Git outside Restura, then refresh this dialog.
+      </p>
     );
   }
 
   if (detail.strategy === 'choice-only') {
     return (
-      <div className="space-y-3 rounded-sp-btn border border-sp-line p-3">
+      <div className="space-y-3">
         <div className="font-mono text-sp-12 text-sp-text">{detail.path}</div>
-        <p className="text-sp-11-5 text-sp-muted">
+        <p className="text-sp-12 text-sp-muted">
           {deletedOnOneSide(detail) ??
             `This ${detail.kind} file cannot be edited safely here. Keep one complete version or delete the file.`}
         </p>
@@ -210,8 +223,8 @@ function StructuredConflictEditor({
       {structured.conflicts.map((conflict) => {
         const label = gitConflictLabel(structured.result, conflict.path);
         return (
-          <div key={conflict.path} className="rounded-sp-btn border border-sp-line p-2.5">
-            <div className="mb-2 font-mono text-sp-11-5 text-sp-accent">{label}</div>
+          <div key={conflict.path}>
+            <div className="mb-2 font-mono text-sp-12 text-sp-text">{label}</div>
             <div className="grid gap-2 sm:grid-cols-3">
               {(['base', 'local', 'incoming'] as const).map((choice) => {
                 const value = conflict[choice];
@@ -223,13 +236,13 @@ function StructuredConflictEditor({
                     onClick={() => choose(conflict.path, choice)}
                     aria-label={`Use ${choice} for ${label}`}
                     className={cn(
-                      'min-w-0 rounded-sp-btn border p-2 text-left text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                      'min-w-0 rounded-sp-btn border p-2 text-left text-sp-12 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                       choices[conflict.path] === choice
                         ? 'border-sp-accent bg-sp-accent/10'
                         : 'border-sp-line hover:bg-sp-hover'
                     )}
                   >
-                    <span className="block capitalize text-sp-muted">{choice}</span>
+                    <span className="block text-sp-muted">{SIDE_NAME[choice]}</span>
                     <code className="mt-1 block overflow-auto whitespace-pre-wrap break-words text-sp-text">
                       {formatValue(value)}
                     </code>
@@ -243,7 +256,7 @@ function StructuredConflictEditor({
               onClick={() => choose(conflict.path, 'delete')}
               aria-label={`Remove ${label}`}
               className={cn(
-                'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                'mt-2 rounded-sp-btn border px-2 py-1 text-sp-12 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 choices[conflict.path] === 'delete'
                   ? 'border-sp-accent bg-sp-accent/10'
                   : 'border-sp-line hover:bg-sp-hover'
@@ -259,7 +272,7 @@ function StructuredConflictEditor({
         onChange={(event) => setContent(event.target.value)}
         aria-label="Resolved file content"
         rows={9}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
         variant="outline"
@@ -287,20 +300,24 @@ function TextConflictEditor({
     <div className="space-y-3">
       <div className="font-mono text-sp-12 text-sp-text">{detail.path}</div>
       <div className="grid gap-2 sm:grid-cols-3">
-        <Side title="Base" content={detail.base.content} present={detail.base.present} />
-        <Side title="Local" content={detail.local.content} present={detail.local.present} />
+        <Side title={SIDE_NAME.base} content={detail.base.content} present={detail.base.present} />
         <Side
-          title="Incoming"
+          title={SIDE_NAME.local}
+          content={detail.local.content}
+          present={detail.local.present}
+        />
+        <Side
+          title={SIDE_NAME.incoming}
           content={detail.incoming.content}
           present={detail.incoming.present}
         />
       </div>
-      <p className="text-sp-11-5 text-sp-muted">
+      <p className="text-sp-12 text-sp-muted">
         {deletedOnOneSide(detail) ??
           'Take one complete version, delete the file, or edit the result below.'}
       </p>
       <ChoiceButtons detail={detail} busy={busy} onSubmit={onSubmit} />
-      <label className="block text-sp-11-5 text-sp-muted" htmlFor="git-resolved-content">
+      <label className="block text-sp-12 text-sp-muted" htmlFor="git-resolved-content">
         Resolved result
       </label>
       <textarea
@@ -308,7 +325,7 @@ function TextConflictEditor({
         value={content}
         onChange={(event) => setContent(event.target.value)}
         rows={10}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
         variant="outline"
@@ -325,8 +342,8 @@ function TextConflictEditor({
 function Side({ title, content, present }: { title: string; content?: string; present: boolean }) {
   return (
     <div className="min-w-0 rounded-sp-btn border border-sp-line p-2">
-      <div className="mb-1 text-sp-11-5 text-sp-muted">{title}</div>
-      <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-sp-11-5 text-sp-text">
+      <div className="mb-1 text-sp-12 text-sp-muted">{title}</div>
+      <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-sp-12 text-sp-text">
         {present ? (content ?? '(no preview)') : '(deleted)'}
       </pre>
     </div>
@@ -351,17 +368,17 @@ function ChoiceButtons({
   return (
     <div className="flex flex-wrap gap-2">
       {choices.map((choice) => (
-        <button
+        <Button
           key={choice.key}
-          type="button"
+          variant="outline"
+          size="sm"
           disabled={busy || !choice.available}
           onClick={() =>
             void onSubmit({ conflictId: detail.id, kind: 'choice', choice: choice.key })
           }
-          className="rounded-sp-btn border border-sp-line px-2.5 py-1.5 text-sp-11-5 text-sp-muted hover:bg-sp-hover disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           {choice.label}
-        </button>
+        </Button>
       ))}
     </div>
   );

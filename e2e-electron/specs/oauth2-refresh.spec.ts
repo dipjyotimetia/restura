@@ -78,11 +78,11 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await collectionMenu(page, name, 'Collection settings');
   const settings = page.getByRole('dialog');
   await settings.getByRole('tab', { name: /^Auth/ }).click();
-  await settings.getByRole('button', { name: 'Get New Access Token' }).click();
+  await settings.getByRole('button', { name: 'Get access token' }).click();
   await expect(settings.getByPlaceholder('Token will appear here after authorization')).toHaveValue(
     'at-1'
   );
-  await settings.getByRole('button', { name: /^Save/ }).click();
+  await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings).toHaveCount(0);
 
   const paths = () => idp.calls().map(({ path }) => path);
@@ -111,7 +111,7 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await collectionMenu(page, name, /^Run/);
   const runner = page.getByRole('dialog');
   await runner.getByRole('button', { name: /^Run \d+ request/ }).click();
-  await expect(runner.getByText('Done')).toBeVisible();
+  await expect(runner.getByText(/^\d+ passed$/)).toBeVisible();
   await page.keyboard.press('Escape');
 
   await sendButton(page).click();
@@ -126,12 +126,12 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await save.getByLabel('Request name').fill(`${name} events`);
   await save.getByRole('combobox').first().click();
   await page.getByRole('option', { name, exact: true }).click();
-  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await save.getByRole('button', { name: 'Save request' }).click();
   await expect(save).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start SSE stream' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.poll(() => paths().at(-1)).toBe('/events');
   await expect(page.getByText(/hello Bearer at-/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Stop SSE stream' }).click();
+  await page.getByRole('button', { name: /^(Cancel|Disconnect)$/ }).click();
 
   expect(idp.revoked()).toBe(false);
   expect(new Set(idp.spent()).size).toBe(idp.spent().length);

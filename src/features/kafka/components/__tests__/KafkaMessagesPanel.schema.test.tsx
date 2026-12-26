@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import type { KafkaConnection } from '../../store/useKafkaStore';
 import { useKafkaStore } from '../../store/useKafkaStore';
 import { KafkaMessagesPanel } from '../KafkaMessagesPanel';
@@ -49,12 +48,12 @@ const connection: KafkaConnection = {
 
 describe('KafkaMessagesPanel — schema registry labels', () => {
   it('formats schema references with and without subject/version', () => {
-    expect(schemaLabel(undefined)).toBe('');
-    expect(schemaLabel({ id: 4 })).toBe(' · Schema 4');
+    expect(schemaLabel(undefined)).toBeUndefined();
+    expect(schemaLabel({ id: 4 })).toBe('Schema 4');
     expect(schemaLabel({ id: 12, subject: 'orders-value', version: 3 })).toBe(
-      ' · Schema 12 (orders-value v3)'
+      'Schema 12 (orders-value v3)'
     );
-    expect(schemaLabel({ id: 12, subject: 'orders-value' })).toBe(' · Schema 12 (orders-value)');
+    expect(schemaLabel({ id: 12, subject: 'orders-value' })).toBe('Schema 12 (orders-value)');
   });
 
   it('shows which schema decoded the key and value of a record', async () => {
@@ -66,14 +65,17 @@ describe('KafkaMessagesPanel — schema registry labels', () => {
     }));
     const user = userEvent.setup();
     render(
-      <Tabs value="messages">
-        <KafkaMessagesPanel connection={connection} paused={false} onPausedChange={() => {}} />
-      </Tabs>
+      <KafkaMessagesPanel
+        connection={connection}
+        paused={false}
+        onPausedChange={() => {}}
+        compose={null}
+      />
     );
 
     await user.click(screen.getByRole('button', { name: /Kafka record.*offset 7/i }));
 
-    expect(screen.getByText(/Key · Schema 4$/)).toBeVisible();
-    expect(screen.getByText(/Value · Schema 12 \(orders-value v3\)/)).toBeVisible();
+    expect(screen.getByText('Schema 4')).toBeVisible();
+    expect(screen.getByText('Schema 12 (orders-value v3)')).toBeVisible();
   });
 });

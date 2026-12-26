@@ -1,64 +1,71 @@
-import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Floater } from '@/components/ui/spatial';
+import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import { HelpTip } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 
 interface SectionHeaderProps {
-  /**
-   * Not drawn: the settings nav beside the header already shows the section's
-   * icon. Kept so section call sites stay unchanged.
-   */
-  icon?: LucideIcon;
   title: string;
-  description: ReactNode;
+  /** Why the whole section needs the desktop app; shows one badge on web. */
+  desktopOnly?: string;
 }
 
-export function SectionHeader({ title, description }: SectionHeaderProps) {
+export function SectionHeader({ title, desktopOnly }: SectionHeaderProps) {
   return (
-    <div className="mb-6">
+    <div className="flex min-h-5 items-center">
       <h1 className="text-sp-16 font-semibold text-sp-text leading-tight">{title}</h1>
-      <p className="text-sp-12-5 text-sp-muted mt-1">{description}</p>
-    </div>
-  );
-}
-
-export function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <div data-setting-title className="sp-label mt-6 mb-2">
-      {children}
+      {desktopOnly && <DesktopOnlyBadge title={desktopOnly} />}
     </div>
   );
 }
 
 interface FieldGroupProps {
-  label: ReactNode;
+  /** Left out where the section title or the only row already says it. */
+  label?: string;
+  help?: ReactNode;
   children: ReactNode;
-  /** One line under the group label, e.g. what the settings are used by. */
-  description?: ReactNode;
 }
 
-/** Frames a labelled cluster of settings fields as one visual group. */
-export function FieldGroup({ label, description, children }: FieldGroupProps) {
+/** A cluster of settings: its label, then its rows with a hairline between them. */
+export function FieldGroup({ label, help, children }: FieldGroupProps) {
   return (
-    <section className="mt-5 first:mt-0">
-      <SectionLabel>{label}</SectionLabel>
-      {description && <p className="-mt-1 mb-2 text-sp-11-5 text-sp-muted">{description}</p>}
-      <Floater radius="window" elevation="float" className="px-4 divide-y divide-sp-line">
-        {children}
-      </Floater>
+    <section className="mt-8 first-of-type:mt-4">
+      {label && (
+        <div className="flex min-h-5 items-center gap-1">
+          <h2 data-setting-title className="text-sp-13 font-semibold text-sp-text">
+            {label}
+          </h2>
+          {help && <HelpTip label={label}>{help}</HelpTip>}
+        </div>
+      )}
+      <div className="divide-y divide-sp-line">{children}</div>
     </section>
   );
 }
 
 interface FieldRowProps {
-  label: ReactNode;
-  hint?: ReactNode;
+  label: string;
+  /** An explanation the user can do without, behind a "?" beside the label. */
+  help?: ReactNode;
+  /** An error, a warning or a result: it has to stay in view. */
+  note?: ReactNode;
+  desktopOnly?: string;
+  /** Id of the text field in `control`, when that field has no name of its own. */
+  htmlFor?: string;
   control: ReactNode;
   /** Put a wide control under its label instead of squeezing the label. */
   stacked?: boolean;
 }
 
-export function FieldRow({ label, hint, control, stacked }: FieldRowProps) {
+export function FieldRow({
+  label,
+  help,
+  note,
+  desktopOnly,
+  htmlFor,
+  control,
+  stacked,
+}: FieldRowProps) {
+  const Title = htmlFor ? 'label' : 'div';
   return (
     <div
       className={cn(
@@ -67,12 +74,33 @@ export function FieldRow({ label, hint, control, stacked }: FieldRowProps) {
       )}
     >
       <div className={cn('min-w-0', !stacked && 'flex-1 max-sm:basis-[200px]')}>
-        <div data-setting-title className="text-sp-13 font-medium text-sp-text">
-          {label}
+        <div className="flex min-h-5 items-center gap-1">
+          <Title data-setting-title htmlFor={htmlFor} className="text-sp-13 text-sp-text">
+            {label}
+          </Title>
+          {help && <HelpTip label={label}>{help}</HelpTip>}
+          {desktopOnly && <DesktopOnlyBadge title={desktopOnly} />}
         </div>
-        {hint && <div className="text-sp-11-5 text-sp-muted mt-0.5">{hint}</div>}
+        {note && <div className="mt-0.5 text-sp-12 text-sp-muted">{note}</div>}
       </div>
       <div className={stacked ? 'max-w-full overflow-x-auto' : 'ml-auto'}>{control}</div>
     </div>
+  );
+}
+
+export function FieldError({ children }: { children: string }) {
+  return (
+    <span role="alert" className="block text-sp-12 text-danger">
+      {children}
+    </span>
+  );
+}
+
+/** Shown while a setting has a value the user should know the consequence of. */
+export function FieldWarning({ children }: { children: ReactNode }) {
+  return (
+    <span role="note" className="block text-sp-12 text-warning">
+      {children}
+    </span>
   );
 }

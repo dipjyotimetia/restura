@@ -29,6 +29,13 @@ describe('GitSyncBar', () => {
     toastMock.success.mockReset();
   });
 
+  it('says in view what Sync does', () => {
+    setup();
+    expect(
+      screen.getByText('Commits this collection, then pulls and pushes the branch.')
+    ).toBeInTheDocument();
+  });
+
   it('syncs with the optional note and reports what happened', async () => {
     const props = setup({
       sync: vi.fn().mockResolvedValue({

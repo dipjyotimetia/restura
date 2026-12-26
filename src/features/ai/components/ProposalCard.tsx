@@ -1,4 +1,4 @@
-import { Check, TriangleAlert, Undo2, Wand2 } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,13 +38,8 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
     if (note && onReject) onReject(note);
   };
   return (
-    <div
-      className="rounded-sp-card border border-sp-line bg-sp-surface p-2.5"
-      data-testid="ai-proposal-card"
-    >
-      <div className="flex items-center gap-1.5 text-xs font-medium">
-        <Wand2 className="h-3.5 w-3.5 text-sp-accent" aria-hidden="true" /> {preview.title}
-      </div>
+    <div className="rounded-sp-card bg-sp-surface-lo p-2.5" data-testid="ai-proposal-card">
+      <div className="text-xs font-medium">{preview.title}</div>
       {preview.warning && (
         <div
           role="alert"
@@ -96,11 +91,11 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
       </details>
       <div className="mt-1.5 flex gap-1.5">
         <Button size="sm" onClick={onApply}>
-          <Check className="h-3.5 w-3.5" /> Apply
+          Apply
         </Button>
         {onReject && !rejecting && (
           <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
-            <Undo2 className="h-3.5 w-3.5" /> Try another way
+            Try another way
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={onDismiss}>

@@ -1,5 +1,5 @@
 /**
- * The one renderer predicate for collection sync & sharing (ADR 0047): the
+ * The one renderer predicate for collection sync and sharing (ADR 0047): the
  * user's opt-in (settings.collectionSync.enabled, default off) AND the
  * `collections.sync` kill switch. Share links, bucket sync and folder sync all
  * read it from here. Electron main, the Worker and self-host enforce their own

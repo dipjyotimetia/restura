@@ -1,20 +1,10 @@
-import { Send } from 'lucide-react';
 import { type Dispatch, type ReactNode, type SetStateAction, useId, useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Floater } from '@/components/ui/spatial';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ComposeFooter } from '@/components/shared/messageLog/ComposeBox';
+import { OPTION_GRID, OptionField, OptionToggle } from '@/components/shared/StreamSplit';
+import { CountToggle, Segmented } from '@/components/ui/spatial';
+import { TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { KafkaSubjectSelection } from '@/features/kafka/lib/kafkaManager';
 import type {
@@ -23,24 +13,43 @@ import type {
   KafkaConnection,
   KafkaPayloadEncoding,
 } from '@/features/kafka/store/useKafkaStore';
+import { FieldWarning } from '@/features/settings/components/SettingsSectionPrimitives';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import type { KeyValue } from '@/types';
-import type { KafkaRecordIpc } from '../../../../electron/types/electron-api';
-import { useProducerSession } from '../hooks/useProducerSession';
+import { KafkaRecordsProducer, type RecordsMode } from './KafkaRecordsProducer';
+import { OptionSelect } from './OptionSelect';
 import { SchemaRegistryFieldPicker } from './SchemaRegistryPicker';
-import { KAFKA_PINK } from './shared';
+import { LabeledInput } from './shared';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <CodeEditorSkeleton className="h-[200px]" />
+  <CodeEditorSkeleton className="h-[160px]" />
 );
 
 export type ProducePayloadMode = KafkaPayloadEncoding | 'json';
-type ProducerMode = 'single' | 'batch' | 'stream' | 'transaction';
+export type ProducerMode = 'single' | RecordsMode;
+
+const PRODUCER_MODES: ReadonlyArray<{ value: ProducerMode; label: string }> = [
+  { value: 'single', label: 'Single record' },
+  { value: 'batch', label: 'Batch' },
+  { value: 'stream', label: 'Stream' },
+  { value: 'transaction', label: 'Transaction' },
+];
+
+const PAYLOAD_MODES: ReadonlyArray<{ value: ProducePayloadMode; label: string }> = [
+  { value: 'utf8', label: 'UTF-8 text' },
+  { value: 'json', label: 'JSON' },
+  { value: 'base64', label: 'Base64 bytes' },
+];
 
 const COMPRESSION: KafkaCompression[] = ['none', 'gzip', 'snappy', 'lz4', 'zstd'];
 
 interface KafkaProducerPanelProps {
+  mode: ProducerMode;
+  onModeChange: (mode: ProducerMode) => void;
+  /** The JSON array of the batch, stream and transaction modes. */
+  recordsJson: string;
+  onRecordsJsonChange: (value: string) => void;
   connection: KafkaConnection;
   updateConnection: (id: string, patch: Partial<KafkaConnection>) => void;
   produceKey: string;
@@ -66,70 +75,53 @@ interface KafkaProducerPanelProps {
   produceError: string | null;
   produceTombstone: boolean;
   setProduceTombstone: Dispatch<SetStateAction<boolean>>;
-  onPublish: () => void;
-  /** Saved produce templates (rendered above the composer). */
-  templatesSlot?: ReactNode;
-}
-
-function payloadPlaceholder(mode: ProducePayloadMode): string | undefined {
-  if (mode === 'base64') return 'Canonical Base64';
-  if (mode === 'json') return 'Valid JSON';
-  return undefined;
-}
-
-function PayloadModeSelect({
-  ariaLabel,
-  value,
-  onChange,
-}: {
-  ariaLabel: string;
-  value: ProducePayloadMode;
-  onChange: (value: ProducePayloadMode) => void;
-}) {
-  return (
-    <Select value={value} onValueChange={(next) => onChange(next as ProducePayloadMode)}>
-      <SelectTrigger aria-label={ariaLabel} className="h-7 w-32 text-xs font-mono">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="utf8">UTF-8 text</SelectItem>
-        <SelectItem value="json">JSON</SelectItem>
-        <SelectItem value="base64">Base64 bytes</SelectItem>
-      </SelectContent>
-    </Select>
-  );
-}
-
-function TypedRecordBatchEditor({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-xs sp-label">Typed record array</p>
-      <CodeEditor
-        ariaLabel="Kafka typed record batch"
-        value={value}
-        onChange={onChange}
-        language="json"
-        height="200px"
-        showCopyButton={false}
-        formatOnMount={false}
-      />
-      <p className="text-sp-11 text-sp-dim">
-        JSON array of typed records. Monaco highlights malformed JSON before it reaches Kafka.
-      </p>
-    </div>
-  );
+  onProduce: () => void;
+  /** The saved messages, shown above the editor when opened. */
+  saved?: { count: number; list: ReactNode };
 }
 
 /** Producer controls kept separate from the connection/message controller. */
-export function KafkaProducerPanel({
+export function KafkaProducerPanel(props: KafkaProducerPanelProps) {
+  const { mode, connection, updateConnection } = props;
+  const modePicker = (
+    <Segmented
+      ariaLabel="Produce mode"
+      size="sm"
+      className="shrink-0 self-start"
+      options={PRODUCER_MODES}
+      value={mode}
+      onChange={props.onModeChange}
+    />
+  );
+  const settings = <ProducerSettings connection={connection} updateConnection={updateConnection} />;
+
+  return (
+    <TabsContent value="produce" className="m-0 flex min-h-0 flex-1 flex-col">
+      {mode === 'single' ? (
+        <SingleRecord {...props} modePicker={modePicker} settings={settings} />
+      ) : (
+        <KafkaRecordsProducer
+          mode={mode}
+          recordsJson={props.recordsJson}
+          onRecordsJsonChange={props.onRecordsJsonChange}
+          connection={connection}
+          updateConnection={updateConnection}
+          modePicker={modePicker}
+          settings={settings}
+        />
+      )}
+    </TabsContent>
+  );
+}
+
+function payloadPlaceholder(mode: ProducePayloadMode): string | undefined {
+  if (mode === 'base64') return '3q2+7w==';
+  if (mode === 'json') return '{"id": 1}';
+  return undefined;
+}
+
+function SingleRecord({
   connection,
-  updateConnection,
   produceKey,
   setProduceKey,
   produceKeyEncoding,
@@ -153,443 +145,245 @@ export function KafkaProducerPanel({
   produceError,
   produceTombstone,
   setProduceTombstone,
-  onPublish,
-  templatesSlot,
-}: KafkaProducerPanelProps) {
-  const [mode, setMode] = useState<ProducerMode>('single');
+  onProduce,
+  saved,
+  updateConnection,
+  modePicker,
+  settings,
+}: KafkaProducerPanelProps & { modePicker: ReactNode; settings: ReactNode }) {
+  const [savedOpen, setSavedOpen] = useState(false);
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
-  const [batchJson, setBatchJson] = useState('[]');
-  const {
-    busy: sessionBusy,
-    message: sessionMessage,
-    streamOpen,
-    transactionActive,
-    available,
-    run,
-    update: updateSession,
-  } = useProducerSession(connection.id);
-  const parseRecords = (): KafkaRecordIpc[] => {
-    const parsed = JSON.parse(batchJson) as unknown;
-    if (!Array.isArray(parsed)) throw new Error('Batch JSON must be an array of typed records.');
-    return parsed as KafkaRecordIpc[];
-  };
+  const isConnected = connection.status === 'connected';
+  const canProduce = isConnected && Boolean(connection.defaultTopic);
+  const headerCount = produceHeaders.filter((header) => header.enabled && header.key).length;
+
   return (
-    <TabsContent value="produce" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
-      {templatesSlot && (
-        <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
-          {templatesSlot}
-        </Floater>
-      )}
-      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
-        <div className="space-y-2">
-          <Label htmlFor={fid('topic')} className="text-xs sp-label">
-            Topic
-          </Label>
-          <Input
-            id={fid('topic')}
+    <>
+      {savedOpen && saved?.list}
+      <div
+        className="min-h-0 flex-1 space-y-3 overflow-auto p-3"
+        // Captured, so the JSON editor cannot take the shortcut for itself.
+        onKeyDownCapture={(event) => {
+          // Ctrl/Cmd+Enter produces, matching the WebSocket / Socket.IO composers.
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (canProduce) onProduce();
+          }
+        }}
+      >
+        {modePicker}
+        <div className={OPTION_GRID}>
+          <LabeledInput
+            label="Topic"
             value={connection.defaultTopic}
-            onChange={(e) => updateConnection(connection.id, { defaultTopic: e.target.value })}
+            onValueChange={(defaultTopic) => updateConnection(connection.id, { defaultTopic })}
             placeholder="my-topic"
-            className="h-8 text-xs font-mono"
-            style={{ color: connection.defaultTopic ? KAFKA_PINK : undefined }}
           />
+          <LabeledInput
+            label="Key"
+            aria-label="Kafka message key"
+            value={produceKey}
+            onValueChange={setProduceKey}
+            placeholder={payloadPlaceholder(produceKeyEncoding)}
+          />
+          <OptionField label="Key format" htmlFor={fid('key-format')}>
+            <OptionSelect<ProducePayloadMode>
+              id={fid('key-format')}
+              value={produceKeyEncoding}
+              onValueChange={setProduceKeyEncoding}
+              options={PAYLOAD_MODES}
+            />
+          </OptionField>
+          <LabeledInput
+            label="Partition"
+            aria-label="Kafka partition"
+            value={producePartition}
+            onValueChange={setProducePartition}
+            inputMode="numeric"
+            placeholder="Automatic"
+          />
+          <OptionField
+            label="Value format"
+            htmlFor={fid('value-format')}
+            help={
+              produceValueEncoding === 'base64'
+                ? 'Standard Base64 with padding. The decoded bytes are sent.'
+                : undefined
+            }
+          >
+            <OptionSelect<ProducePayloadMode>
+              id={fid('value-format')}
+              value={produceValueEncoding}
+              onValueChange={setProduceValueEncoding}
+              options={PAYLOAD_MODES}
+            />
+          </OptionField>
         </div>
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor={fid('acks')} className="text-xs sp-label">
-              Acks
-            </Label>
-            <Select
+        <OptionField label="Value" htmlFor={fid('value')}>
+          {produceValueEncoding === 'json' && !produceTombstone ? (
+            <CodeEditor
+              ariaLabel="Kafka message value"
+              value={produceValue}
+              onChange={setProduceValue}
+              language="json"
+              height="160px"
+              showCopyButton={false}
+              formatOnMount={false}
+            />
+          ) : (
+            <Textarea
+              id={fid('value')}
+              aria-label="Kafka message value"
+              value={produceValue}
+              onChange={(event) => setProduceValue(event.target.value)}
+              disabled={produceTombstone}
+              placeholder={payloadPlaceholder(produceValueEncoding)}
+              className="font-mono text-xs"
+              rows={5}
+            />
+          )}
+        </OptionField>
+        <div>
+          <OptionToggle
+            label="Send a null value (tombstone)"
+            checked={produceTombstone}
+            onChange={setProduceTombstone}
+          />
+          {produceTombstone && (
+            <FieldWarning>Compacted topics commonly treat a null value as a delete.</FieldWarning>
+          )}
+        </div>
+        {connection.registry && (
+          <>
+            <SchemaRegistryFieldPicker
+              key={`${connection.id}-value`}
+              field="value"
+              connectionId={connection.id}
+              connected={isConnected}
+              topic={connection.defaultTopic}
+              schemaId={produceSchemaId}
+              onSchemaIdChange={setProduceSchemaId}
+              subject={produceValueSubject}
+              onSubjectChange={setProduceValueSubject}
+              onGenerateExample={(json) => {
+                setProduceValue(json);
+                setProduceValueEncoding('json');
+              }}
+            />
+            <SchemaRegistryFieldPicker
+              key={`${connection.id}-key`}
+              field="key"
+              connectionId={connection.id}
+              connected={isConnected}
+              topic={connection.defaultTopic}
+              schemaId={produceKeySchemaId}
+              onSchemaIdChange={setProduceKeySchemaId}
+              subject={produceKeySubject}
+              onSubjectChange={setProduceKeySubject}
+              onGenerateExample={(json) => {
+                // The key editor is single-line; keep the example compact.
+                setProduceKey(JSON.stringify(JSON.parse(json)));
+                setProduceKeyEncoding('json');
+              }}
+            />
+          </>
+        )}
+        <details>
+          <summary className="cursor-pointer sp-label">
+            Headers{headerCount > 0 && ` (${headerCount})`}
+          </summary>
+          <div className="pt-2">
+            {/* Record headers are produced as typed: no {{var}} resolution. */}
+            <KeyValueTable
+              key={connection.id}
+              items={produceHeaders}
+              onChange={setProduceHeaders}
+              itemLabel="Kafka header"
+              addLabel="Add header"
+            />
+          </div>
+        </details>
+        {settings}
+      </div>
+      <ComposeFooter
+        live={isConnected}
+        action="Produce"
+        onAction={onProduce}
+        disabled={!canProduce}
+        options={
+          <>
+            {saved && (
+              <CountToggle
+                label="Saved"
+                count={saved.count}
+                expanded={savedOpen}
+                onToggle={() => setSavedOpen(!savedOpen)}
+              />
+            )}
+            {produceError && (
+              <p role="alert" className="min-w-0 text-sp-12 text-danger">
+                {produceError}
+              </p>
+            )}
+          </>
+        }
+      />
+    </>
+  );
+}
+
+/** Settings of every produce mode, folded away: the defaults suit most records. */
+function ProducerSettings({
+  connection,
+  updateConnection,
+}: Pick<KafkaProducerPanelProps, 'connection' | 'updateConnection'>) {
+  const uid = useId();
+  return (
+    <details>
+      <summary className="cursor-pointer sp-label">Producer settings</summary>
+      <div className="space-y-2 pt-2">
+        <div className={OPTION_GRID}>
+          <OptionField
+            label="Acks"
+            htmlFor={`${uid}-acks`}
+            help={connection.idempotent ? 'The idempotent producer needs -1.' : undefined}
+          >
+            <OptionSelect
+              id={`${uid}-acks`}
               value={connection.idempotent ? '-1' : String(connection.acks)}
               onValueChange={(value) =>
                 updateConnection(connection.id, { acks: Number(value) as KafkaAcks })
               }
               disabled={connection.idempotent}
-            >
-              <SelectTrigger id={fid('acks')} className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">0 — fire &amp; forget</SelectItem>
-                <SelectItem value="1">1 — leader</SelectItem>
-                <SelectItem value="-1">-1 — all in-sync replicas</SelectItem>
-              </SelectContent>
-            </Select>
-            {connection.idempotent && (
-              <p className="text-sp-11 text-sp-dim">Locked to -1 by idempotent mode.</p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={fid('compression')} className="text-xs sp-label">
-              Compression
-            </Label>
-            <Select
+              options={[
+                { value: '0', label: '0 (none)' },
+                { value: '1', label: '1 (leader)' },
+                { value: '-1', label: '-1 (all in-sync replicas)' },
+              ]}
+            />
+          </OptionField>
+          <OptionField label="Compression" htmlFor={`${uid}-compression`}>
+            <OptionSelect<KafkaCompression>
+              id={`${uid}-compression`}
               value={connection.compression}
-              onValueChange={(value) =>
-                updateConnection(connection.id, { compression: value as KafkaCompression })
-              }
-            >
-              <SelectTrigger id={fid('compression')} className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {COMPRESSION.map((compression) => (
-                  <SelectItem key={compression} value={compression}>
-                    {compression}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              onValueChange={(compression) => updateConnection(connection.id, { compression })}
+              options={COMPRESSION.map((value) => ({ value, label: value }))}
+            />
+          </OptionField>
         </div>
-        <div className="flex items-start gap-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <Switch
-            id={fid('idempotent')}
-            checked={connection.idempotent}
-            onCheckedChange={(checked) => updateConnection(connection.id, { idempotent: checked })}
-          />
-          <div className="space-y-0.5">
-            <Label htmlFor={fid('idempotent')} className="text-xs">
-              Idempotent producer
-            </Label>
-            <p className="text-sp-11 text-sp-dim">
-              Exactly-once-per-partition dedup; forces acks=-1. Reconnect to apply.
-            </p>
-          </div>
-        </div>
-        <Tabs value={mode} onValueChange={(value) => setMode(value as ProducerMode)}>
-          <TabsList>
-            <TabsTrigger value="single">Single record</TabsTrigger>
-            <TabsTrigger value="batch">Batch</TabsTrigger>
-            <TabsTrigger value="stream">Stream</TabsTrigger>
-            <TabsTrigger value="transaction">Transaction</TabsTrigger>
-          </TabsList>
-          <TabsContent value="single" className="mt-3 space-y-3">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor={fid('key')} className="text-xs sp-label">
-                  Key (optional)
-                </Label>
-                <PayloadModeSelect
-                  ariaLabel="Key payload format"
-                  value={produceKeyEncoding}
-                  onChange={setProduceKeyEncoding}
-                />
-              </div>
-              <Input
-                id={fid('key')}
-                aria-label="Kafka message key"
-                value={produceKey}
-                onChange={(e) => setProduceKey(e.target.value)}
-                placeholder={payloadPlaceholder(produceKeyEncoding)}
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor={fid('partition')} className="text-xs sp-label">
-                Partition (optional)
-              </Label>
-              <Input
-                id={fid('partition')}
-                aria-label="Kafka partition"
-                value={producePartition}
-                onChange={(e) => setProducePartition(e.target.value)}
-                inputMode="numeric"
-                placeholder="Broker-selected when blank"
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-            <div className="space-y-2">
-              <p className="text-xs sp-label">Headers</p>
-              {/* Record headers are produced as typed — no {{var}} resolution. */}
-              <KeyValueTable
-                key={connection.id}
-                items={produceHeaders}
-                onChange={setProduceHeaders}
-                itemLabel="Kafka header"
-                addLabel="Add header"
-              />
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor={fid('value')} className="text-xs sp-label">
-                  Value
-                </Label>
-                <PayloadModeSelect
-                  ariaLabel="Value payload format"
-                  value={produceValueEncoding}
-                  onChange={setProduceValueEncoding}
-                />
-              </div>
-              {produceValueEncoding === 'json' && !produceTombstone ? (
-                <CodeEditor
-                  ariaLabel="Kafka message value"
-                  value={produceValue}
-                  onChange={setProduceValue}
-                  language="json"
-                  height="220px"
-                  showCopyButton={false}
-                  formatOnMount={false}
-                />
-              ) : (
-                <Textarea
-                  id={fid('value')}
-                  aria-label="Kafka message value"
-                  value={produceValue}
-                  onChange={(e) => setProduceValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    // Ctrl/Cmd+Enter produces, matching the WebSocket / Socket.IO composers.
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      if (connection.status === 'connected' && connection.defaultTopic) onPublish();
-                    }
-                  }}
-                  disabled={produceTombstone}
-                  placeholder={payloadPlaceholder(produceValueEncoding)}
-                  className="font-mono text-xs"
-                  rows={8}
-                />
-              )}
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="kafka-produce-tombstone"
-                  aria-label="Tombstone (Kafka null value)"
-                  checked={produceTombstone}
-                  onCheckedChange={setProduceTombstone}
-                />
-                <Label htmlFor="kafka-produce-tombstone" className="text-xs">
-                  Tombstone (Kafka null value)
-                </Label>
-              </div>
-              {produceTombstone && (
-                <p className="text-sp-11 text-sp-muted">
-                  Kafka receives a null value; compacted topics commonly treat this as a delete
-                  marker.
-                </p>
-              )}
-              {produceValueEncoding === 'base64' && (
-                <p className="text-sp-11 text-sp-muted">
-                  Sent as exact decoded bytes. Whitespace, URL-safe Base64, and malformed padding
-                  are rejected.
-                </p>
-              )}
-              {produceValueEncoding === 'json' && (
-                <p className="text-sp-11 text-sp-muted">
-                  Validated locally, then sent as the exact UTF-8 text you entered.
-                </p>
-              )}
-            </div>
-            {connection.registry && (
-              <>
-                <SchemaRegistryFieldPicker
-                  key={`${connection.id}-value`}
-                  field="value"
-                  connectionId={connection.id}
-                  connected={connection.status === 'connected'}
-                  topic={connection.defaultTopic}
-                  schemaId={produceSchemaId}
-                  onSchemaIdChange={setProduceSchemaId}
-                  subject={produceValueSubject}
-                  onSubjectChange={setProduceValueSubject}
-                  onGenerateExample={(json) => {
-                    setProduceValue(json);
-                    setProduceValueEncoding('json');
-                  }}
-                />
-                <SchemaRegistryFieldPicker
-                  key={`${connection.id}-key`}
-                  field="key"
-                  connectionId={connection.id}
-                  connected={connection.status === 'connected'}
-                  topic={connection.defaultTopic}
-                  schemaId={produceKeySchemaId}
-                  onSchemaIdChange={setProduceKeySchemaId}
-                  subject={produceKeySubject}
-                  onSubjectChange={setProduceKeySubject}
-                  onGenerateExample={(json) => {
-                    // The key editor is single-line; keep the example compact.
-                    setProduceKey(JSON.stringify(JSON.parse(json)));
-                    setProduceKeyEncoding('json');
-                  }}
-                />
-              </>
-            )}
-            {produceError && <p className="text-xs text-danger">{produceError}</p>}
-            <Button
-              onClick={onPublish}
-              disabled={connection.status !== 'connected' || !connection.defaultTopic}
-            >
-              <Send className="h-3.5 w-3.5" /> Publish
-            </Button>
-          </TabsContent>
-          <TabsContent value="batch" className="mt-3 space-y-3">
-            <TypedRecordBatchEditor value={batchJson} onChange={setBatchJson} />
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={!available || connection.status !== 'connected' || sessionBusy}
-              onClick={() =>
-                void run((kafka) =>
-                  kafka.produceBatch({
-                    connectionId: connection.id,
-                    records: parseRecords(),
-                    acks: connection.acks,
-                    compression: connection.compression,
-                  })
-                )
-              }
-            >
-              Publish batch
-            </Button>
-          </TabsContent>
-          <TabsContent value="stream" className="mt-3 space-y-3">
-            <TypedRecordBatchEditor value={batchJson} onChange={setBatchJson} />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!available || transactionActive || sessionBusy}
-                onClick={async () => {
-                  if (streamOpen) {
-                    // Main drops the stream on close even when its final flush fails.
-                    await run((kafka) =>
-                      kafka.closeProducerStream({ connectionId: connection.id })
-                    );
-                    updateSession({ streamOpen: false });
-                  } else if (
-                    await run((kafka) =>
-                      kafka.openProducerStream({
-                        connectionId: connection.id,
-                        acks: connection.acks,
-                        compression: connection.compression,
-                        batchSize: 100,
-                        batchTime: 250,
-                      })
-                    )
-                  ) {
-                    updateSession({ streamOpen: true });
-                  }
-                }}
-              >
-                {streamOpen ? 'Close stream' : 'Open stream'}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!available || !streamOpen || sessionBusy}
-                onClick={() =>
-                  void run(async (kafka) => {
-                    const records = parseRecords();
-                    let buffered = 0;
-                    for (const record of records) {
-                      const result = await kafka.writeProducerStream({
-                        connectionId: connection.id,
-                        record,
-                      });
-                      if (!result.success) return result;
-                      // accepted=false: queued past the stream's high-water mark, not yet sent.
-                      if (result.accepted === false) buffered += 1;
-                    }
-                    const total = `${records.length} record${records.length === 1 ? '' : 's'}`;
-                    return {
-                      success: true,
-                      message:
-                        buffered > 0
-                          ? `Backpressure: ${buffered} of ${total} queued; they send as the stream drains.`
-                          : `${total} written to the stream.`,
-                    };
-                  })
-                }
-              >
-                Write batch to stream
-              </Button>
-            </div>
-          </TabsContent>
-          <TabsContent value="transaction" className="mt-3 space-y-3">
-            <div className="space-y-2">
-              <Label htmlFor={fid('transactional-id')} className="text-xs sp-label">
-                Transactional ID
-              </Label>
-              <Input
-                id={fid('transactional-id')}
-                value={connection.transactionalId ?? ''}
-                onChange={(event) =>
-                  updateConnection(connection.id, {
-                    transactionalId: event.target.value || undefined,
-                    idempotent: Boolean(event.target.value) || connection.idempotent,
-                  })
-                }
-                placeholder="Stable ID; reconnect to apply"
-              />
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={
-                    !available ||
-                    !connection.transactionalId ||
-                    streamOpen ||
-                    transactionActive ||
-                    sessionBusy
-                  }
-                  onClick={async () => {
-                    if (
-                      await run((kafka) => kafka.beginTransaction({ connectionId: connection.id }))
-                    ) {
-                      updateSession({ transactionActive: true });
-                    }
-                  }}
-                >
-                  Begin transaction
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!available || !transactionActive || sessionBusy}
-                  onClick={() =>
-                    void run((kafka) =>
-                      kafka.produceBatch({
-                        connectionId: connection.id,
-                        records: parseRecords(),
-                        acks: connection.acks,
-                        compression: connection.compression,
-                      })
-                    )
-                  }
-                >
-                  Send batch in transaction
-                </Button>
-                {(['commit', 'abort'] as const).map((action) => (
-                  <Button
-                    key={action}
-                    size="sm"
-                    variant={action === 'abort' ? 'destructive' : 'secondary'}
-                    disabled={!available || !transactionActive || sessionBusy}
-                    onClick={async () => {
-                      if (
-                        await run((kafka) =>
-                          kafka.endTransaction({ connectionId: connection.id, action })
-                        )
-                      ) {
-                        updateSession({ transactionActive: false });
-                      }
-                    }}
-                  >
-                    {action === 'commit' ? 'Commit' : 'Abort'}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <TypedRecordBatchEditor value={batchJson} onChange={setBatchJson} />
-          </TabsContent>
-        </Tabs>
-        {sessionMessage && (
-          <p className="text-sp-11 text-sp-muted" role="status">
-            {sessionMessage}
-          </p>
-        )}
-      </Floater>
-    </TabsContent>
+        <OptionToggle
+          label="Idempotent producer"
+          help="Retries never write a record twice to its partition."
+          checked={connection.idempotent}
+          onChange={(idempotent) => updateConnection(connection.id, { idempotent })}
+        >
+          {connection.status === 'connected' && (
+            <span className="text-sp-muted">Applies the next time you connect.</span>
+          )}
+        </OptionToggle>
+      </div>
+    </details>
   );
 }

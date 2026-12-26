@@ -114,10 +114,9 @@ describe('SchemaRegistryFieldPicker', () => {
       }));
   });
 
-  it('starts without a schema and explains the plain-string default', () => {
+  it('starts without a schema', () => {
     render(<Harness />);
     expect(sourceSelect()).toHaveValue('none');
-    expect(screen.getByText(/the value is sent as a plain string/)).toBeVisible();
     expect(api.registryListSubjects).not.toHaveBeenCalled();
   });
 
@@ -128,16 +127,19 @@ describe('SchemaRegistryFieldPicker', () => {
 
     await user.selectOptions(sourceSelect(), 'subject');
 
-    expect(await screen.findByLabelText('Value schema')).toHaveTextContent('"name": "Order"');
+    expect(await screen.findByLabelText('Value schema definition')).toHaveTextContent(
+      '"name": "Order"'
+    );
     expect(onSubjectSpy).toHaveBeenCalledWith({ subject: 'orders-value', version: 'latest' });
-    expect(screen.getByLabelText('Value subject filter')).toHaveValue('orders-value');
+    expect(screen.getByLabelText('Value subject')).toHaveValue('orders-value');
     expect(screen.getByRole('button', { name: 'orders-value' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
     expect(screen.queryByRole('button', { name: 'audit-value' })).toBeNull();
-    expect(screen.getByText('ID 12 · AVRO · orders-value v2')).toBeVisible();
-    expect(screen.getByText(/resolved when you publish/)).toBeVisible();
+    for (const fact of ['Avro', 'ID 12', 'Version 2']) {
+      expect(screen.getByText(fact)).toBeVisible();
+    }
     expect(api.registryGetSchema).toHaveBeenCalledWith({
       connectionId: 'c1',
       subject: 'orders-value',
@@ -150,19 +152,20 @@ describe('SchemaRegistryFieldPicker', () => {
     const onSubjectSpy = vi.fn();
     render(<Harness field="key" onSubjectSpy={onSubjectSpy} />);
     await user.selectOptions(sourceSelect(), 'subject');
-    await screen.findByLabelText('Key schema');
+    await screen.findByLabelText('Key schema definition');
 
-    const filter = screen.getByLabelText('Key subject filter');
+    const filter = screen.getByLabelText('Key subject');
     await user.clear(filter);
     await user.type(filter, 'audit');
     await user.click(screen.getByRole('button', { name: 'audit-value' }));
     expect(onSubjectSpy).toHaveBeenLastCalledWith({ subject: 'audit-value', version: 'latest' });
 
     await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
-    await waitFor(() => expect(screen.getByRole('option', { name: 'v1' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('option', { name: '1' })).toBeInTheDocument());
     await user.selectOptions(screen.getAllByRole('combobox')[1]!, '1');
     expect(onSubjectSpy).toHaveBeenLastCalledWith({ subject: 'audit-value', version: 1 });
-    expect(await screen.findByText('ID 9 · AVRO · audit-value v1')).toBeVisible();
+    expect(await screen.findByText('ID 9')).toBeVisible();
+    expect(screen.getByText('Version 1')).toBeVisible();
 
     await user.clear(filter);
     await user.type(filter, 'zzz');
@@ -174,7 +177,7 @@ describe('SchemaRegistryFieldPicker', () => {
     const onGenerate = vi.fn();
     render(<Harness onGenerate={onGenerate} />);
     await user.selectOptions(sourceSelect(), 'subject');
-    await screen.findByLabelText('Value schema');
+    await screen.findByLabelText('Value schema definition');
 
     await user.click(screen.getByRole('button', { name: /Generate example/ }));
     expect(JSON.parse(onGenerate.mock.calls[0]![0] as string)).toEqual({ id: 0, sku: '' });
@@ -182,7 +185,9 @@ describe('SchemaRegistryFieldPicker', () => {
 
   it('shows Protobuf schemas read-only without example generation', async () => {
     render(<Harness initialSubject={{ subject: 'proto-value', version: 'latest' }} />);
-    expect(await screen.findByLabelText('Value schema')).toHaveTextContent('message A {}');
+    expect(await screen.findByLabelText('Value schema definition')).toHaveTextContent(
+      'message A {}'
+    );
     expect(screen.getByRole('button', { name: /Generate example/ })).toBeDisabled();
   });
 
@@ -194,7 +199,6 @@ describe('SchemaRegistryFieldPicker', () => {
       <Harness initialSchemaId="3" onSchemaIdSpy={onSchemaIdSpy} onSubjectSpy={onSubjectSpy} />
     );
     expect(sourceSelect()).toHaveValue('id');
-    expect(screen.getByText(/Value is parsed as JSON and Confluent-encoded/)).toBeVisible();
 
     await user.type(screen.getByLabelText('Value schema ID'), '1');
     expect(onSchemaIdSpy).toHaveBeenLastCalledWith('31');
@@ -228,7 +232,7 @@ describe('SchemaRegistryFieldPicker', () => {
     const user = userEvent.setup();
     render(<Harness connected={false} />);
     await user.selectOptions(sourceSelect(), 'subject');
-    expect(screen.getByText('Connect to browse registry subjects.')).toBeVisible();
+    expect(screen.getByText('Connect to list the registry subjects.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Refresh value subjects' })).toBeDisabled();
     expect(api.registryListSubjects).not.toHaveBeenCalled();
   });
@@ -238,9 +242,9 @@ describe('SchemaRegistryFieldPicker', () => {
     const user = userEvent.setup();
     render(<Harness topic="" />);
     await user.selectOptions(sourceSelect(), 'subject');
-    expect(screen.getByLabelText('Value subject filter')).toHaveAttribute(
+    expect(screen.getByLabelText('Value subject')).toHaveAttribute(
       'placeholder',
-      'Filter subjects'
+      'Search subjects'
     );
     expect(await screen.findByText('No subjects match.')).toBeVisible();
 
@@ -259,8 +263,8 @@ describe('SchemaRegistryFieldPicker', () => {
 
     api.registryListVersions.mockResolvedValueOnce({ success: true });
     render(<Harness initialSubject={{ subject: 'orders-value', version: 'latest' }} />);
-    expect(await screen.findByLabelText('Value schema')).toBeVisible();
-    expect(screen.queryByRole('option', { name: 'v1' })).toBeNull();
+    expect(await screen.findByLabelText('Value schema definition')).toBeVisible();
+    expect(screen.queryByRole('option', { name: '1' })).toBeNull();
   });
 
   it('shows an error when the example cannot be generated', async () => {
@@ -280,23 +284,19 @@ describe('SchemaRegistryFieldPicker', () => {
     render(
       <Harness onGenerate={onGenerate} initialSubject={{ subject: 'bad-value', version: 1 }} />
     );
-    await screen.findByLabelText('Value schema');
+    await screen.findByLabelText('Value schema definition');
     await user.click(screen.getByRole('button', { name: /Generate example/ }));
     expect(screen.getByText('The schema is not valid JSON.')).toBeVisible();
     expect(onGenerate).not.toHaveBeenCalled();
   });
 
-  it('explains key schema IDs and works without the Electron bridge', async () => {
+  it('explains what a key schema does and works without the Electron bridge', async () => {
     apiState.available = false;
     const user = userEvent.setup();
     render(<Harness field="key" initialSchemaId="2" />);
-    expect(screen.getByText(/requires a key; decoded on consume/)).toBeVisible();
-    expect(screen.getByLabelText('Key schema ID')).toHaveAttribute(
-      'placeholder',
-      'e.g. 2 — encode the key with this registry schema'
-    );
-    await user.clear(screen.getByLabelText('Key schema ID'));
-    expect(screen.getByText('No schema ID — the key is sent as a plain string.')).toBeVisible();
+    expect(screen.getByLabelText('Key schema ID')).toHaveValue(2);
+    await user.click(screen.getByRole('button', { name: 'About Key schema' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/key is read as JSON and encoded/);
     await user.selectOptions(sourceSelect(), 'subject');
     await user.click(screen.getByRole('button', { name: 'Refresh key subjects' }));
     expect(api.registryListSubjects).not.toHaveBeenCalled();
@@ -330,10 +330,10 @@ describe('SchemaRegistryFieldPicker', () => {
   it('does not refetch the versions list when only the version changes', async () => {
     const user = userEvent.setup();
     render(<Harness initialSubject={{ subject: 'orders-value', version: 'latest' }} />);
-    await screen.findByText('ID 12 · AVRO · orders-value v2');
-    await waitFor(() => expect(screen.getByRole('option', { name: 'v1' })).toBeInTheDocument());
+    await screen.findByText('ID 12');
+    await waitFor(() => expect(screen.getByRole('option', { name: '1' })).toBeInTheDocument());
     await user.selectOptions(screen.getAllByRole('combobox')[1]!, '1');
-    expect(await screen.findByText('ID 9 · AVRO · orders-value v1')).toBeVisible();
+    expect(await screen.findByText('ID 9')).toBeVisible();
     expect(api.registryListVersions).toHaveBeenCalledTimes(1);
     expect(api.registryGetSchema).toHaveBeenCalledTimes(2);
   });
@@ -342,19 +342,19 @@ describe('SchemaRegistryFieldPicker', () => {
     const user = userEvent.setup();
     const { rerender } = render(<Harness />);
     await user.selectOptions(sourceSelect(), 'subject');
-    await screen.findByLabelText('Value schema');
+    await screen.findByLabelText('Value schema definition');
     expect(api.registryListSubjects).toHaveBeenCalledTimes(1);
 
     rerender(<Harness connected={false} />);
     expect(screen.queryByRole('list', { name: 'Value subjects' })).toBeNull();
-    expect(screen.queryByLabelText('Value schema')).toBeNull();
+    expect(screen.queryByLabelText('Value schema definition')).toBeNull();
     rerender(<Harness connected />);
     await waitFor(() => expect(api.registryListSubjects).toHaveBeenCalledTimes(2));
 
     await user.selectOptions(sourceSelect(), 'none');
     rerender(<Harness topic="payments" />);
     await user.selectOptions(sourceSelect(), 'subject');
-    expect(screen.getByLabelText('Value subject filter')).toHaveValue('payments-value');
+    expect(screen.getByLabelText('Value subject')).toHaveValue('payments-value');
   });
 
   it('caps the visible subject list and says so', async () => {
@@ -365,7 +365,7 @@ describe('SchemaRegistryFieldPicker', () => {
     const user = userEvent.setup();
     render(<Harness topic="" />);
     await user.selectOptions(sourceSelect(), 'subject');
-    expect(await screen.findByText(/Showing first 100 of 150 subjects/)).toBeVisible();
+    expect(await screen.findByText(/Showing 100 of 150 subjects/)).toBeVisible();
     const list = screen.getByRole('list', { name: 'Value subjects' });
     expect(list).toHaveAttribute('tabindex', '0');
     expect(list.querySelectorAll('li')).toHaveLength(100);

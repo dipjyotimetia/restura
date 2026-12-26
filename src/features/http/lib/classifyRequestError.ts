@@ -21,7 +21,7 @@ export interface RequestErrorInfo {
  * core (`shared/protocol/http-proxy.ts`), and the desktop DNS guard. Unknown
  * messages fall through to a generic title with the raw text — never a guess.
  *
- * Platform matters for advice: the Settings "Allow private IPs" toggle only
+ * Platform matters for advice: the Settings "Allow private network addresses" toggle only
  * feeds the renderer validator. The hosted Worker's private-IP policy is an
  * env var (`ALLOW_PRIVATE_IPS`), so pointing web users at Settings would be wrong.
  */
@@ -46,7 +46,7 @@ export function classifyRequestError(
       title: 'Private or internal address blocked',
       raw,
       hint: isDesktop
-        ? 'Enable “Allow private / internal IPs” in Settings → Security to reach internal hosts.'
+        ? 'Enable “Allow private network addresses” in Settings → Security to reach internal hosts.'
         : 'The hosted web proxy can’t reach private networks. Use the desktop app, or self-host Restura with ALLOW_PRIVATE_IPS=true.',
     };
   }

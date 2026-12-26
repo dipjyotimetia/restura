@@ -48,7 +48,7 @@ describe('KafkaAdvancedAdmin', () => {
     render(<KafkaAdvancedAdmin connectionId="connection-1" />);
 
     await user.click(screen.getByText('ACLs'));
-    expect(await screen.findByLabelText('Typed ACL/filter JSON')).toHaveAttribute(
+    expect(await screen.findByLabelText('ACL or filter as JSON')).toHaveAttribute(
       'data-editor',
       'monaco'
     );
@@ -56,11 +56,11 @@ describe('KafkaAdvancedAdmin', () => {
     expect(screen.getByRole('button', { name: 'Create ACL' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete matching ACLs' })).toBeDisabled();
 
-    await user.click(screen.getByText('Advanced topic operations'));
+    await user.click(screen.getByText('Topic partitions, config and records'));
     expect(screen.getByRole('button', { name: 'Delete records before offset' })).toBeDisabled();
   });
 
-  it('shows operation results near the top of the advanced admin surface', async () => {
+  it('shows an operation result in the section that ran it', async () => {
     const user = userEvent.setup();
     render(<KafkaAdvancedAdmin connectionId="connection-1" />);
 
@@ -82,7 +82,7 @@ describe('KafkaAdvancedAdmin', () => {
     render(<KafkaAdvancedAdmin connectionId="connection-1" />);
 
     await user.click(screen.getByText('ACLs'));
-    const acl = screen.getByLabelText('Typed ACL/filter JSON');
+    const acl = screen.getByLabelText('ACL or filter as JSON');
     fireEvent.change(acl, { target: { value: '{invalid' } });
     await user.click(screen.getByRole('button', { name: 'Describe ACLs' }));
 

@@ -16,8 +16,8 @@ export function ProxyBypassNote({
   return (
     <div className="flex items-start justify-between gap-3">
       <p className="text-xs text-muted-foreground" data-testid="proxy-bypass-note">
-        Not used for <span className="font-mono text-sp-text">{hosts.join(', ')}</span>. This is the
-        bypass list from Settings → Proxy, copied when you turned the custom proxy on.
+        Not used for <span className="font-mono text-sp-text">{hosts.join(', ')}</span>, copied from
+        Settings &gt; Proxy.
       </p>
       <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onUseProxy}>
         Use it for every host

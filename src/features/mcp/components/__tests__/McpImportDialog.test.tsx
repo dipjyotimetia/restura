@@ -80,15 +80,15 @@ describe('McpImportDialog', () => {
     fireEvent.change(await screen.findByLabelText('MCP config JSON'), {
       target: { value: CONFIG },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
 
-    expect(await screen.findByText('desktop app only')).toBeTruthy();
+    expect(await screen.findByText('Desktop only')).toBeTruthy();
     expect(screen.getByLabelText('Import local')).toHaveProperty('disabled', true);
     expect(screen.queryByText(/tok-123/)).toBeNull();
     // nothing created before confirmation
     expect(useCollectionStore.getState().collections).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /Import 1 selected/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 server' }));
     await waitFor(() => expect(useCollectionStore.getState().collections).toHaveLength(1));
     const [collection] = useCollectionStore.getState().collections;
     expect(collection?.items).toHaveLength(1);
@@ -150,11 +150,14 @@ describe('McpImportDialog', () => {
 
     render(<McpImportDialog />);
     fireEvent.click(screen.getByRole('button', { name: /import/i }));
+    expect(
+      await screen.findByText(/Local servers ask for approval before they first start/)
+    ).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Detect installed apps/ }));
-    expect(await screen.findByText(/Stored as protected secrets: API_KEY/)).toBeTruthy();
+    expect(await screen.findByText(/Stored in the keychain: API_KEY/)).toBeTruthy();
     expect(platform.scan).toHaveBeenCalledWith({ source: 'detect' });
 
-    fireEvent.click(screen.getByRole('button', { name: /Import 1 selected/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 server' }));
     await waitFor(() =>
       expect(platform.commit).toHaveBeenCalledWith({ sessionId: 'sess-1', keys: ['0.0'] })
     );
@@ -164,7 +167,7 @@ describe('McpImportDialog', () => {
       kind: 'handle',
       id: 'h-1',
     });
-    expect(toastMock.success).toHaveBeenCalledWith(expect.stringMatching(/ask for approval/));
+    expect(toastMock.success).toHaveBeenCalledWith(expect.stringMatching(/Imported 1 MCP server/));
   });
 
   it('desktop: a cancelled picker leaves the dialog on the start screen', async () => {

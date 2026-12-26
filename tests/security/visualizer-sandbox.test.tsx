@@ -135,7 +135,7 @@ describe('VisualizerFrame — sandboxing & CSP', () => {
     const huge = 'x'.repeat(2 * 1024 * 1024);
     const { container } = render(<VisualizerFrame template={huge} data={{}} />);
     expect(container.querySelector('iframe')).toBeFalsy();
-    expect(container.textContent).toMatch(/exceeds the 1 MB safety cap/);
+    expect(container.textContent).toMatch(/larger than 1 MB/);
   });
 
   it('on desktop only the shipped sandbox page escapes the app policy', () => {

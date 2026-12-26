@@ -2,17 +2,8 @@
 
 import { errorText } from '@shared/arazzo/document';
 import type { ArazzoExecutionResult } from '@shared/arazzo/executor';
-import {
-  Download,
-  FileCode2,
-  KeyRound,
-  ListChecks,
-  MoreVertical,
-  Play,
-  Square,
-  Trash2,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Download, KeyRound, ListChecks, MoreVertical, Play, Trash2 } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -32,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { HelpTip } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import { useArazzoWorkflowExecution } from '../hooks/useArazzoWorkflowExecution';
@@ -81,26 +73,31 @@ function IssuesDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClo
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={ListChecks}>
+        <DialogHeader>
           <DialogTitle>Validation: {stored.document.info?.title ?? stored.fileName}</DialogTitle>
-          <DialogDescription>
-            Errors stop the workflow that has them; warnings never block a run.
-          </DialogDescription>
+          {issues.length > 0 && (
+            <DialogDescription>
+              Errors stop the workflow that has them; warnings never block a run.
+            </DialogDescription>
+          )}
         </DialogHeader>
         {issues.length === 0 ? (
           <p className="text-sm text-muted-foreground">No issues.</p>
         ) : (
-          <ul className="max-h-96 space-y-2 overflow-auto text-sm" aria-label="Arazzo issues">
+          <ul className="max-h-96 space-y-3 overflow-auto text-sm" aria-label="Arazzo issues">
             {occurrenceKeys(issues, (issue) => `${issue.code}|${issue.path}`).map(
               ([key, issue]) => (
-                <li key={key} className="rounded-sp-btn border p-2">
-                  <div
-                    className={
-                      issue.severity === 'error' ? 'font-medium text-destructive' : 'font-medium'
-                    }
-                  >
-                    {issue.severity === 'error' ? 'Error' : 'Warning'} · {issue.code}
-                    {issue.workflowId ? ` · ${issue.workflowId}` : ''}
+                <li key={key}>
+                  <div className="flex flex-wrap items-baseline gap-x-2 font-medium">
+                    <span
+                      className={issue.severity === 'error' ? 'text-destructive' : 'text-warning'}
+                    >
+                      {issue.severity === 'error' ? 'Error' : 'Warning'}
+                    </span>
+                    <code className="text-xs">{issue.code}</code>
+                    {issue.workflowId && (
+                      <span className="text-muted-foreground">in {issue.workflowId}</span>
+                    )}
                   </div>
                   <div className="font-mono text-xs text-muted-foreground">{issue.path}</div>
                   <div>{issue.message}</div>
@@ -119,6 +116,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
   const [workflowId, setWorkflowId] = useState(ids[0] ?? '');
   const [inputs, setInputs] = useState('{}');
   const [servers, setServers] = useState('');
+  const serversId = useId();
   const { isRunning, result, run, stop } = useArazzoWorkflowExecution();
   const { requestClose, notice } = useStopToClose(isRunning, stop, onClose);
   const [error, setError] = useState<string | null>(null);
@@ -152,13 +150,13 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={Play}>
+        <DialogHeader>
           <DialogTitle>Run Arazzo workflow</DialogTitle>
-          <DialogDescription>
-            {hasCapability('workflows.arazzoMessageSteps')
-              ? 'HTTP, Kafka, MQTT and SSE steps run here, using short-lived connections that close when the run ends.'
-              : 'HTTP steps run here. Kafka, MQTT and SSE steps run in the desktop app or the Restura CLI.'}
-          </DialogDescription>
+          {!hasCapability('workflows.arazzoMessageSteps') && (
+            <DialogDescription>
+              Kafka, MQTT and SSE steps run only in the desktop app or the Restura CLI.
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <label className="block">
@@ -178,22 +176,28 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
           <label className="block">
             <span className="mb-1 block font-medium">Inputs (JSON)</span>
             <textarea
-              className="h-24 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12 font-mono text-xs"
+              className="h-24 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 font-mono text-sp-12"
               value={inputs}
               onChange={(event) => setInputs(event.target.value)}
             />
           </label>
-          <label className="block">
-            <span className="mb-1 block font-medium">
-              Server overrides (one source=url per line)
-            </span>
+          <div>
+            <div className="mb-1 flex items-center gap-1">
+              <label htmlFor={serversId} className="font-medium">
+                Server overrides
+              </label>
+              <HelpTip label="Server overrides">
+                Sends the requests of a source to another server. Write one source=url per line.
+              </HelpTip>
+            </div>
             <textarea
-              className="h-16 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12 font-mono text-xs"
+              id={serversId}
+              className="h-16 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 font-mono text-sp-12"
               placeholder="petstore=https://staging.example.com/v3"
               value={servers}
               onChange={(event) => setServers(event.target.value)}
             />
-          </label>
+          </div>
           {error ? <p className="text-destructive">{error}</p> : null}
           {result ? <RunResult result={result} /> : null}
           {notice}
@@ -201,11 +205,11 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
         <DialogFooter>
           {isRunning ? (
             <Button variant="outline" onClick={stop}>
-              <Square className="h-4 w-4" /> Stop
+              Stop
             </Button>
           ) : null}
           <Button disabled={isRunning || !workflowId} onClick={() => void start()}>
-            <Play className="h-4 w-4" /> Run
+            Run workflow
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -218,16 +222,21 @@ function RunResult({ result }: { result: ArazzoExecutionResult }) {
     <section className="space-y-2" aria-label="Arazzo run result">
       <div className={result.status === 'success' ? 'font-medium' : 'font-medium text-destructive'}>
         {result.workflowId}: {result.status}
-        {result.error ? ` — ${result.error}` : ''}
       </div>
+      {result.error ? <p className="text-destructive">{result.error}</p> : null}
       <ul className="max-h-48 space-y-1 overflow-auto">
         {occurrenceKeys(result.steps, (step) => `${step.workflowId}/${step.stepId}`).map(
           ([key, step]) => (
-            <li key={key} className="font-mono text-xs">
-              {step.status === 'success' ? '✓' : '✗'} {'  '.repeat(step.depth)}
-              {step.workflowId}/{step.stepId} [{step.kind}]
-              {step.response ? ` ${step.response.statusCode}` : ''}
-              {step.error ? ` — ${step.error}` : ''}
+            <li key={key} className="text-xs" style={{ paddingLeft: `${step.depth * 16}px` }}>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span aria-hidden="true">{step.status === 'success' ? '✓' : '✗'}</span>
+                <code className="break-all">
+                  {step.workflowId}/{step.stepId}
+                </code>
+                <span className="text-muted-foreground">{step.status}</span>
+                {step.response ? <code>{step.response.statusCode}</code> : null}
+              </div>
+              {step.error ? <p className="pl-5 text-destructive">{step.error}</p> : null}
             </li>
           )
         )}
@@ -258,38 +267,39 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
   if (documents.length === 0) return null;
   return (
     <div className="space-y-1">
-      <h4 className="px-2 pt-2 text-xs font-medium uppercase text-muted-foreground">Arazzo</h4>
+      <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">Imported workflows</h4>
       {documents.map((stored) => {
         const title = stored.document.info?.title ?? stored.fileName;
-        const issues = arazzoIssues(stored.document, stored.sources);
-        const errors = issues.filter((issue) => issue.severity === 'error').length;
+        const errors = arazzoIssues(stored.document, stored.sources).filter(
+          (issue) => issue.severity === 'error'
+        ).length;
         return (
           <div
             key={stored.id}
-            className="group flex items-center gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
+            className="group flex items-center rounded-sp-btn pr-2 hover:bg-sp-hover"
           >
-            <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{title}</div>
-              <div className="text-xs text-muted-foreground">
-                Arazzo {stored.document.arazzo} · {stored.document.workflows.length} workflow
-                {stored.document.workflows.length === 1 ? '' : 's'}
-                {issues.length > 0
-                  ? ` · ${errors} error${errors === 1 ? '' : 's'}, ${issues.length - errors} warning${issues.length - errors === 1 ? '' : 's'}`
-                  : ''}
-              </div>
-            </div>
-            <div className="flex gap-1 opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-sp-btn px-2 py-1.5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              aria-label={`Run Arazzo workflows in ${title}`}
+              title={title}
+              onClick={() => setRunning(stored)}
+            >
+              <Play className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="truncate">{title}</span>
+            </button>
+            {errors > 0 && (
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6"
-                title="Run Arazzo workflow"
-                aria-label={`Run Arazzo workflows in ${title}`}
-                onClick={() => setRunning(stored)}
+                size="sm"
+                className="h-6 px-1.5 text-destructive"
+                aria-label={`Show ${errors} validation ${errors === 1 ? 'error' : 'errors'} in ${title}`}
+                onClick={() => setInspecting(stored)}
               >
-                <Play className="h-3.5 w-3.5" />
+                {errors} {errors === 1 ? 'error' : 'errors'}
               </Button>
+            )}
+            <div className="opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -343,16 +353,16 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
-        title="Delete Arazzo description?"
+        title="Delete imported file?"
         description={`“${pendingDelete?.document.info?.title ?? pendingDelete?.fileName ?? ''}” will be permanently deleted.`}
-        confirmText="Delete"
+        confirmText="Delete file"
         variant="destructive"
         onConfirm={() => {
           if (pendingDelete) {
             // Stored broker passwords go with the document.
             if (messageSteps) void removeArazzoBrokerLogins(pendingDelete);
             removeDocument(pendingDelete.id);
-            toast.success('Arazzo description deleted');
+            toast.success('Imported file deleted');
           }
         }}
       />

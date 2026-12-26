@@ -333,7 +333,7 @@ describe('GrpcRequestBuilder request completion routing', () => {
     // Back on the tab: the log has both messages, and the buttons still drive the stream.
     render(<GrpcRequestBuilder />);
     expect(screen.getByRole('tab', { name: /^Stream/ })).toHaveTextContent('2');
-    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish sending' }));
     expect(controls.closeSend).toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole('button', { name: /Cancel/ }).at(-1) as Element);
     expect(controls.cancel).toHaveBeenCalledOnce();

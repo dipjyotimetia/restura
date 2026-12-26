@@ -121,13 +121,13 @@ describe('DisconnectedBindingsCleanup', () => {
     render(<DisconnectedBindingsCleanup />);
     look();
     expect(await screen.findByText('bkt/team (a)')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep bindings' }));
     expect(h.remove).not.toHaveBeenCalled();
     look();
     fireEvent.click(await screen.findByRole('button', { name: 'Remove 2 bindings' }));
     await waitFor(() =>
       expect(h.toast.success).toHaveBeenCalledWith(
-        'Removed 2 disconnected binding(s). The bucket was not changed.'
+        'Removed 2 disconnected bindings. The bucket was not changed.'
       )
     );
     expect(h.remove).toHaveBeenCalledWith(['a', 'b']);

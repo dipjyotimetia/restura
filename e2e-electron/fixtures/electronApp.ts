@@ -64,15 +64,9 @@ export async function launchApp(
 
   // Fresh userData ⇒ the first-run welcome shows. Dismiss it via its own
   // UI (addInitScript can't reach the already-loading first window).
-  // "Skip to workspace" dismisses the welcome screen; the tour no longer
-  // auto-opens, but if it is open "Skip Tour" jumps to the final (privacy)
-  // step, so finish with "Get Started". Each step is optional.
-  const steps = firstStart ? ['Skip to workspace', 'Skip Tour', 'Get Started'] : [];
-  for (const name of steps) {
+  if (firstStart) {
     try {
-      await page
-        .getByRole('button', { name })
-        .click({ timeout: name === 'Skip to workspace' ? 5_000 : 1_000 });
+      await page.getByRole('button', { name: 'Skip to workspace' }).click({ timeout: 5_000 });
     } catch {
       // Not shown (already dismissed or feature changed) — fine.
     }

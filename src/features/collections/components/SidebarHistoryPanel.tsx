@@ -1,47 +1,38 @@
-import { History, Star, Trash2, X } from 'lucide-react';
+import { Star, X } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import { Stagger, StaggerItem } from '@/components/ui/motion';
-import { protocolLabel, RequestChip } from '@/components/ui/spatial';
+import { protocolLabel, RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
-import { httpLikeStatus } from '@/lib/shared/console-format';
+import { getStatusTextColor, httpLikeStatus } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
-import type { HistoryItem, HistoryRequestType } from '@/types';
+import type { HistoryItem } from '@/types';
 import {
   groupHistory,
+  HISTORY_METHODS,
+  type HistoryFilter,
   historySessionSummary,
   historyTarget,
-  PROTOCOL_FILTER_PREFIX,
+  historyTime,
+  splitTarget,
 } from '../lib/sidebarSearch';
 import { SidebarEmptyState } from './SidebarEmptyState';
 
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const;
-
-// Active filter tint: the same --color-method-* tokens MethodChip renders.
-const METHOD_FILTER_ACTIVE: Record<(typeof HTTP_METHODS)[number], string> = {
-  GET: 'bg-method-get/15 text-method-get hover:bg-method-get/20',
-  POST: 'bg-method-post/15 text-method-post hover:bg-method-post/20',
-  PUT: 'bg-method-put/15 text-method-put hover:bg-method-put/20',
-  DELETE: 'bg-method-delete/15 text-method-delete hover:bg-method-delete/20',
-  PATCH: 'bg-method-patch/15 text-method-patch hover:bg-method-patch/20',
-};
+const isMethod = (filter: HistoryFilter) => (HISTORY_METHODS as readonly string[]).includes(filter);
 
 interface SidebarHistoryPanelProps {
   filteredHistory: HistoryItem[];
   favorites: string[];
   hasMoreHistory: boolean;
-  methodFilter: string | null;
+  filter: HistoryFilter;
+  /** The filters that would show something. */
+  presentFilters: readonly HistoryFilter[];
   searchQuery: string;
-  staggerInitial: false | 'hidden';
   totalHistoryCount: number;
-  visibleHistoryCount: number;
   onLoadHistoryItem: (itemId: string) => void;
   onLoadMore: () => void;
-  onMethodFilterChange: (method: string | null) => void;
+  onFilterChange: (filter: HistoryFilter) => void;
   onToggleFavorite: (itemId: string) => void;
-  /** Non-HTTP protocols present in history, offered as filter chips. */
-  availableProtocols?: readonly HistoryRequestType[];
   onRemoveHistoryItem?: (itemId: string) => void;
   onClearHistory?: () => void;
 }
@@ -50,80 +41,52 @@ export function SidebarHistoryPanel({
   filteredHistory,
   favorites,
   hasMoreHistory,
-  methodFilter,
+  filter,
+  presentFilters,
   searchQuery,
-  staggerInitial,
   totalHistoryCount,
-  visibleHistoryCount,
   onLoadHistoryItem,
   onLoadMore,
-  onMethodFilterChange,
+  onFilterChange,
   onToggleFavorite,
-  availableProtocols = [],
   onRemoveHistoryItem,
   onClearHistory,
 }: SidebarHistoryPanelProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const narrowed = searchQuery !== '' || filter !== 'all';
+  // One kind of request needs no filter, unless a link or an earlier choice set one.
+  const chips: HistoryFilter[] =
+    presentFilters.length > 1 || filter !== 'all'
+      ? ['all', ...new Set([...presentFilters, ...(filter === 'all' ? [] : [filter])])]
+      : [];
   return (
     <TabsContent value="history" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0">
       {totalHistoryCount > 0 && (
-        <div className="flex flex-wrap items-center gap-0.5 mb-1">
-          <Button
-            variant={methodFilter === null ? 'secondary' : 'ghost'}
-            size="sm"
-            className="h-6 text-sp-11 px-1.5"
-            onClick={() => onMethodFilterChange(null)}
-          >
-            All
-          </Button>
-          {HTTP_METHODS.map((method) => (
+        <div className="mb-2 flex items-start gap-1">
+          <fieldset aria-label="Filter history" className="flex min-w-0 flex-1 flex-wrap gap-0.5">
+            {chips.map((chip) => (
+              <Button
+                key={chip}
+                variant="ghost"
+                size="sm"
+                aria-pressed={filter === chip}
+                className="h-6 px-1.5 text-sp-11 text-sp-muted aria-pressed:bg-sp-active aria-pressed:text-sp-text"
+                onClick={() => onFilterChange(chip)}
+              >
+                {chip === 'all' ? 'All' : isMethod(chip) ? chip : protocolLabel(chip)}
+              </Button>
+            ))}
+          </fieldset>
+          {onClearHistory && (
             <Button
-              key={method}
-              aria-label={method}
-              variant={methodFilter === method ? 'secondary' : 'ghost'}
+              variant="ghost"
               size="sm"
-              className={cn(
-                'h-6 text-sp-11 font-mono px-1.5',
-                methodFilter === method && METHOD_FILTER_ACTIVE[method]
-              )}
-              onClick={() => onMethodFilterChange(methodFilter === method ? null : method)}
+              className="h-6 shrink-0 px-1.5 text-sp-11 text-sp-muted"
+              onClick={() => setConfirmClear(true)}
             >
-              {method === 'DELETE' ? 'DEL' : method}
+              Clear history
             </Button>
-          ))}
-          {availableProtocols
-            .filter((protocol) => protocol !== 'http')
-            .map((protocol) => {
-              const value = `${PROTOCOL_FILTER_PREFIX}${protocol}`;
-              return (
-                <Button
-                  key={protocol}
-                  variant={methodFilter === value ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-6 text-sp-11 font-mono px-1.5"
-                  onClick={() => onMethodFilterChange(methodFilter === value ? null : value)}
-                >
-                  {protocolLabel(protocol)}
-                </Button>
-              );
-            })}
-        </div>
-      )}
-      {totalHistoryCount > 0 && onClearHistory && (
-        <div className="mb-2 flex items-center justify-between pl-1.5 text-sp-11 text-sp-dim">
-          <span>
-            {(searchQuery || methodFilter) && `${filteredHistory.length} of `}
-            {totalHistoryCount} {totalHistoryCount === 1 ? 'request' : 'requests'}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1.5 text-sp-11 text-sp-dim hover:text-danger"
-            onClick={() => setConfirmClear(true)}
-          >
-            <Trash2 className="h-3 w-3" aria-hidden="true" />
-            Clear history
-          </Button>
+          )}
         </div>
       )}
       {onClearHistory && (
@@ -131,11 +94,10 @@ export function SidebarHistoryPanel({
           open={confirmClear}
           onOpenChange={setConfirmClear}
           title="Clear history?"
-          description={`Remove all ${totalHistoryCount} history ${
-            totalHistoryCount === 1 ? 'entry' : 'entries'
-          }, including favorites? This action cannot be undone.`}
-          confirmText="Clear"
-          cancelText="Cancel"
+          description={`${totalHistoryCount} ${
+            totalHistoryCount === 1 ? 'request is' : 'requests are'
+          } deleted, favorites included. You can't undo this.`}
+          confirmText="Clear history"
           onConfirm={() => {
             onClearHistory();
             setConfirmClear(false);
@@ -145,126 +107,123 @@ export function SidebarHistoryPanel({
       )}
 
       {filteredHistory.length === 0 ? (
-        <SidebarEmptyState
-          icon={History}
-          title={searchQuery || methodFilter ? 'No matching requests' : 'No history yet'}
-          hint={
-            searchQuery || methodFilter
-              ? 'Try adjusting your filters'
-              : 'Requests you send appear here, newest first'
-          }
-        />
+        <SidebarEmptyState title={narrowed ? 'No matching requests' : 'No history yet'} />
       ) : (
         groupHistory(filteredHistory).map((group) => (
           <section key={group.bucket} aria-label={group.bucket} className="mb-2">
             <h3 className="px-1.5 pb-1 text-sp-11 font-medium text-sp-dim">{group.bucket}</h3>
-            <Stagger className="flex flex-col gap-0.5" initial={staggerInitial}>
-              {group.items.map((item) => (
-                <StaggerItem
-                  key={item.id}
-                  className="group relative px-1.5 py-1.5 rounded-sp-btn hover:bg-sp-hover transition-colors focus-within:bg-sp-hover"
-                >
-                  {/* Full-row button underneath the content, so the row is
-                      keyboard-reachable without nesting the favorite button
-                      inside another button. */}
-                  <button
-                    type="button"
-                    onClick={() => onLoadHistoryItem(item.id)}
-                    aria-label={`Open ${
-                      item.request.type === 'http'
-                        ? item.request.method
-                        : protocolLabel(item.request.type)
-                    } ${historyTarget(item)}`}
-                    title={historyTarget(item)}
-                    className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                  />
-                  <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="pointer-events-auto h-6 w-6"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onToggleFavorite(item.id);
-                      }}
-                      aria-label={
-                        favorites.includes(item.id) ? 'Remove from favorites' : 'Add to favorites'
-                      }
-                    >
-                      <Star
-                        className={cn(
-                          'h-3.5 w-3.5 transition-all',
-                          favorites.includes(item.id)
-                            ? 'text-warning fill-warning scale-110'
-                            : 'text-sp-dim group-hover:text-warning'
-                        )}
-                      />
-                    </Button>
-                    <RequestChip
-                      type={item.request.type}
-                      method={item.request.type === 'http' ? item.request.method : undefined}
-                    />
-                    {item.response &&
-                      (() => {
-                        const status = httpLikeStatus(item.request.type, item.response.status);
-                        return (
-                          <span
-                            className={cn(
-                              'text-sp-11 font-mono font-semibold px-1.5 py-0.5 rounded-sp-chip tabular-nums',
-                              status >= 200 && status < 300
-                                ? 'bg-success/10 text-success'
-                                : status >= 400 || status === 0
-                                  ? 'bg-danger/10 text-danger'
-                                  : 'bg-warning/10 text-warning'
-                            )}
-                          >
-                            {status === 0 ? 'ERR' : status}
-                          </span>
-                        );
-                      })()}
-                    {onRemoveHistoryItem && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="pointer-events-auto ml-auto h-6 w-6 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onRemoveHistoryItem(item.id);
-                        }}
-                        aria-label="Remove from history"
-                      >
-                        <X className="h-3.5 w-3.5 text-sp-dim" />
-                      </Button>
-                    )}
-                  </div>
-                  {/* Two lines: requests to one endpoint differ at the end, in the query. */}
-                  <p className="pointer-events-none relative text-xs font-mono line-clamp-2 break-all pl-6 mb-1 text-foreground">
-                    {historyTarget(item)}
-                  </p>
-                  <span className="pointer-events-none relative text-sp-11 text-sp-dim pl-6 block">
-                    {group.bucket === 'Today' || group.bucket === 'Yesterday'
-                      ? new Date(item.timestamp).toLocaleTimeString()
-                      : new Date(item.timestamp).toLocaleString()}
-                    {item.session && (
-                      <span
-                        className="ml-2 font-mono tabular-nums"
-                        title={`${item.session.sent} sent, ${item.session.received} received`}
-                      >
-                        {historySessionSummary(item)}
-                      </span>
-                    )}
-                  </span>
-                </StaggerItem>
-              ))}
-            </Stagger>
+            {group.items.map((item) => (
+              <HistoryRow
+                key={item.id}
+                item={item}
+                time={historyTime(item.timestamp, group.bucket)}
+                isFavorite={favorites.includes(item.id)}
+                onLoad={() => onLoadHistoryItem(item.id)}
+                onToggleFavorite={() => onToggleFavorite(item.id)}
+                onRemove={onRemoveHistoryItem && (() => onRemoveHistoryItem(item.id))}
+              />
+            ))}
           </section>
         ))
       )}
-      {hasMoreHistory && !searchQuery && !methodFilter && (
-        <Button variant="outline" size="sm" className="w-full mt-3 text-xs" onClick={onLoadMore}>
-          Load More ({totalHistoryCount - visibleHistoryCount} remaining)
+      {hasMoreHistory && !narrowed && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1 w-full text-sp-muted"
+          onClick={onLoadMore}
+        >
+          Show more
         </Button>
       )}
     </TabsContent>
+  );
+}
+
+function HistoryRow({
+  item,
+  time,
+  isFavorite,
+  onLoad,
+  onToggleFavorite,
+  onRemove,
+}: {
+  item: HistoryItem;
+  time: string;
+  isFavorite: boolean;
+  onLoad: () => void;
+  onToggleFavorite: () => void;
+  onRemove: (() => void) | undefined;
+}) {
+  const { request, response } = item;
+  const target = historyTarget(item);
+  const { host, path } = splitTarget(target);
+  const status = response && httpLikeStatus(request.type, response.status);
+  return (
+    <div className="group relative flex h-7 pointer-coarse:h-9 items-center gap-1.5 rounded-sp-btn px-1.5 transition-colors hover:bg-sp-hover focus-within:bg-sp-hover">
+      {/* Full-row button underneath the content, so the row is
+          keyboard-reachable without nesting the favorite button
+          inside another button. */}
+      <button
+        type="button"
+        onClick={onLoad}
+        aria-label={`Open ${
+          request.type === 'http' ? request.method : protocolLabel(request.type)
+        } ${target}`}
+        title={[target, new Date(item.timestamp).toLocaleString(), historySessionSummary(item)]
+          .filter(Boolean)
+          .join('\n')}
+        className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+      />
+      <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
+        <RequestChip {...requestChipProps(request)} />
+        <span
+          className={cn(
+            'min-w-5 shrink-0 font-mono text-sp-11 font-semibold',
+            status !== undefined && getStatusTextColor(status)
+          )}
+        >
+          {status === 0 ? 'Failed' : status}
+        </span>
+        {/* The host gives way first: rows of one server differ in the path. */}
+        <span className="flex min-w-0 flex-1 font-mono text-xs text-foreground">
+          <span className="min-w-0 shrink-[1000] truncate">{host}</span>
+          <span className="min-w-0 truncate">{path}</span>
+        </span>
+        {isFavorite && (
+          <Star className="size-3 shrink-0 fill-warning text-warning group-hover:invisible group-has-focus-visible:invisible pointer-coarse:hidden" />
+        )}
+      </div>
+      {/* The actions take the place of the time, so nothing moves on hover. On touch both show. */}
+      <div className="pointer-events-none relative flex min-w-12 shrink-0 items-center justify-end">
+        <span className="text-sp-11 text-sp-dim tabular-nums pointer-fine:group-hover:invisible pointer-fine:group-has-focus-visible:invisible">
+          {time}
+        </span>
+        <div className="absolute right-0 flex opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 pointer-coarse:static pointer-coarse:opacity-100">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-events-auto size-6"
+            onClick={onToggleFavorite}
+            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          >
+            <Star
+              className={cn('size-3.5', isFavorite ? 'fill-warning text-warning' : 'text-sp-dim')}
+            />
+          </Button>
+          {onRemove && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="pointer-events-auto size-6"
+              onClick={onRemove}
+              aria-label="Remove from history"
+            >
+              <X className="size-3.5 text-sp-dim" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { CodeEditorFrame, TextField } from '@/components/ui/spatial';
@@ -95,7 +95,7 @@ export function McpSamplingPrompt({ params, onRespond }: McpSamplingPromptProps)
               onClick={() => void draft()}
               title={`Draft with ${provider.provider} / ${provider.model}`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Bot />
               {drafting ? 'Drafting…' : `Draft with ${provider.model}`}
             </Button>
           )}
@@ -147,7 +147,7 @@ export function McpSamplingPrompt({ params, onRespond }: McpSamplingPromptProps)
           disabled={busy || drafting || !text.trim() || !model.trim()}
           onClick={() => void send({ action: 'approve', text, model: model.trim() })}
         >
-          Approve &amp; send
+          Approve and send
         </Button>
       </div>
     </div>
@@ -156,7 +156,7 @@ export function McpSamplingPrompt({ params, onRespond }: McpSamplingPromptProps)
 
 function SamplingMessage({ role, text }: { role: string; text: string }) {
   return (
-    <div className="rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2">
+    <div className="rounded-sp-btn bg-sp-surface-lo px-3 py-2">
       <div className="sp-label mb-1">{role}</div>
       <div className="text-sp-12 text-sp-text whitespace-pre-wrap break-words font-mono">
         {text}

@@ -76,7 +76,7 @@ async function prepare(
     .first()
     .click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: /^Files…/ }).click();
+  await page.getByRole('menuitem', { name: /^Files \(/ }).click();
   await (await chooser).setFiles({
     name: 'conformance.proto',
     mimeType: 'text/plain',
@@ -93,14 +93,13 @@ async function prepare(
       await methodPicker.first().click();
       await page.getByRole('option', { name: call.method, exact: true }).click();
     } else {
-      await visible(page.getByPlaceholder(/Method \(e\.g\./i)).fill(call.method);
+      await visible(page.getByPlaceholder(/Method, e\.g\./i)).fill(call.method);
     }
   }
   await setRequestMessage(page, call.body);
 
   if (call.metadata) {
     await visible(page.getByRole('tab', { name: /^Metadata/ })).click();
-    await visible(page.getByRole('button', { name: 'Add metadata' })).click();
     await visible(page.getByLabel(/key$/i)).last().fill(call.metadata[0]);
     await visible(page.getByLabel(/value$/i))
       .last()
@@ -111,15 +110,15 @@ async function prepare(
     const picker = visible(page.getByRole('group', { name: 'gRPC authentication type' }));
     if (call.auth.kind === 'bearer') {
       await picker.getByRole('button', { name: 'Bearer', exact: true }).click();
-      await visible(page.getByPlaceholder('Enter bearer token')).fill(call.auth.token);
+      await visible(page.getByLabel('Token', { exact: true })).fill(call.auth.token);
     } else if (call.auth.kind === 'basic') {
       await picker.getByRole('button', { name: 'Basic', exact: true }).click();
-      await visible(page.getByPlaceholder('Enter username')).fill(call.auth.username);
-      await visible(page.getByPlaceholder('Enter password')).fill(call.auth.password);
+      await visible(page.getByLabel('Username', { exact: true })).fill(call.auth.username);
+      await visible(page.getByLabel('Password', { exact: true })).fill(call.auth.password);
     } else {
       await picker.getByRole('button', { name: 'API Key', exact: true }).click();
-      await visible(page.getByPlaceholder('e.g., X-API-Key')).fill(call.auth.key);
-      await visible(page.getByPlaceholder('Enter API key value')).fill(call.auth.value);
+      await visible(page.getByLabel('Key', { exact: true })).fill(call.auth.key);
+      await visible(page.getByLabel('Value', { exact: true })).fill(call.auth.value);
     }
   }
   await visible(page.getByRole('tab', { name: 'Settings' })).click();

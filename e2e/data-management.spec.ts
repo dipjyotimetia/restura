@@ -29,7 +29,7 @@ test.describe('Collections', () => {
 
     const search = page.getByRole('searchbox', { name: 'Search collections' });
     await search.fill('zzz-no-match');
-    await expect(page.getByText('No collections found')).toBeVisible();
+    await expect(page.getByText('No matching collections')).toBeVisible();
 
     await search.fill('');
     await expect(page.getByText('New Collection', { exact: true }).first()).toBeVisible();
@@ -59,7 +59,9 @@ test.describe('Settings', () => {
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     // Side nav inside the dialog.
     await expect(page.getByRole('button', { name: /^Proxy$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Certificates$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Security$/ })).toBeVisible();
+    // Certificates do nothing on web, so the section is not listed there.
+    await expect(page.getByRole('button', { name: /^Certificates$/ })).toHaveCount(0);
 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Settings' })).not.toBeVisible();

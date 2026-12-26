@@ -1,30 +1,36 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { reformatJsonLossless } from '@shared/text/lossless-json';
+import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
-import { StreamSplit } from '@/components/shared/StreamSplit';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
+import {
+  OptionSection,
+  OptionsPane,
+  OptionToggle,
+  StreamPanes,
+  StreamSplit,
+} from '@/components/shared/StreamSplit';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
-import { Label } from '@/components/ui/label';
 import { Floater } from '@/components/ui/spatial';
-import { Switch } from '@/components/ui/switch';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import { SseCodeDialog } from '@/features/sse/components/SseCodeDialog';
 import { cancelSseHistory, queueSseHistory } from '@/features/sse/lib/sseHistory';
 import { sseExportName } from '@/features/sse/lib/sseLogExport';
 import { sseManager } from '@/features/sse/lib/sseManager';
-import { createSseStreamSummary, getSseSummaryView } from '@/features/sse/lib/streamSummary';
-import { useSseStore } from '@/features/sse/store/useSseStore';
+import { createSseStreamSummary } from '@/features/sse/lib/streamSummary';
+import { type SseLogEntry, useSseStore } from '@/features/sse/store/useSseStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { expiringLogin } from '@/lib/shared/connectLogin';
 import { createConnectScope, resolveSseConnect } from '@/lib/shared/connectSpec';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { useActiveRequest, useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { SseRequest } from '@/types';
-import SseAssembledOutput from './SseAssembledOutput';
-import SseEventTimeline from './SseEventTimeline';
+import SseCombinedText from './SseCombinedText';
+import SseEventLog from './SseEventLog';
 import SseScriptsBar from './SseScriptsBar';
-import SseStatsRow from './SseStatsRow';
 import SseUrlBar from './SseUrlBar';
 
 const EMPTY_SUMMARY = createSseStreamSummary();
@@ -42,16 +48,46 @@ export function countSseOptions(request: SseRequest): number {
   );
 }
 
+function prettyData(data: string): string {
+  try {
+    return reformatJsonLossless(data, 2);
+  } catch {
+    return data;
+  }
+}
+
+/** One event in full: the log cuts its data to a line. */
+function SseEventDetail({ entry, onClose }: { entry: SseLogEntry; onClose: () => void }) {
+  const isEvent = entry.kind === 'event';
+  const text = isEvent ? prettyData(entry.data) : entry.message;
+  return (
+    <LogDetail
+      label="Selected event"
+      onClose={onClose}
+      copyText={text}
+      meta={
+        <>
+          {isEvent && (
+            <span className="min-w-0 truncate font-mono text-sp-text">{entry.event}</span>
+          )}
+          <span className={PHONE_ONLY}>{formatClockTime(entry.timestamp)}</span>
+          {isEvent && entry.lastEventId && (
+            <span className="min-w-0 truncate">
+              ID <span className="font-mono">{entry.lastEventId}</span>
+            </span>
+          )}
+        </>
+      }
+    >
+      <LogPayload>{text}</LogPayload>
+    </LogDetail>
+  );
+}
+
 /**
- * SSE view — Spatial Depth redesign.
- *
- * Layout:
- *   UrlBar
- *   StatsRow
- *   ┌────────────────────────────┐ ┌────────────────────┐
- *   │ Event timeline (flex: 1.4) │ │ Assembled output   │
- *   │                            │ │                    │
- *   └────────────────────────────┘ └────────────────────┘
+ * SSE view: target bar, the shared stream log, the scripts bar. Beside the log
+ * sits the selected event or, for a stream that sends text piece by piece, the
+ * combined text.
  *
  * Request config (url, headers, params, auth, event filter, reconnect on
  * resume) lives on the active tab's `SseRequest` and is edited through
@@ -101,7 +137,13 @@ export default function SseClient() {
   // Streams keep running while their tab is in the background; closing the
   // tab stops them (sseProtocol.connectionLifecycle).
 
-  const [headersOpen, setHeadersOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedFor, setSelectedFor] = useState(activeConnectionId);
+  if (selectedFor !== activeConnectionId) {
+    setSelectedFor(activeConnectionId);
+    setSelectedId(null);
+  }
   const [codeOpen, setCodeOpen] = useState(false);
   const cleartextGuard = useCleartextCredentialsGuard();
 
@@ -109,9 +151,7 @@ export default function SseClient() {
   // when it ends, even if its tab is in the background by then.
   useConnectionStatusAnnouncements('Event stream', active?.status);
 
-  const isConnected = active?.status === 'connected';
-  const isConnecting = active?.status === 'connecting' || active?.status === 'reconnecting';
-  const isStreaming = isConnected || isConnecting;
+  const isStreaming = active !== null && active.status !== 'disconnected';
 
   /** The connect spec once it resolves and any cleartext prompt is accepted. */
   const confirmedSpec = async () => {
@@ -170,19 +210,16 @@ export default function SseClient() {
     sseManager.disconnect(active.id);
   };
 
-  const derived = useMemo(() => getSseSummaryView(summary), [summary]);
   // A filter restored from a saved request must stay selectable before any
   // matching event has arrived.
   const eventNames = useMemo(
     () =>
-      eventNameFilter !== 'all' && !derived.eventNames.includes(eventNameFilter)
-        ? [eventNameFilter, ...derived.eventNames]
-        : derived.eventNames,
-    [derived.eventNames, eventNameFilter]
+      eventNameFilter !== 'all' && !summary.eventNames.includes(eventNameFilter)
+        ? [eventNameFilter, ...summary.eventNames]
+        : summary.eventNames,
+    [summary.eventNames, eventNameFilter]
   );
 
-  const resumeId = useId();
-  const autoReconnectId = useId();
   const unresolvedVariables = useUnresolvedVariables(
     request
       ? [
@@ -199,21 +236,22 @@ export default function SseClient() {
 
   sendShortcut.current = !isStreaming && request.url.trim() ? handleConnect : null;
 
-  // Headers / auth / resume options; when open they get a resizable pane
-  // above the log instead of pushing it down.
+  const selected = active.log.find((entry) => entry.id === selectedId) ?? null;
+
   // Keyed per tab: an open bulk edit or auth draft must not follow to another one.
-  const configPanel = (
-    <Floater key={activeTabId} radius="panel" className="h-full overflow-auto p-3">
-      <KeyValueTable
-        items={request.headers}
-        onChange={(headers) => update({ headers })}
-        itemLabel="header"
-        addLabel="Add header"
-        resolvesVariables="request"
-        httpHeaders
-      />
-      <div className="pt-3 mt-3 border-t border-sp-line">
-        <h3 className="sp-label mb-2">Query params</h3>
+  const options = (
+    <OptionsPane key={activeTabId}>
+      <OptionSection title="Headers">
+        <KeyValueTable
+          items={request.headers}
+          onChange={(headers) => update({ headers })}
+          itemLabel="header"
+          addLabel="Add header"
+          resolvesVariables="request"
+          httpHeaders
+        />
+      </OptionSection>
+      <OptionSection title="Query params">
         <KeyValueTable
           items={request.params}
           onChange={(params) => update({ params })}
@@ -221,106 +259,87 @@ export default function SseClient() {
           addLabel="Add param"
           resolvesVariables="request"
         />
-      </div>
-      <div className="pt-3 mt-3 border-t border-sp-line">
-        <h3 className="sp-label mb-2">Auth</h3>
+      </OptionSection>
+      <OptionSection title="Auth">
         <AuthTab
           request={request}
           onChange={(auth) => update({ auth })}
           protocol="sse"
           ariaLabel="SSE authentication type"
-          className="rounded-sp-card border border-sp-line"
         />
-      </div>
-      <div className="flex items-center gap-2 pt-3 mt-3 border-t border-sp-line">
-        <Switch
-          id={resumeId}
-          checked={request.reconnectOnResume ?? true}
-          onCheckedChange={(reconnectOnResume) => update({ reconnectOnResume })}
-        />
-        <Label htmlFor={resumeId} className="text-sp-11 text-sp-muted">
-          Reconnect on resume (Last-Event-ID)
-        </Label>
-      </div>
-      <div className="flex items-center gap-2 pt-2">
-        <Switch
-          id={autoReconnectId}
+      </OptionSection>
+      <div>
+        <OptionToggle
+          label="Auto-reconnect"
           checked={request.autoReconnect ?? true}
-          onCheckedChange={(autoReconnect) => update({ autoReconnect })}
+          onChange={(autoReconnect) => update({ autoReconnect })}
         />
-        <Label htmlFor={autoReconnectId} className="text-sp-11 text-sp-muted">
-          Auto-reconnect (honours server retry)
-        </Label>
+        <OptionToggle
+          label="Resume after the last event ID"
+          help="A reconnect sends the last ID it saw in the Last-Event-ID header, so the server can send only what was missed."
+          checked={request.reconnectOnResume ?? true}
+          onChange={(reconnectOnResume) => update({ reconnectOnResume })}
+        >
+          {active.lastEventId && (
+            <span className="min-w-0 truncate font-mono text-sp-muted">{active.lastEventId}</span>
+          )}
+        </OptionToggle>
       </div>
-    </Floater>
+    </OptionsPane>
   );
 
-  const logPanel = (
-    <div className="flex min-h-0 flex-1 flex-col gap-pane h-full">
-      <SseStatsRow
-        status={active.status}
-        events={derived.eventCount}
-        bytes={derived.bytes}
-        tokens={derived.tokenCount}
-        lastEventId={active.lastEventId}
-        avgGapMs={derived.avgGapMs}
-        reconnects={active.reconnectAttempts}
-      />
-
-      <div className="flex-1 min-h-0 grid gap-pane grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
-        <SseEventTimeline
-          log={filtered}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          eventNameFilter={eventNameFilter}
-          onEventNameFilterChange={(v) =>
-            update(v === 'all' ? { eventFilter: undefined } : { eventFilter: [v] })
-          }
-          eventNames={eventNames}
-          onClearLog={() => clearLog(active.id)}
-          exportName={sseExportName(request.url)}
-          droppedCount={active.droppedCount}
-        />
-        <div className="flex flex-col gap-pane min-h-0 max-sm:min-h-[420px] short:min-h-[420px]">
-          <SseAssembledOutput
-            text={derived.assembledText}
-            progress={derived.progress}
-            phases={derived.phases}
-            isStreaming={isStreaming}
-          />
-        </div>
-      </div>
-    </div>
+  const log = (
+    <SseEventLog
+      log={filtered}
+      total={active.log.length}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      eventNameFilter={eventNameFilter}
+      onEventNameFilterChange={(v) =>
+        update(v === 'all' ? { eventFilter: undefined } : { eventFilter: [v] })
+      }
+      eventNames={eventNames}
+      onClearLog={() => clearLog(active.id)}
+      selectedId={selectedId}
+      onSelect={setSelectedId}
+      exportName={sseExportName(request.url)}
+      droppedCount={active.droppedCount}
+    />
   );
 
   return (
-    <div className="flex flex-col h-full gap-pane overflow-hidden bg-transparent px-pane pb-pane pt-1">
+    <div className="flex h-full flex-col gap-pane overflow-hidden bg-transparent px-pane pb-pane pt-1 short:overflow-y-auto">
       <cleartextGuard.Dialog />
-      <div className="shrink-0">
-        <SseUrlBar
-          url={request.url}
-          onUrlChange={(url) => update({ url })}
-          isStreaming={isConnected}
-          isConnecting={isConnecting}
-          onStream={() => void handleConnect()}
-          onStop={handleDisconnect}
-          optionCount={countSseOptions(request)}
-          headersOpen={headersOpen}
-          onToggleHeaders={() => setHeadersOpen((s) => !s)}
-          onCode={() => setCodeOpen(true)}
-          unresolvedVariables={unresolvedVariables}
-        />
-      </div>
+      <SseUrlBar
+        url={request.url}
+        onUrlChange={(url) => update({ url })}
+        status={active.status}
+        reconnectAttempts={active.reconnectAttempts}
+        onConnect={() => void handleConnect()}
+        onDisconnect={handleDisconnect}
+        optionCount={countSseOptions(request)}
+        optionsOpen={optionsOpen}
+        onToggleOptions={() => setOptionsOpen((open) => !open)}
+        onCode={() => setCodeOpen(true)}
+        unresolvedVariables={unresolvedVariables}
+      />
       <SseCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
 
-      {headersOpen ? (
-        <StreamSplit
-          config={<div className="h-full pb-1">{configPanel}</div>}
-          log={<div className="h-full pt-1">{logPanel}</div>}
-        />
-      ) : (
-        logPanel
-      )}
+      <StreamSplit
+        config={optionsOpen && options}
+        log={
+          <StreamPanes
+            log={log}
+            detail={
+              selected ? (
+                <SseEventDetail entry={selected} onClose={() => setSelectedId(null)} />
+              ) : (
+                summary.combinedText && <SseCombinedText text={summary.combinedText} />
+              )
+            }
+          />
+        }
+      />
       <Floater radius="panel" className="shrink-0 overflow-hidden [&>div]:border-t-0">
         <SseScriptsBar
           request={request}

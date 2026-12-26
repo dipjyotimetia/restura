@@ -39,7 +39,7 @@ describe('prettifyQuery', () => {
   it('skips a query with comments and tells the user why', () => {
     expect(prettifyQuery('# hi\n{ a }')).toBeNull();
     expect(toast.info).toHaveBeenCalledWith(
-      'Prettify skipped',
+      'Query not formatted',
       expect.objectContaining({ description: expect.stringContaining('# comments') })
     );
   });

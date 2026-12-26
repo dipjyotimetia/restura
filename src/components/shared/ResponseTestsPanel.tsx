@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
+import type { SubTab } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import type { ResponseVariableOutcome, ScriptResult } from '@/types';
 
@@ -24,34 +25,26 @@ function scriptErrors(result: ScriptResult | undefined): string[] {
 
 type SendScripts = { preRequest?: ScriptResult; test?: ScriptResult } | null | undefined;
 
-/** Whether the pre-request or the test script itself failed, not just an assertion. */
-export function scriptsFailed(scripts: SendScripts): boolean {
-  return scriptErrors(scripts?.preRequest).length + scriptErrors(scripts?.test).length > 0;
-}
-
-/** Whether a script or one of its tests failed. */
-export function testsFailed(scripts: SendScripts): boolean {
-  return (
-    scriptsFailed(scripts) || (scripts?.test?.tests ?? []).some((t) => !t.passed && !t.skipped)
-  );
-}
-
-/** The Tests tab's badge: "Error" when either script failed, else passed/total. */
-export function testsBadge(scripts: SendScripts): string | undefined {
-  const failed = scriptsFailed(scripts);
+/**
+ * What the Tests tab says while it is closed: how many tests failed, "Error" when
+ * a script itself failed, or a plain mark when there is something to read.
+ */
+export function testsTab(
+  scripts: SendScripts
+): Partial<Pick<SubTab<string>, 'badge' | 'badgeFailed' | 'dot' | 'title'>> {
   const tests = scripts?.test?.tests ?? [];
-  const count = `${tests.filter((t) => t.passed).length}/${tests.length}`;
-  if (failed) return tests.length > 0 ? `${count} · Error` : 'Error';
-  return tests.length > 0 ? count : undefined;
+  const failed = tests.filter((t) => !t.passed && !t.skipped).length;
+  if (failed > 0) return { badge: `${failed} failed`, badgeFailed: true };
+  if (scriptErrors(scripts?.preRequest).length + scriptErrors(scripts?.test).length > 0) {
+    return { badge: 'Error', badgeFailed: true };
+  }
+  return tests.length > 0 ? { dot: true, title: 'Tests passed' } : {};
 }
 
 function ScriptErrorCard({ title, errors }: { title: string; errors: string[] }) {
   if (errors.length === 0) return null;
   return (
-    <div
-      role="alert"
-      className="rounded-sp-card border border-danger/40 bg-danger/10 p-3 text-sp-12"
-    >
+    <div role="alert" className="rounded-sp-card bg-danger/10 p-3 text-sp-12">
       <p className="font-medium text-danger">{title}</p>
       {[...new Set(errors)].map((err) => (
         <p key={err} className="font-mono text-sp-muted whitespace-pre-wrap break-words">
@@ -136,29 +129,22 @@ export function ResponseTestsPanel({ result, preRequest }: ResponseTestsPanelPro
     outcomes.length === 0
   ) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-1 text-center px-6">
-        <p className="text-sp-12 text-sp-text">No tests ran for this response</p>
-        <p className="text-sp-12 text-sp-dim">
-          Add assertions in the request's Scripts tab, e.g.{' '}
-          <code className="font-mono">pm.test('status is 200', …)</code>
-        </p>
-      </div>
+      <p className="flex h-full items-center justify-center px-6 text-sp-12 text-sp-muted">
+        No tests ran for this response
+      </p>
     );
   }
 
   // A `pm.test(name)` with no callback is skipped (Postman): neither passed nor failed.
-  const skipped = tests.filter((t) => t.skipped).length;
-  const passed = tests.filter((t) => t.passed && !t.skipped).length;
-  const failed = tests.length - passed - skipped;
+  const failed = tests.filter((t) => !t.passed && !t.skipped).length;
 
   return (
     <div className="h-full overflow-auto p-3 space-y-3">
       <ScriptErrorCard title="Pre-request script error" errors={preErrors} />
       <ScriptLogList title="Pre-request script logs" logs={preLogs} />
-      {tests.length > 0 && (
-        <p className="text-sp-12 text-sp-muted" aria-live="polite">
-          {passed} passed{failed > 0 && `, ${failed} failed`}
-          {skipped > 0 && `, ${skipped} skipped`} · {tests.length} total
+      {failed > 0 && (
+        <p className="text-sp-12 text-danger" aria-live="polite">
+          {failed} of {tests.length} failed
         </p>
       )}
       {outcomes.length > 0 && <ResponseVariableList outcomes={outcomes} />}

@@ -253,7 +253,7 @@ export function useCollectionRun() {
     )
       .then((result: CollectionRunResult) => {
         // Persist any run that produced results even after the dialog closed
-        // ("Stop & close" unmounts before the aborted run settles); the
+        // ("Stop and close" unmounts before the aborted run settles); the
         // isCurrent guard only protects UI state and toasts.
         if (isCurrent() || result.requests.length > 0) {
           useCollectionRunStore.getState().addRun(result);

@@ -71,7 +71,7 @@ export const HTTP_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop "Allow private IPs" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost)',
+      'Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop "Allow private network addresses" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost)',
   },
   'http.redirects.otherSiteCookies': {
     label: 'Stored cookies of another site on a redirect to it',

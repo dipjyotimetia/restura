@@ -20,12 +20,12 @@ test.describe('Desktop AI chat (local OpenAI-compatible provider)', () => {
     await drawer.getByRole('combobox').first().click();
     await page.getByRole('option', { name: /OpenAI-compatible/i }).click();
     await drawer.getByPlaceholder('http://localhost:11434').fill(servers.http.url);
-    await drawer.getByPlaceholder(/local model id/).fill('mock-model');
+    await drawer.getByLabel('Model', { exact: true }).fill('mock-model');
     await drawer.getByRole('button', { name: 'Save local provider' }).click();
     await page.getByRole('button', { name: 'Close settings' }).click();
 
     try {
-      await page.getByRole('button', { name: 'Toggle AI chat' }).click();
+      await page.getByRole('button', { name: 'Toggle AI assistant' }).click();
       const composer = page.getByPlaceholder(/Ask about/i);
       await expect(composer).toBeEnabled({ timeout: 10_000 });
       await composer.fill('hello');
@@ -36,7 +36,7 @@ test.describe('Desktop AI chat (local OpenAI-compatible provider)', () => {
     } finally {
       // Close the panel so it doesn't bleed into later specs in the shared window.
       await page
-        .getByRole('button', { name: 'Toggle AI chat' })
+        .getByRole('button', { name: 'Toggle AI assistant' })
         .click()
         .catch(() => {});
     }

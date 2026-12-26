@@ -1,10 +1,8 @@
 import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
-import { RefreshCw, Server } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -12,10 +10,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Floater } from '@/components/ui/spatial';
 import type { ProviderConnectionDraft } from '../lib/providerConnection';
 import { PROVIDER_DEFAULT_BASE, providerRequiresApiKey } from '../lib/providerPolicy';
 import type { AiLabProviderConfig } from '../types';
+import { FieldLabel } from './FieldLabel';
 
 export const PROVIDER_OPTIONS: Array<{
   value: Provider;
@@ -71,7 +69,7 @@ export function ConnectProviderEditor({
     const name = label.trim();
     const resolvedBaseUrl = baseUrl.trim() || PROVIDER_DEFAULT_BASE[provider];
     if (!name) {
-      toast.error('Give this provider a recognizable name.');
+      toast.error('Enter a name for the provider.');
       return;
     }
     if (!resolvedBaseUrl) {
@@ -79,7 +77,7 @@ export function ConnectProviderEditor({
       return;
     }
     if (providerRequiresApiKey(provider) && !apiKey.trim()) {
-      toast.error(`${selectedProvider.label} requires an API key before it can run models.`);
+      toast.error(`${selectedProvider.label} needs an API key.`);
       return;
     }
     if (await onConnect({ provider, label: name, baseUrl: resolvedBaseUrl, apiKey })) {
@@ -89,17 +87,9 @@ export function ConnectProviderEditor({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="mb-3 space-y-3 p-3">
-      <div>
-        <h3 className="text-sp-12 font-semibold text-sp-text">Connect a provider</h3>
-        <p className="mt-0.5 text-sp-11 text-sp-muted">
-          Restura tests the connection and imports its models before saving.
-        </p>
-      </div>
+    <div className="mb-3 space-y-4 rounded-sp-card bg-sp-surface-lo p-3">
       <div className="space-y-1.5">
-        <Label htmlFor="ailab-provider-type" className="sp-label">
-          Type
-        </Label>
+        <FieldLabel htmlFor="ailab-provider-type">Provider</FieldLabel>
         <Select value={provider} onValueChange={(value) => onProviderChange(value as Provider)}>
           <SelectTrigger id="ailab-provider-type">
             <SelectValue />
@@ -114,21 +104,17 @@ export function ConnectProviderEditor({
         </Select>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="ailab-provider-name" className="sp-label">
-          Name
-        </Label>
+        <FieldLabel htmlFor="ailab-provider-name">Name</FieldLabel>
         <Input
           id="ailab-provider-name"
           value={label}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="e.g. Local Ollama"
+          placeholder="Local Ollama"
         />
       </div>
       {(selectedProvider.needsBaseUrl || isLocalProvider(provider)) && (
         <div className="space-y-1.5">
-          <Label htmlFor="ailab-provider-baseurl" className="sp-label">
-            Base URL
-          </Label>
+          <FieldLabel htmlFor="ailab-provider-baseurl">Base URL</FieldLabel>
           <Input
             id="ailab-provider-baseurl"
             value={baseUrl}
@@ -138,28 +124,24 @@ export function ConnectProviderEditor({
         </div>
       )}
       <div className="space-y-1.5">
-        <Label htmlFor="ailab-provider-key" className="sp-label">
-          API key {providerRequiresApiKey(provider) ? '' : '(optional)'}
-        </Label>
+        <FieldLabel htmlFor="ailab-provider-key">
+          {providerRequiresApiKey(provider) ? 'API key' : 'API key (optional)'}
+        </FieldLabel>
         <Input
           id="ailab-provider-key"
           type="password"
           value={apiKey}
           onChange={(event) => setApiKey(event.target.value)}
           placeholder={
-            isLocalProvider(provider)
-              ? 'Usually not required'
-              : provider === 'huggingface'
-                ? 'hf_…'
-                : provider === 'bedrock'
-                  ? 'Bedrock API key, or {"accessKeyId":…,"secretAccessKey":…}'
-                  : providerRequiresApiKey(provider)
-                    ? 'Required'
-                    : 'sk-…'
+            provider === 'huggingface'
+              ? 'hf_…'
+              : provider === 'bedrock'
+                ? 'Bedrock API key, or {"accessKeyId":…,"secretAccessKey":…}'
+                : undefined
           }
         />
         <p className="text-sp-11 text-sp-muted">
-          Stored in your OS keychain after connection succeeds.
+          Saved in your OS keychain once the connection works.
         </p>
       </div>
       <Button
@@ -169,14 +151,9 @@ export function ConnectProviderEditor({
         disabled={connecting}
         onClick={() => void connect()}
       >
-        {connecting ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Server className="h-3.5 w-3.5" />
-        )}
-        {connecting ? 'Connecting and discovering…' : 'Connect & save'}
+        {connecting ? 'Connecting…' : 'Connect provider'}
       </Button>
-    </Floater>
+    </div>
   );
 }
 
@@ -201,28 +178,39 @@ export function EditProviderCredentials({
   useEffect(() => nameRef.current?.focus(), []);
 
   return (
-    <div className="mt-2 space-y-2 border-t border-sp-line pt-2">
-      <Input
-        ref={nameRef}
-        value={draft.label}
-        aria-label="Provider name"
-        onChange={(event) => setDraft({ ...draft, label: event.target.value })}
-      />
-      <Input
-        value={draft.baseUrl}
-        aria-label="Provider base URL"
-        placeholder={PROVIDER_DEFAULT_BASE[config.provider] || 'https://…'}
-        onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
-      />
-      <Input
-        type="password"
-        value={draft.apiKey}
-        aria-label="Replace API key"
-        placeholder={config.apiKeyHandleId ? 'Leave blank to keep current key' : 'New API key'}
-        onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}
-      />
+    <div className="mt-3 space-y-3">
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor={`provider-name-${config.id}`}>Provider name</FieldLabel>
+        <Input
+          id={`provider-name-${config.id}`}
+          ref={nameRef}
+          value={draft.label}
+          onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor={`provider-url-${config.id}`}>Provider base URL</FieldLabel>
+        <Input
+          id={`provider-url-${config.id}`}
+          value={draft.baseUrl}
+          placeholder={PROVIDER_DEFAULT_BASE[config.provider] || 'https://…'}
+          onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor={`provider-key-${config.id}`}>
+          {config.apiKeyHandleId ? 'Replace API key' : 'API key'}
+        </FieldLabel>
+        <Input
+          id={`provider-key-${config.id}`}
+          type="password"
+          value={draft.apiKey}
+          placeholder={config.apiKeyHandleId ? 'Leave empty to keep the current key' : undefined}
+          onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}
+        />
+      </div>
       <div className="flex gap-1">
-        <Button size="sm" disabled={saving} onClick={() => onSave(draft)}>
+        <Button size="sm" variant="outline" disabled={saving} onClick={() => onSave(draft)}>
           {saving ? 'Saving…' : 'Save changes'}
         </Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>

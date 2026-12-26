@@ -30,7 +30,7 @@ export function openCollectionItem(item: CollectionItem): boolean {
     opening.add(item.id);
     openBrokerPreset(item.id, item.request)
       .catch(() => {
-        toast.error('Could not open the preset — its saved credentials could not be read');
+        toast.error('Could not open the request: its saved credentials could not be read');
       })
       .finally(() => opening.delete(item.id));
     return true;

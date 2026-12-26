@@ -48,7 +48,8 @@ describe('RequestSettingsEditor — HTTP version', () => {
     const trigger = screen.getByRole('combobox', { name: /http version/i });
     expect(trigger).toBeDisabled();
     expect(trigger).toHaveTextContent(/auto/i);
-    expect(screen.getByText(/runtime negotiates the protocol/i)).toBeInTheDocument();
+    const badge = screen.getByRole('button', { name: 'Desktop only feature' });
+    expect(badge.closest('section')).toContainElement(trigger);
   });
 
   it('desktop: enabled and reflects the stored preference', () => {

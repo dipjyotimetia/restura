@@ -55,12 +55,12 @@ describe('CaptureImportListener', () => {
       deliver?.(doc(3));
     });
 
-    expect(screen.getByText(/session with 1 request/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
-    expect(await screen.findByText(/session with 2 request/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(await screen.findByText(/session with 3 request/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(screen.getByText(/sent 1 request\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import session' }));
+    expect(await screen.findByText(/sent 2 requests/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard session' }));
+    expect(await screen.findByText(/sent 3 requests/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import session' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(useCollectionStore.getState().collections.map((c) => c.name)).toEqual([
       'Capture 1',

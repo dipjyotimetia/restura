@@ -44,7 +44,7 @@ import { UnappliedAuthNotice } from './UnappliedAuthNotice';
 
 // Desktop denies renderer popups, so the redirect can never be captured there.
 const AUTH_CODE_DESKTOP_MESSAGE =
-  'Authorization Code sign-in is not available in the desktop app yet. Use another grant type or paste an access token below.';
+  'The desktop app can’t sign in with an authorization code yet. Use another grant type or paste an access token below.';
 
 type OAuth2Settings = NonNullable<AuthConfig['oauth2']>;
 
@@ -154,7 +154,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
     if (!auth.oauth2) return;
     const oauth = auth.oauth2;
     if (!oauth.grantType || !oauth.tokenUrl || !oauth.clientId) {
-      setTokenError('Client ID, Token URL, and Grant Type are required');
+      setTokenError('Enter a client ID and a token URL');
       return;
     }
     if (authCodeUnavailable) return;
@@ -280,7 +280,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
     <div className="space-y-4">
       <div>
         <label htmlFor="auth-oauth2-grant-type" className="text-sm font-medium mb-2 block">
-          Grant Type
+          Grant type
         </label>
         <Select
           value={grantType}
@@ -292,10 +292,10 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="authorization_code">Authorization Code (PKCE)</SelectItem>
-            <SelectItem value="client_credentials">Client Credentials</SelectItem>
+            <SelectItem value="authorization_code">Authorization code (PKCE)</SelectItem>
+            <SelectItem value="client_credentials">Client credentials</SelectItem>
             <SelectItem value="password">Password</SelectItem>
-            <SelectItem value="device_code">Device Code</SelectItem>
+            <SelectItem value="device_code">Device code</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -309,18 +309,16 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
           onChange={(event) =>
             onChange({ ...auth, oauth2: { ...oauth2!, clientId: event.target.value } })
           }
-          placeholder="Enter client ID"
         />
       </div>
       <div>
         <label htmlFor="auth-oauth2-client-secret" className="text-sm font-medium mb-2 block">
-          Client Secret
+          {grantType === 'authorization_code' ? 'Client secret (optional)' : 'Client secret'}
         </label>
         <SecretInput
           id="auth-oauth2-client-secret"
           value={oauth2?.clientSecret}
           onChange={(clientSecret) => onChange({ ...auth, oauth2: { ...oauth2!, clientSecret } })}
-          placeholder="Enter client secret (optional for PKCE)"
           storageLabel="oauth2.clientSecret"
         />
       </div>
@@ -329,7 +327,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
           htmlFor="auth-oauth2-client-authentication"
           className="text-sm font-medium mb-2 block"
         >
-          Client Authentication
+          Client authentication
         </label>
         <Select
           value={oauth2?.clientAuthentication ?? 'body'}
@@ -345,7 +343,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="body">Send in the request body</SelectItem>
-            <SelectItem value="basic">Send as Basic Auth header</SelectItem>
+            <SelectItem value="basic">Send as Basic auth header</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -371,7 +369,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
             htmlFor="auth-oauth2-device-authorization-url"
             className="text-sm font-medium mb-2 block"
           >
-            Device Authorization URL
+            Device authorization URL
           </label>
           <Input
             id="auth-oauth2-device-authorization-url"
@@ -442,7 +440,6 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
               onChange={(event) =>
                 onChange({ ...auth, oauth2: { ...oauth2!, username: event.target.value } })
               }
-              placeholder="Username"
             />
           </div>
           <div>
@@ -453,7 +450,6 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
               id="auth-oauth2-password"
               value={oauth2?.password}
               onChange={(password) => onChange({ ...auth, oauth2: { ...oauth2!, password } })}
-              placeholder="Password"
               storageLabel="oauth2.password"
             />
           </div>
@@ -473,7 +469,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
         className="w-full"
       >
         {tokenLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-        {tokenLoading ? 'Getting Token...' : 'Get New Access Token'}
+        {tokenLoading ? 'Getting token…' : 'Get access token'}
       </Button>
       {deviceCodeInfo && (
         <DeviceCodeNotice info={deviceCodeInfo} onCancel={() => flowAbortRef.current?.abort()} />
@@ -485,7 +481,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       )}
       <div className="border-t border-border pt-4">
         <label htmlFor="auth-oauth2-access-token" className="text-sm font-medium mb-2 block">
-          Access Token
+          Access token
         </label>
         <SecretInput
           id="auth-oauth2-access-token"
@@ -497,7 +493,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       </div>
       <div>
         <label htmlFor="auth-oauth2-token-type" className="text-sm font-medium mb-2 block">
-          Token Type (optional)
+          Token type (optional)
         </label>
         <Input
           id="auth-oauth2-token-type"

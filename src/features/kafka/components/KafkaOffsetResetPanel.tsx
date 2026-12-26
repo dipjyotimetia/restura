@@ -1,15 +1,8 @@
-import { Eraser } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
+import { OPTION_GRID, OptionField, OptionSection } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import { type KafkaResetGroupOffsetsParams, kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import type {
   KafkaOffsetResetRow,
@@ -17,7 +10,9 @@ import type {
   KafkaOffsetResetTarget,
   KafkaPartitionLag,
 } from '../../../../electron/types/electron-api';
-import { partitionColor } from './shared';
+import { AdminTable } from './AdminTable';
+import { OptionSelect } from './OptionSelect';
+import { LabeledInput } from './shared';
 
 type AsyncResult = { ok: true } | { ok: false; error: string };
 type Run = <R extends AsyncResult>(action: () => Promise<R>) => Promise<R>;
@@ -29,11 +24,11 @@ const partitionKey = (o: { topic: string; partition: number }): string =>
 const ALL_TOPICS = '*';
 
 const TARGET_LABELS: Record<KafkaOffsetResetTarget, string> = {
-  earliest: 'earliest',
-  latest: 'latest',
-  specific: 'specific',
-  timestamp: 'to date/time',
-  shift: 'shift by ±N',
+  earliest: 'Earliest',
+  latest: 'Latest',
+  specific: 'Specific offsets',
+  timestamp: 'Date and time',
+  shift: 'Shift by records',
 };
 
 const SKIP_LABELS: Record<KafkaOffsetResetSkip['reason'], string> = {
@@ -42,9 +37,9 @@ const SKIP_LABELS: Record<KafkaOffsetResetSkip['reason'], string> = {
 };
 
 const NOTE_LABELS: Record<NonNullable<KafkaOffsetResetRow['note']>, string> = {
-  'timestamp-fallback-latest': 'no record at/after time → latest',
-  'clamped-earliest': 'clamped to earliest',
-  'clamped-latest': 'clamped to latest',
+  'timestamp-fallback-latest': 'No later record, moved to the latest',
+  'clamped-earliest': 'Stopped at the earliest',
+  'clamped-latest': 'Stopped at the latest',
 };
 
 interface Outcome {
@@ -75,6 +70,7 @@ export function KafkaOffsetResetPanel({
   run: Run;
   onChanged: () => Promise<void>;
 }) {
+  const uid = useId();
   const [scope, setScope] = useState('');
   const [to, setTo] = useState<KafkaOffsetResetTarget>('latest');
   // Keyed by `topic/partition` so edits never carry over between topics.
@@ -125,9 +121,9 @@ export function KafkaOffsetResetPanel({
     clearResults();
     setScope(value);
   };
-  const changeTarget = (value: string): void => {
+  const changeTarget = (value: KafkaOffsetResetTarget): void => {
     clearResults();
-    setTo(value as KafkaOffsetResetTarget);
+    setTo(value);
   };
 
   // Any input change invalidates a pending confirmation and a stale preview.
@@ -194,194 +190,168 @@ export function KafkaOffsetResetPanel({
     if (!result.ok) return;
     const count = result.deleted.reduce((sum, t) => sum + t.partitions.length, 0);
     const skippedNote =
-      result.skipped.length > 0 ? `; skipped ${result.skipped.length} on deleted topics` : '';
-    setDeletedNote(`Deleted committed offsets for ${count} partition(s)${skippedNote}.`);
+      result.skipped.length > 0
+        ? ` Skipped ${result.skipped.length} on topics that no longer exist.`
+        : '';
+    setDeletedNote(
+      `Deleted the committed offsets of ${count} partition${count === 1 ? '' : 's'}.${skippedNote}`
+    );
     await onChanged();
   };
 
   if (committedTopics.length === 0) return null;
-  const scopeLabel = allTopics ? 'all committed topics' : scope;
+  const scopeLabel = allTopics ? 'every committed topic' : `"${scope}"`;
+  const targets = (Object.keys(TARGET_LABELS) as KafkaOffsetResetTarget[]).filter(
+    (target) => !(allTopics && target === 'specific')
+  );
 
   return (
-    <div className="space-y-2 rounded-sp-btn border border-sp-line p-2">
-      <p className="text-xs sp-label">Reset offsets</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={scope} onValueChange={changeScope}>
-          <SelectTrigger className="h-8 w-44 text-xs font-mono" aria-label="Reset scope">
-            <SelectValue placeholder="topic" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_TOPICS} className="text-xs">
-              All committed topics
-            </SelectItem>
-            {committedTopics.map((t) => (
-              <SelectItem key={t} value={t} className="text-xs font-mono">
-                {t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={to} onValueChange={changeTarget}>
-          <SelectTrigger className="h-8 w-36 text-xs" aria-label="Reset target">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(TARGET_LABELS) as KafkaOffsetResetTarget[])
-              .filter((target) => !(allTopics && target === 'specific'))
-              .map((target) => (
-                <SelectItem key={target} value={target} className="text-xs">
-                  {TARGET_LABELS[target]}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+    <OptionSection
+      title="Reset offsets"
+      aside={
+        <HelpTip label="Reset offsets">
+          Offsets can be reset or deleted only while the group has no active members.
+        </HelpTip>
+      }
+    >
+      <div className={OPTION_GRID}>
+        <OptionField label="Topic" htmlFor={`${uid}-scope`}>
+          <OptionSelect
+            id={`${uid}-scope`}
+            value={scope}
+            onValueChange={changeScope}
+            options={[
+              { value: ALL_TOPICS, label: 'All committed topics' },
+              ...committedTopics.map((topic) => ({ value: topic, label: topic })),
+            ]}
+          />
+        </OptionField>
+        <OptionField label="Reset to" htmlFor={`${uid}-target`}>
+          <OptionSelect<KafkaOffsetResetTarget>
+            id={`${uid}-target`}
+            value={to}
+            onValueChange={changeTarget}
+            options={targets.map((value) => ({ value, label: TARGET_LABELS[value] }))}
+          />
+        </OptionField>
         {to === 'specific' &&
           scopePartitions.map((offset) => (
-            <Input
+            <LabeledInput
               key={offset.partition}
+              label={`Offset for partition ${offset.partition}`}
               value={specific[partitionKey(offset)] ?? ''}
-              onChange={(e) =>
-                setSpecific((current) => ({ ...current, [partitionKey(offset)]: e.target.value }))
+              onValueChange={(value) =>
+                setSpecific((current) => ({ ...current, [partitionKey(offset)]: value }))
               }
               inputMode="numeric"
-              placeholder={`P${offset.partition} offset`}
-              className="h-8 w-28 text-xs font-mono"
-              title={`Offset for partition ${offset.partition}`}
-              aria-label={`Offset for partition ${offset.partition}`}
             />
           ))}
         {to === 'timestamp' && (
-          <Input
+          <LabeledInput
+            label="Date and time"
+            help="Each partition moves to its first record at or after this time. Without one, it moves to the latest."
             type="datetime-local"
             step="1"
             value={dateTime}
-            onChange={(e) => setDateTime(e.target.value)}
-            className="h-8 w-52 text-xs font-mono"
-            title="Reset to the first record at or after this local date/time"
-            aria-label="Reset date/time"
+            onValueChange={setDateTime}
           />
         )}
         {to === 'shift' && (
-          <Input
+          <LabeledInput
+            label="Shift by"
+            help="Moves each committed offset by this many records, within the log. A partition with no committed offset is skipped."
             value={shift}
-            onChange={(e) => setShift(e.target.value)}
+            onValueChange={setShift}
             inputMode="numeric"
             placeholder="-100 or +50"
-            className="h-8 w-28 text-xs font-mono"
-            title="Move each committed offset by this many records (clamped to the log range)"
-            aria-label="Shift by"
           />
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void submitReset(true)}
-          disabled={busy || invalid}
-        >
-          Preview
-        </Button>
-        {confirm === 'reset' ? (
-          <div className="flex items-center gap-1.5">
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => void submitReset(false)}
-              disabled={busy}
-            >
-              {allTopics ? 'Confirm reset (all topics)' : `Confirm reset (${scope})`}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
+      </div>
+
+      <InlineConfirm
+        open={confirm === 'reset'}
+        onOpenChange={(open) => setConfirm(open ? 'reset' : null)}
+        title={`Reset the offsets of ${scopeLabel}?`}
+        confirmText="Reset offsets"
+        variant="destructive"
+        onConfirm={() => void submitReset(false)}
+      />
+      <InlineConfirm
+        open={confirm === 'delete'}
+        onOpenChange={(open) => setConfirm(open ? 'delete' : null)}
+        title={`Delete the committed offsets of ${scopeLabel}?`}
+        confirmText="Delete offsets"
+        variant="destructive"
+        onConfirm={() => void submitDelete()}
+      />
+      {!confirm && (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
+            onClick={() => void submitReset(true)}
+            disabled={busy || invalid}
+          >
+            Preview reset
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
             onClick={() => setConfirm('reset')}
             disabled={busy || invalid}
           >
-            Reset
+            Reset offsets
           </Button>
-        )}
-      </div>
-
-      {outcome && <OffsetOutcomeTable outcome={outcome} />}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {confirm === 'delete' ? (
-          <>
-            <Button size="sm" variant="destructive" onClick={submitDelete} disabled={busy}>
-              <Eraser className="h-3.5 w-3.5" /> Confirm delete offsets ({scopeLabel})
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
-              Cancel
-            </Button>
-          </>
-        ) : (
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => setConfirm('delete')}
             disabled={busy || !scope}
-            className="text-danger hover:text-danger/80"
+            className="ml-auto text-danger hover:text-danger"
           >
-            <Eraser className="h-3.5 w-3.5" /> Delete offsets
+            Delete offsets
           </Button>
-        )}
-        {deletedNote && <span className="text-sp-11 text-sp-muted">{deletedNote}</span>}
-      </div>
-      <p className="text-sp-11 text-sp-dim">
-        The group must be inactive (no members) to reset or delete committed offsets. Shift skips
-        partitions with no committed offset; a date/time with no later record resets to latest.
-      </p>
-    </div>
+        </div>
+      )}
+      {outcome && <OffsetOutcomeTable outcome={outcome} />}
+      {deletedNote && <p className="text-sp-12 text-sp-muted">{deletedNote}</p>}
+    </OptionSection>
   );
 }
 
 function OffsetOutcomeTable({ outcome }: { outcome: Outcome }) {
   return (
-    <div className="space-y-1" data-testid="kafka-offset-outcome">
-      <span className="text-sp-11 text-sp-muted">
-        {outcome.kind === 'preview' ? 'Preview (not applied)' : 'Applied'} —{' '}
-        {outcome.offsets.length} partition(s)
-        {outcome.skipped.length > 0 &&
-          `, ${outcome.skipped.length} skipped: ${outcome.skipped
-            .map((s) => `${s.topic}/P${s.partition} (${SKIP_LABELS[s.reason]})`)
-            .join(', ')}`}
-      </span>
+    <div className="space-y-1 text-sp-12" data-testid="kafka-offset-outcome">
+      <p className="text-sp-text">
+        {outcome.kind === 'preview' ? 'Preview. Nothing has changed yet.' : 'Offsets reset.'}
+      </p>
+      {outcome.skipped.map((skipped) => (
+        <p key={partitionKey(skipped)} className="text-warning">
+          Skipped {skipped.topic} partition {skipped.partition} ({SKIP_LABELS[skipped.reason]}).
+        </p>
+      ))}
       {outcome.offsets.length > 0 && (
-        <ScrollArea className="max-h-40">
-          <table className="w-full text-sp-11 font-mono tabular-nums">
-            <thead className="text-sp-dim">
-              <tr className="border-b border-sp-line">
-                <th className="px-2 py-1 text-left font-medium">Topic</th>
-                <th className="px-2 py-1 text-left font-medium">P</th>
-                <th className="px-2 py-1 text-right font-medium">Current</th>
-                <th className="px-2 py-1 text-right font-medium">New</th>
-                <th className="px-2 py-1 text-left font-medium">Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {outcome.offsets.map((row) => (
-                <tr
-                  key={`${row.topic}/${row.partition}`}
-                  className="border-b border-sp-line/60 last:border-0"
-                >
-                  <td className="px-2 py-1 text-sp-muted truncate" title={row.topic}>
-                    {row.topic}
-                  </td>
-                  <td className="px-2 py-1" style={{ color: partitionColor(row.partition) }}>
-                    P{row.partition}
-                  </td>
-                  <td className="px-2 py-1 text-right text-sp-muted">{row.previous ?? '—'}</td>
-                  <td className="px-2 py-1 text-right text-sp-text">{row.offset}</td>
-                  <td className="px-2 py-1 text-sp-dim">{row.note ? NOTE_LABELS[row.note] : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollArea>
+        <AdminTable
+          columns={[
+            { label: 'Topic' },
+            { label: 'Partition' },
+            { label: 'Current', numeric: true },
+            { label: 'New', numeric: true },
+            { label: 'Note' },
+          ]}
+          rows={outcome.offsets.map((row) => ({
+            key: partitionKey(row),
+            cells: [
+              <span key="topic" className="font-mono">
+                {row.topic}
+              </span>,
+              row.partition,
+              row.previous ?? 'None',
+              row.offset,
+              row.note ? NOTE_LABELS[row.note] : null,
+            ],
+          }))}
+        />
       )}
     </div>
   );

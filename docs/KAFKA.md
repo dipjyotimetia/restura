@@ -27,7 +27,7 @@ Both modes support read-committed isolation and real stream pause/resume. Live p
 
 Persisted v1 connections keep their earliest/latest choice during the v2 migration. The v3 migration adds `membership`. Connections whose group ID was changed from the generated `restura-<id8>` stay in group mode. Default-group connections move to browse, and a `committed` start becomes "last 50 per partition".
 
-“Freeze view” only freezes the renderer list. “Pause consumer” invokes the Kafka stream pause primitive.
+“Pause updates” only pauses the renderer list. “Pause consumer” invokes the Kafka stream pause primitive.
 
 ### Flow control (`electron/main/handlers/kafka/`)
 
@@ -48,7 +48,7 @@ Supported SASL mechanisms (all configured declaratively; the credential provider
 | `OAUTHBEARER` — static token | bearer token, optional extensions | No refresh; the session fails once the broker re-authenticates after the token expires. |
 | `OAUTHBEARER` — client credentials | token endpoint, client ID, client secret, optional scope + extensions | Main fetches the token (`client_secret_post`) and the library's token provider hook asks for it on every (re)authentication, including KIP-368 re-auth. The cached token is refreshed once less than max(30 s, 25 % of its lifetime) remains — the library re-authenticates at 0.8 × the session lifetime, so re-auth always presents a new token. Lifetime comes from `expires_in`, else the JWT `exp`, else 60 s. |
 | `AWS_MSK_IAM` | region + access key ID / secret access key / optional session token, **or** a named AWS profile | Sent as MSK's SASL/OAUTHBEARER variant: a SigV4-presigned `kafka-cluster:Connect` URL, valid 15 minutes or until the temporary credentials expire (whichever is sooner), re-signed under the same refresh rule. Requires `SASL_SSL` (the MSK IAM listener, port 9098). Signed by the shared Web Crypto SigV4 presigner (`shared/protocol/kafka-sasl-token.ts`, empty-body payload hash), which the CLI's Arazzo transport also uses; a parity test pins it to the AWS smithy signer. |
-| `GSSAPI` (Kerberos) | optional service name (default `kafka`) and client principal | **Not selectable in this build.** The authenticator (RFC 4752, 30 s overall timeout) is implemented in main, but it has not been tested against a Kerberos-enabled broker. The form shows the option disabled; an existing GSSAPI config is tried with the signed-in user's ticket. |
+| `GSSAPI` (Kerberos) | optional service name (default `kafka`) and client principal | **Not selectable in this build.** The authenticator (RFC 4752, 30 s overall timeout) is implemented in main, but it has not been tested against a Kerberos-enabled broker. The form offers it only on a connection that already uses it; that config is tried with the signed-in user's ticket. |
 
 ### SASL security controls
 
@@ -86,7 +86,7 @@ The UI does not expose dependency extension points that execute arbitrary code, 
 
 ## Broker guard
 
-Bootstrap brokers pass the Kafka broker guard (string check, then every DNS answer) before the connection opens. After that, every broker connection the client makes, including the brokers the cluster advertises in its metadata, is dialled through `guardedKafkaSocketFactory` (`electron/main/security/kafka-socket-factory.ts`), the `socketFactory` that `buildClientOptions` gives the Producer, Consumer, browse consumer and Admin clients. It repeats the string check on `host:port` and checks every A/AAAA answer in the dial's `lookup`, so neither an advertised broker nor a DNS answer that changes after the pre-flight reaches an unchecked address. Advertised brokers follow the same Settings → Security toggles as bootstrap brokers: a cluster that advertises loopback or private addresses needs **Allow localhost** or **Allow private / internal IPs**. `kafka-error-message.ts` appends the guard's reason and the setting to the library's wrapped connection error. See the [ADR 0006](adr/0006-electron-connection-and-dns-hardening.md) addendum of 2026-12-19.
+Bootstrap brokers pass the Kafka broker guard (string check, then every DNS answer) before the connection opens. After that, every broker connection the client makes, including the brokers the cluster advertises in its metadata, is dialled through `guardedKafkaSocketFactory` (`electron/main/security/kafka-socket-factory.ts`), the `socketFactory` that `buildClientOptions` gives the Producer, Consumer, browse consumer and Admin clients. It repeats the string check on `host:port` and checks every A/AAAA answer in the dial's `lookup`, so neither an advertised broker nor a DNS answer that changes after the pre-flight reaches an unchecked address. Advertised brokers follow the same Settings → Security toggles as bootstrap brokers: a cluster that advertises loopback or private addresses needs **Allow localhost** or **Allow private network addresses**. `kafka-error-message.ts` appends the guard's reason and the setting to the library's wrapped connection error. See the [ADR 0006](adr/0006-electron-connection-and-dns-hardening.md) addendum of 2026-12-19.
 
 Brokers are entered as `host:port`; IPv6 literals use brackets (`[2001:db8::10]:9093`, RFC 3986). The same guard applies to the address, so under a restrictive execution policy IPv6 loopback, ULA, link-local and IPv4-mapped literals are rejected like their IPv4 equivalents.
 

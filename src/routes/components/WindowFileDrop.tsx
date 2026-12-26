@@ -1,4 +1,3 @@
-import { FileDown } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { firstOfDropped } from '@/components/shared/lib/firstOfDropped';
 
@@ -89,9 +88,8 @@ export function WindowFileDrop({ onFile }: { onFile: (file: File) => void }) {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-6 animate-sp-fade-in"
     >
-      <div className="sp-overlay flex flex-col items-center gap-3 rounded-sp-window px-8 py-7 text-center text-sp-13 font-medium text-sp-text">
-        <FileDown className="size-6 text-sp-accent" />
-        Drop to import a collection, environment, or spec
+      <div className="sp-overlay rounded-sp-window px-8 py-7 text-center text-sp-13 font-medium text-sp-text">
+        Drop the file to import it
       </div>
     </div>
   );

@@ -141,7 +141,7 @@ function missingCredential(auth: AuthConfig, desktop: boolean): string | undefin
   const label = mcpAuthLabel(auth.type);
   const reentry = desktop
     ? ''
-    : ' Browser builds don’t store MCP credentials between sessions — re-enter it before connecting.';
+    : ' Browser builds don’t store MCP credentials between sessions. Enter it again before connecting.';
   if (auth.type === 'api-key' && !auth.apiKey?.key.trim()) {
     return 'API Key auth needs a header name.';
   }

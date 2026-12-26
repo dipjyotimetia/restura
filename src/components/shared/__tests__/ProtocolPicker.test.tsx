@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODE_DESCRIPTORS, MODES_IN_MENU_ORDER } from '@/features/registry/modes';
 import { focusUrlIfRequested, requestUrlFocus } from '@/lib/shared/urlFocus';
-import { PROTOCOL_OPTIONS, ProtocolButtonList, ProtocolPicker } from '../ProtocolPicker';
+import { PROTOCOL_OPTIONS, ProtocolPicker } from '../ProtocolPicker';
 
 const platform = vi.hoisted(() => ({ electron: true }));
 vi.mock('@/lib/shared/platform', async (importOriginal) => {
@@ -125,14 +125,16 @@ describe('ProtocolPicker', () => {
     platform.electron = false;
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    render(<ProtocolButtonList onSelect={onSelect} />);
-    const kafka = screen.getByRole('button', { name: /Kafka/ });
+    render(<ProtocolPicker onSelect={onSelect} trigger={<button type="button">Pick</button>} />);
+    await user.click(screen.getByRole('button', { name: 'Pick' }));
+    const kafka = screen.getByRole('menuitem', { name: /Kafka/ });
     expect(kafka).toHaveAttribute('aria-disabled', 'true');
-    expect(kafka).not.toBeDisabled();
+    expect(kafka).not.toHaveAttribute('data-disabled');
+    expect(kafka.getAttribute('aria-description')).toMatch(/desktop/i);
     expect(kafka).toHaveTextContent('Desktop only');
     await user.click(kafka);
     expect(onSelect).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /WebSocket/ }));
+    await user.click(screen.getByRole('menuitem', { name: /WebSocket/ }));
     expect(onSelect).toHaveBeenCalledWith('websocket');
   });
 });

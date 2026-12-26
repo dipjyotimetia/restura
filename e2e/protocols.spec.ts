@@ -61,15 +61,15 @@ test.describe('gRPC flow', () => {
     await switchMode(page, 'grpc');
 
     await expect(page.getByRole('textbox', { name: 'gRPC server URL' })).toBeVisible();
-    await expect(page.getByPlaceholder(/Service \(e\.g\./i)).toBeVisible();
-    await expect(page.getByPlaceholder(/Method \(e\.g\./i)).toBeVisible();
+    await expect(page.getByPlaceholder(/Service, e\.g\./i)).toBeVisible();
+    await expect(page.getByPlaceholder(/Method, e\.g\./i)).toBeVisible();
 
     const invoke = page.getByRole('button', { name: /Invoke gRPC method/i });
     await expect(invoke).toBeDisabled();
 
     await page.getByRole('textbox', { name: 'gRPC server URL' }).fill('grpc.example.com:443');
-    await page.getByPlaceholder(/Service \(e\.g\./i).fill('greet.v1.GreetService');
-    await page.getByPlaceholder(/Method \(e\.g\./i).fill('Greet');
+    await page.getByPlaceholder(/Service, e\.g\./i).fill('greet.v1.GreetService');
+    await page.getByPlaceholder(/Method, e\.g\./i).fill('Greet');
 
     // Invoke may stay disabled until a method is discovered/uploaded —
     // the important assertion is that filling fields didn't crash the UI.
@@ -80,6 +80,8 @@ test.describe('gRPC flow', () => {
 
   test('switches gRPC call type via dropdown', async ({ app: page }) => {
     await switchMode(page, 'grpc');
+    // The call type is a choice only until a schema sets it: load none.
+    await page.getByRole('textbox', { name: 'gRPC server URL' }).fill('');
 
     await page.getByRole('radio', { name: 'Server' }).click();
     await expect(page.getByRole('radio', { name: 'Server' })).toBeChecked();
@@ -102,11 +104,13 @@ test.describe('WebSocket flow', () => {
     await expect(connect).toBeEnabled();
 
     // Auto-reconnect is on by default.
+    await page.getByRole('button', { name: /^Options/ }).click();
     await expect(page.getByRole('switch', { name: 'Auto-reconnect' })).toBeChecked();
   });
 
   test('lets the user toggle auto-reconnect', async ({ app: page }) => {
     await switchMode(page, 'ws');
+    await page.getByRole('button', { name: /^Options/ }).click();
     const toggle = page.getByRole('switch', { name: 'Auto-reconnect' });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -118,13 +122,11 @@ test.describe('SSE flow', () => {
   test('shows event log controls', async ({ app: page }) => {
     await switchMode(page, 'sse');
 
-    // Start is disabled until URL is filled — clear the default echo URL first.
+    // Connect is disabled until URL is filled — clear the default echo URL first.
     await page.getByRole('textbox', { name: 'SSE endpoint URL' }).fill('');
-    await expect(page.getByRole('button', { name: 'Start SSE stream' })).toBeDisabled();
-    // No separate Stop button while disconnected — the URL bar swaps between
-    // Start/Stop rather than rendering both (the duplicate Stop control in the
-    // stats row was removed for this reason).
-    await expect(page.getByRole('button', { name: 'Stop SSE stream' })).not.toBeVisible();
-    await expect(page.getByText('Event timeline')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
+    // One button: it says Disconnect only while there is something to disconnect.
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).not.toBeVisible();
+    await expect(page.getByRole('log', { name: 'SSE events' })).toBeVisible();
   });
 });

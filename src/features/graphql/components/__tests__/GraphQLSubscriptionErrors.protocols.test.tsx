@@ -126,7 +126,7 @@ describe('subscription next-payload errors reach the panel on every protocol', (
       expect(messages.filter((m) => m.type === 'data')).toHaveLength(1);
 
       render(<GraphQLSubscriptionErrors messages={messages} tabId="t" />);
-      expect(screen.getByText('1 error in events')).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Subscription errors' })).toBeTruthy();
       expect(screen.getByText('tick exploded')).toBeTruthy();
       expect(screen.getByText('TICK_FAILED')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Show tick in response' })).toBeTruthy();

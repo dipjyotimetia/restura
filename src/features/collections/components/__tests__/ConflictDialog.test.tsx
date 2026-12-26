@@ -61,10 +61,10 @@ describe('ConflictDialog', () => {
   it('does not claim that a file changed when only edits were left unsaved', () => {
     const { rerender } = render(<ConflictDialog conflict={conflict} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'File changed on disk' })).toBeInTheDocument();
-    expect(screen.getByText('External version')).toBeInTheDocument();
+    expect(screen.getByText('Version on disk')).toBeInTheDocument();
     rerender(<ConflictDialog conflict={{ ...conflict, unsavedOnly: true }} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
-    expect(screen.queryByText('External version')).toBeNull();
+    expect(screen.queryByText('Version on disk')).toBeNull();
   });
 
   it('keeps the conflict open and toasts when saving the local version fails', async () => {
@@ -124,7 +124,7 @@ describe('ConflictDialog', () => {
     render(<ConflictDialog conflict={conflict} onClose={onClose} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
-    expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Load external' })).toBeDisabled();
 
     resolve({ success: true });

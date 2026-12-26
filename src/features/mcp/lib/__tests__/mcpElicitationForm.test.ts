@@ -25,7 +25,7 @@ describe('buildElicitationForm', () => {
         type: 'boolean',
         required: true,
         isComplex: false,
-        description: 'Confirm — Proceed?',
+        description: 'Confirm. Proceed?',
       },
       {
         name: 'tier',

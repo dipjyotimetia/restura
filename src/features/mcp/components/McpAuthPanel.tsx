@@ -155,9 +155,9 @@ export function McpAuthPanel({
         />
       )}
       {!editorAuth && !ownReason && (
-        <p className="text-sp-11 text-sp-muted font-mono" data-testid="mcp-auth-imported">
-          This request carries imported {auth.type} auth, sent as an Authorization header. Pick a
-          type above to replace it.
+        <p className="text-sp-12 text-sp-muted" data-testid="mcp-auth-imported">
+          This request has imported {auth.type} auth, sent as an Authorization header. Pick a type
+          above to replace it.
         </p>
       )}
       {inheritedReason && (
@@ -167,10 +167,10 @@ export function McpAuthPanel({
         />
       )}
       {auth.type !== 'none' && !oauthFlow && (
-        <p className="text-sp-11 text-sp-muted font-mono" data-testid="mcp-auth-storage-note">
+        <p className="text-sp-12 text-sp-muted" data-testid="mcp-auth-storage-note">
           {desktop
-            ? 'Store the credential in the OS keychain to keep it out of saved data — Restura resolves it at connect time.'
-            : 'The browser build doesn’t save this MCP request’s own credentials (auth token, credential headers) — re-enter them after a reload.'}
+            ? 'Store the credential in the OS keychain to keep it out of saved data.'
+            : 'The browser doesn’t save this request’s auth token or credential headers. Enter them again after a reload.'}
         </p>
       )}
     </div>

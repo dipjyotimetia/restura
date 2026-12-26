@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures/servers';
 import {
+  addRow,
   bodyTab,
   fillFirstMonacoEditor,
   headersTab,
@@ -53,14 +54,10 @@ test.describe('Real HTTP server', () => {
     await setUrl(page, `${servers.http.url}/echo`);
 
     await paramsTab(page).click();
-    await page.getByRole('button', { name: /Add row/i }).click();
-    await page.getByPlaceholder('key').first().fill('q');
-    await page.getByPlaceholder('value').first().fill('hello world');
+    await addRow(page, 'q', 'hello world');
 
     await headersTab(page).click();
-    await page.getByRole('button', { name: /Add row/i }).click();
-    await page.getByPlaceholder('key').first().fill('X-Test');
-    await page.getByPlaceholder('value').first().fill('yes');
+    await addRow(page, 'X-Test', 'yes');
 
     await sendButton(page).click();
     await expect(page.getByText('200', { exact: true }).first()).toBeVisible();

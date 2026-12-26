@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Sparkles } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import {
   CONFIGURE_AI_HINT,
   dispatchInlineAiAction,
@@ -30,19 +30,15 @@ export function AiActionsMenu({ className }: Props) {
         <button
           type="button"
           aria-label="AI actions"
-          title={
-            unconfigured
-              ? `AI actions — ${CONFIGURE_AI_HINT}`
-              : 'AI actions — propose a fix, tests, or docs you approve'
-          }
+          title={unconfigured ? CONFIGURE_AI_HINT : 'AI actions'}
           className={cn(
             'inline-flex items-center justify-center h-7 w-7 rounded-sp-btn text-sp-dim',
             'hover:text-sp-accent hover:bg-sp-hover transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)]',
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)]',
             className
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <Bot className="h-3.5 w-3.5" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -62,7 +58,7 @@ export function AiActionsMenu({ className }: Props) {
                 'data-[highlighted]:bg-sp-hover transition-colors'
               )}
             >
-              Configure an AI provider…
+              Set up an AI provider
             </DropdownMenu.Item>
           )}
           {INLINE_ACTIONS.map((action) => (

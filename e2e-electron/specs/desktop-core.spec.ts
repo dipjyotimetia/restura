@@ -11,7 +11,7 @@ import { expect, test } from '../fixtures/servers';
 async function openSse(page: Page, url: string): Promise<void> {
   await switchMode(page, 'sse');
   await page.getByPlaceholder('https://echo.restura.dev/sse').fill(url);
-  await page.getByRole('button', { name: 'Start SSE stream' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
 test.describe('Desktop core', () => {
@@ -27,7 +27,10 @@ test.describe('Desktop core', () => {
         .map((r) => r.headers['last-event-id']);
     await expect.poll(() => resumedFrom().length).toBeGreaterThanOrEqual(2);
     expect(resumedFrom().slice(0, 2)).toEqual([undefined, '3']);
-    await page.getByRole('button', { name: 'Stop SSE stream' }).first().click();
+    await page
+      .getByRole('button', { name: /^(Cancel|Disconnect)$/ })
+      .first()
+      .click();
   });
 
   test('SSE follows a redirect', async ({ app: page, servers }) => {
@@ -36,7 +39,7 @@ test.describe('Desktop core', () => {
       .poll(() => servers.http.requests().some((r) => r.path === '/stream/sse-comments'))
       .toBe(true);
     await page
-      .getByRole('button', { name: 'Stop SSE stream' })
+      .getByRole('button', { name: /^(Cancel|Disconnect)$/ })
       .first()
       .click({ timeout: 1_000 })
       .catch(() => {});
@@ -89,7 +92,7 @@ test.describe('Desktop core', () => {
   });
 });
 
-test('Clear all data reloads the app, and work done afterwards is kept', async () => {
+test('Delete all data reloads the app, and work done afterwards is kept', async () => {
   const { electronApp, page, userDataDir } = await launchApp();
   try {
     await page.getByRole('button', { name: 'New collection' }).click();
@@ -100,8 +103,8 @@ test('Clear all data reloads the app, and work done afterwards is kept', async (
     await page.getByRole('button', { name: 'Open settings' }).click();
     const settings = page.getByRole('dialog', { name: /settings/i });
     await settings.getByRole('button', { name: /^Data/ }).first().click();
-    await settings.getByRole('button', { name: /Clear all data/i }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: /clear/i }).click();
+    await settings.getByRole('button', { name: 'Delete all data', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete data' }).click();
     // A real reload drops the page's globals.
     await expect
       .poll(() =>

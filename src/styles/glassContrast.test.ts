@@ -4,16 +4,26 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * The panes are translucent, so what sits behind them is part of the text's
- * background. This composites pane + tint over the worst pixel of each backdrop
- * picture (darkest in light mode, brightest in dark mode) and checks WCAG 1.4.3
- * there. If you regenerate src/assets/glass-app-*.webp, update WORST.
+ * background. This composites pane + tint over the flat canvas (--sp-bg) and
+ * checks WCAG 1.4.3 there.
  */
 const css = readFileSync(resolve(__dirname, 'globals.css'), 'utf8');
 
 type Rgb = readonly [number, number, number];
 type Theme = 'light' | 'dark';
 
-const WORST: Record<Theme, Rgb> = { light: [204, 216, 251], dark: [16, 34, 80] };
+/** An opaque token, read from the stylesheet so the test follows it. */
+function opaque(token: string): Record<Theme, Rgb> {
+  const m = new RegExp(`${token}: light-dark\\(#([0-9a-f]{6}), #([0-9a-f]{6})\\);`).exec(css);
+  if (!m) throw new Error(`${token} is not a light-dark() pair of hex colours`);
+  const rgb = (hex: string): Rgb => [
+    Number.parseInt(hex.slice(0, 2), 16),
+    Number.parseInt(hex.slice(2, 4), 16),
+    Number.parseInt(hex.slice(4, 6), 16),
+  ];
+  return { light: rgb(m[1] as string), dark: rgb(m[2] as string) };
+}
+const CANVAS = opaque('--sp-bg');
 /** --sp-text in sRGB: oklch(18.9% .028 268) and oklch(95.8% .011 270). */
 const TEXT: Record<Theme, Rgb> = { light: [14, 19, 32], dark: [238, 241, 249] };
 
@@ -52,7 +62,8 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     const t = tint(name, theme);
     return over(t.rgb, t.alpha, bg);
   };
-  const pane = layer('--sp-pane', WORST[theme]);
+  const pane = layer('--sp-pane', CANVAS[theme]);
+  const overlay = opaque('--sp-overlay')[theme];
   const surfaces: Array<[string, Rgb]> = [
     ['pane', pane],
     ['raised card', layer('--sp-surface', pane)],
@@ -60,6 +71,8 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     ['well', layer('--sp-surface-lo', pane)],
     ['code well', layer('--sp-code', pane)],
     ['hovered row', layer('--sp-hover-bg', pane)],
+    ['overlay', overlay],
+    ['hovered row in an overlay', layer('--sp-hover-bg', overlay)],
   ];
 
   it.each(surfaces)('muted and dim text reach 4.5:1 on the %s', (_name, bg) => {
@@ -69,29 +82,41 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     }
   });
 
-  it.each(['--sp-pane', '--sp-overlay'])('%s is near-opaque, so nothing shows through', (name) => {
-    expect(tint(name, theme).alpha).toBeGreaterThanOrEqual(0.94);
+  it('panes are near-opaque', () => {
+    expect(tint('--sp-pane', theme).alpha).toBeGreaterThanOrEqual(0.94);
   });
 
-  it('muted text reaches 4.5:1 on the bare canvas (top bar, status bar)', () => {
-    const bg = WORST[theme];
+  it('muted text reaches 4.5:1 on the bare canvas (top bar, tab row)', () => {
+    const bg = CANVAS[theme];
     expect(
       ratio(over(TEXT[theme], textAlpha('--sp-text-muted', theme), bg), bg)
     ).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('status and method colours reach 4.5:1 on the pane', () => {
-    const tokens = [
-      ...css.matchAll(
-        /--color-((?:method|proto|success|warning|danger|info)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
-      ),
-    ];
-    expect(tokens.length).toBeGreaterThanOrEqual(20);
-    for (const m of tokens) {
-      const n = Number.parseInt((m[theme === 'light' ? 2 : 3] as string).slice(1), 16);
-      expect(ratio([(n >> 16) & 255, (n >> 8) & 255, n & 255], pane), m[1]).toBeGreaterThanOrEqual(
-        4.5
-      );
+  const colours = [
+    ...css.matchAll(
+      /--color-((?:method|proto|success|warning|danger|info)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
+    ),
+  ].map((m) => {
+    const n = Number.parseInt((m[theme === 'light' ? 2 : 3] as string).slice(1), 16);
+    return { name: m[1] as string, rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255] as Rgb };
+  });
+
+  it.each([
+    ['pane', pane],
+    ['overlay', overlay],
+  ])('status and method colours reach 4.5:1 on the %s', (_name, bg) => {
+    expect(colours.length).toBeGreaterThanOrEqual(20);
+    for (const { name, rgb } of colours) {
+      expect(ratio(rgb, bg), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('danger and warning reach 4.5:1 on the bare canvas (the console button)', () => {
+    const status = colours.filter(({ name }) => name === 'danger' || name === 'warning');
+    expect(status).toHaveLength(2);
+    for (const { name, rgb } of status) {
+      expect(ratio(rgb, CANVAS[theme]), name).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
@@ -100,4 +125,8 @@ it('people who ask for less transparency or more contrast get opaque panes', () 
   expect(css).toMatch(
     /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)[\s\S]*?--sp-pane: var\(--sp-solid\)/
   );
+});
+
+it('no surface blurs what is behind it', () => {
+  expect(css).not.toContain('backdrop-filter');
 });

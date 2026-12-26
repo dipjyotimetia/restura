@@ -50,7 +50,7 @@ function buttonsFor(
 
 /**
  * The auth-method list for a request's Auth tab: one pressed button per type,
- * grouped. Where a folder / collection supplies auth, "Inherit (…)" and
+ * related types together. Where a folder / collection supplies auth, "Inherit (…)" and
  * "No Auth" are two buttons, because they send different things.
  */
 export function AuthTypePicker({
@@ -67,7 +67,6 @@ export function AuthTypePicker({
     >
       {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-0.5 max-sm:contents">
-          <span className="sp-label px-2 py-1 max-sm:sr-only">{group.label}</span>
           {group.options
             .flatMap((option) => buttonsFor(option, auth, unset))
             .map(({ label, selected, next }) => (
@@ -76,10 +75,10 @@ export function AuthTypePicker({
                 type="button"
                 onClick={() => onChange(next)}
                 className={cn(
-                  'text-left px-2 py-1.5 rounded-sp-btn text-sp-12 transition-colors',
+                  'text-left px-2 py-1.5 rounded-sp-btn text-sp-12 font-medium transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40',
                   selected
-                    ? 'sp-lozenge text-sp-text font-medium'
+                    ? 'sp-lozenge text-sp-text'
                     : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
                 )}
                 aria-pressed={selected}

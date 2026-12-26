@@ -23,7 +23,7 @@ const http: HttpRequest = {
 const grpc = { ...http, id: 'r-grpc', type: 'grpc' } as unknown as GrpcRequest;
 
 const accentVar = () => document.documentElement.style.getPropertyValue('--sp-accent');
-const glowVar = () => document.documentElement.style.getPropertyValue('--sp-accent-glow-88');
+const tintVar = () => document.documentElement.style.getPropertyValue('--sp-accent-tint-33');
 const setSettings = (
   patch: Parameters<ReturnType<typeof useSettingsStore.getState>['updateSettings']>[0]
 ) =>
@@ -73,15 +73,15 @@ describe('AccentProvider accent variables', () => {
     }));
   });
 
-  it('uses the stronger glow alphas in dark mode', () => {
+  it('uses the stronger tint alphas in dark mode', () => {
     theme.resolvedTheme = 'dark';
     render(<AccentProvider>{null}</AccentProvider>);
-    expect(glowVar()).toBe('rgba(124, 92, 255, 0.65)');
+    expect(tintVar()).toBe('rgba(124, 92, 255, 0.25)');
   });
 
-  it('uses the light glow alphas otherwise', () => {
+  it('uses the light tint alphas otherwise', () => {
     render(<AccentProvider>{null}</AccentProvider>);
-    expect(glowVar()).toBe('rgba(124, 92, 255, 0.53)');
+    expect(tintVar()).toBe('rgba(124, 92, 255, 0.2)');
   });
 
   it('falls back to the default cobalt accent when none is set', () => {
@@ -90,19 +90,19 @@ describe('AccentProvider accent variables', () => {
     }));
     render(<AccentProvider>{null}</AccentProvider>);
     expect(accentVar()).toBe('#2e91ff');
-    expect(glowVar()).toBe('rgba(46, 145, 255, 0.53)');
+    expect(tintVar()).toBe('rgba(46, 145, 255, 0.2)');
   });
 
   it.each([
     ['a short hex', '#abc'],
     ['a non-hex value', '#zzzzzz'],
-  ])('uses the cobalt glow for %s', (_label, accent) => {
+  ])('uses the cobalt tint for %s', (_label, accent) => {
     useSettingsStore.setState((s) => ({
       settings: { ...s.settings, accent: accent as never },
     }));
     render(<AccentProvider>{null}</AccentProvider>);
     expect(accentVar()).toBe(accent);
-    expect(glowVar()).toBe('rgba(46, 145, 255, 0.53)');
+    expect(tintVar()).toBe('rgba(46, 145, 255, 0.2)');
   });
 });
 

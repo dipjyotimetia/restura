@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import type { KafkaConnection, KafkaMessage } from '../../store/useKafkaStore';
 import { useKafkaStore } from '../../store/useKafkaStore';
 import { KafkaMessagesPanel } from '../KafkaMessagesPanel';
@@ -54,9 +53,12 @@ function install(connection: KafkaConnection): void {
 function Panel({ connection }: { connection: KafkaConnection }) {
   const [paused, setPaused] = useState(false);
   return (
-    <Tabs value="messages">
-      <KafkaMessagesPanel connection={connection} paused={paused} onPausedChange={setPaused} />
-    </Tabs>
+    <KafkaMessagesPanel
+      connection={connection}
+      paused={paused}
+      onPausedChange={setPaused}
+      compose={<p>Compose</p>}
+    />
   );
 }
 
@@ -81,43 +83,32 @@ describe('KafkaMessagesPanel branches', () => {
     delete (window as unknown as { electron?: unknown }).electron;
   });
 
-  it('shows empty-state placeholders with no messages, partitions, lag or group', () => {
+  it('is an empty log over the compose box, with no detail pane', () => {
     const conn = makeConnection([], { groupId: '' });
     install(conn);
     render(<Panel connection={conn} />);
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
-    expect(screen.getByText('Select a message to inspect.')).toBeInTheDocument();
-    expect(screen.getByText('0.0')).toBeInTheDocument();
-    // Partitions, Consumer ID and Lag all fall back to an em dash.
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Selected message' })).not.toBeInTheDocument();
+    expect(screen.getByText('Compose')).toBeInTheDocument();
   });
 
-  it('summarises partitions, total lag and recent throughput', () => {
-    const conn = makeConnection(
-      [
-        received({ id: 'a', partition: 1, offset: '5', key: 'k1', value: '{"a":1}' }),
-        received({ id: 'b', partition: 0, offset: '6' }),
-        received({ id: 'c', partition: 1, offset: '7' }),
-        received({ id: 'old', partition: 2, timestamp: Date.now() - 60_000 }),
-        { ...received({ id: 's' }), direction: 'sent' },
-      ],
-      {
-        lag: [
-          { topic: 'orders', offsets: ['3', '4'] },
-          { topic: 'other', offsets: ['10'] },
-        ],
-      }
-    );
+  it('shows direction, partition, offset and key of each record', () => {
+    const conn = makeConnection([
+      received({ id: 'a', partition: 1, offset: '5', key: 'k1', value: '{"a":1}' }),
+      { ...received({ id: 's', partition: 0, offset: '6' }), direction: 'sent' },
+    ]);
     install(conn);
     render(<Panel connection={conn} />);
-    expect(screen.getByText('17')).toBeInTheDocument();
-    expect(screen.getAllByText('P0').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('P2').length).toBeGreaterThan(0);
-    // 3 received within the last 5 seconds => 0.6 msg/sec
-    expect(screen.getByText('0.6')).toBeInTheDocument();
+    const first = screen.getByRole('button', {
+      name: 'Kafka record in orders, partition 1, offset 5',
+    });
+    for (const text of ['Received', '1', '5', 'k1', '{"a":1}']) {
+      expect(within(first).getByText(text)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: /partition 0, offset 6/ })).toHaveTextContent('Sent');
   });
 
-  it('renders rows without partition, offset or key as placeholders and shows record errors', () => {
+  it('names rows without partition or offset and shows record errors', () => {
     const conn = makeConnection([
       received({ id: 'e', error: 'decode failed', value: 'ignored' }),
       received({ id: 't', tombstone: true, partition: 3, offset: '9', key: 'dead' }),
@@ -152,27 +143,29 @@ describe('KafkaMessagesPanel branches', () => {
     install(conn);
     render(<Panel connection={conn} />);
     await user.click(screen.getByRole('button', { name: /Kafka record in orders, partition 2/ }));
-    expect(screen.getByText(/Key · Base64/)).toBeInTheDocument();
-    expect(screen.getByText(/Value · Base64/)).toBeInTheDocument();
+    expect(screen.getAllByText('Base64')).toHaveLength(2);
     expect(screen.getByText('trace')).toBeInTheDocument();
     expect(screen.getByText('abc')).toBeInTheDocument();
-    expect(screen.getByText(/Raw headers/)).toBeInTheDocument();
-    expect(screen.getByText('Error')).toBeInTheDocument();
+    expect(screen.getByText('Headers as Base64')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Selected message' })).getByText('boom')
+    ).toBeInTheDocument();
   });
 
-  it('shows pretty-printed JSON, "No headers", and hides topic/key sections when absent', async () => {
+  it('shows pretty-printed JSON and leaves out what the record does not have', async () => {
     const user = userEvent.setup();
     const conn = makeConnection([received({ id: 'j', topic: '', value: '{"a":1}' })]);
     install(conn);
     render(<Panel connection={conn} />);
     await user.click(screen.getByRole('button', { name: /Kafka record in/ }));
-    expect(screen.getByText('No headers')).toBeInTheDocument();
-    expect(screen.queryByText('Topic')).not.toBeInTheDocument();
-    expect(screen.queryByText('Raw headers · Base64')).not.toBeInTheDocument();
+    const detail = within(screen.getByRole('region', { name: 'Selected message' }));
+    for (const absent of ['Headers', 'Headers as Base64', 'Key', 'Base64']) {
+      expect(detail.queryByText(absent)).not.toBeInTheDocument();
+    }
     expect(screen.getByText(/"a": 1/)).toBeInTheDocument();
   });
 
-  it('selects rows via Enter and Space, including activity rows', async () => {
+  it('selects rows via Enter and Space, including system rows', async () => {
     const user = userEvent.setup();
     const conn = makeConnection([
       { id: 'sys', direction: 'system', topic: '', value: 'Connected', timestamp: 1 },
@@ -181,18 +174,18 @@ describe('KafkaMessagesPanel branches', () => {
     install(conn);
     render(<Panel connection={conn} />);
 
-    screen.getByRole('button', { name: 'Activity: Connected' }).focus();
+    screen.getByRole('button', { name: 'System: Connected' }).focus();
     await user.keyboard('{Enter}');
-    expect(screen.queryByText('Select a message to inspect.')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Selected message' })).toBeInTheDocument();
 
     screen.getByRole('button', { name: /Kafka record in orders/ }).focus();
     await user.keyboard(' ');
     expect(screen.getAllByText('hello').length).toBeGreaterThan(1);
 
-    screen.getByRole('button', { name: 'Activity: Connected' }).focus();
+    screen.getByRole('button', { name: 'System: Connected' }).focus();
     await user.keyboard('a');
     await user.keyboard(' ');
-    expect(screen.queryByText('Select a message to inspect.')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Selected message' })).toBeInTheDocument();
   });
 
   it('commits a record offset once, and keeps the button available when the commit fails', async () => {
@@ -205,12 +198,12 @@ describe('KafkaMessagesPanel branches', () => {
     await user.click(screen.getByRole('button', { name: /Kafka record in orders/ }));
 
     commitMessage.mockResolvedValueOnce({ success: false });
-    await user.click(screen.getByRole('button', { name: 'Commit this message' }));
+    await user.click(screen.getByRole('button', { name: 'Commit offset' }));
     await waitFor(() => expect(commitMessage).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: 'Commit this message' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Commit offset' })).toBeEnabled();
 
     commitMessage.mockResolvedValueOnce({ success: true });
-    await user.click(screen.getByRole('button', { name: 'Commit this message' }));
+    await user.click(screen.getByRole('button', { name: 'Commit offset' }));
     const done = await screen.findByRole('button', { name: 'Offset committed' });
     expect(done).toBeDisabled();
     expect(commitMessage).toHaveBeenLastCalledWith({ connectionId: 'conn-1', commitToken: 'tok' });
@@ -242,7 +235,7 @@ describe('KafkaMessagesPanel branches', () => {
 
     await user.click(screen.getByTitle('Clear messages'));
     rerender(<Panel connection={useKafkaStore.getState().connections['conn-1']!} />);
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
   });
 
   it('freezes the visible list while paused and resumes live on toggle', async () => {
@@ -250,8 +243,8 @@ describe('KafkaMessagesPanel branches', () => {
     const conn = makeConnection([received({ id: '1', value: 'first' })]);
     install(conn);
     const { rerender } = render(<Panel connection={conn} />);
-    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
-    expect(screen.getByRole('button', { name: 'Resume live messages' })).toHaveAttribute(
+    await user.click(screen.getByRole('button', { name: 'Pause updates' }));
+    expect(screen.getByRole('button', { name: 'Resume updates' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
@@ -268,7 +261,7 @@ describe('KafkaMessagesPanel branches', () => {
     expect(screen.getAllByRole('button', { name: /Kafka record/ })).toHaveLength(1);
 
     expect(screen.getByText('1 new')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    await user.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(screen.getAllByRole('button', { name: /Kafka record/ })).toHaveLength(2);
     expect(within(document.body).queryByText('1 new')).not.toBeInTheDocument();
   });
@@ -279,10 +272,10 @@ describe('KafkaMessagesPanel branches', () => {
     install(one);
     const { rerender } = render(<Panel connection={one} />);
     await user.click(screen.getByRole('button', { name: /Kafka record/ }));
-    expect(screen.queryByText('Select a message to inspect.')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Selected message' })).toBeInTheDocument();
     const two = makeConnection([received({ id: '1', value: 'one' })], {}, 'conn-2');
     useKafkaStore.setState({ connections: { 'conn-2': two } });
     rerender(<Panel connection={two} />);
-    expect(screen.getByText('Select a message to inspect.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Selected message' })).not.toBeInTheDocument();
   });
 });

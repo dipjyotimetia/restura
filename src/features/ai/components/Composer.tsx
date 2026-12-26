@@ -40,27 +40,20 @@ export function Composer({ disabled, streaming, onSend, onStop }: Props) {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
         disabled={disabled}
-        placeholder={
-          disabled
-            ? 'Chat is unavailable until an AI provider is set up.'
-            : 'Ask about the active request or response…'
-        }
+        placeholder="Ask about the active request or response…"
         rows={3}
         className="block w-full resize-none bg-transparent text-sp-13 placeholder:text-sp-dim focus-visible:outline-none!"
       />
       <div className="mt-2 flex items-center justify-between gap-2">
-        <label
-          htmlFor="composer-raw-mode"
-          className="flex items-center gap-2 text-sp-11 text-muted-foreground"
-        >
+        <div className="flex items-center gap-2 text-sp-11 text-muted-foreground">
           <Switch
             id="composer-raw-mode"
             checked={rawMode}
             onCheckedChange={(c) => setRawMode(c)}
             disabled={disabled || streaming}
           />
-          Send raw (skip redaction)
-        </label>
+          <label htmlFor="composer-raw-mode">Send raw (skip redaction)</label>
+        </div>
         <div className="flex items-center gap-2">
           <span
             data-testid="composer-shortcut-hint"

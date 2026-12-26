@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { parseHarImport } from '@/features/collections/lib/importers';
 import { HarImportReview } from '../HarImportReview';
@@ -49,5 +50,13 @@ describe('HAR review', () => {
   it('counts the warnings it does not list', () => {
     show(52);
     expect(screen.getByText('and 2 more')).toBeTruthy();
+  });
+
+  it('lists the first requests of a long capture and the rest on demand', async () => {
+    show(25);
+    // Group heads apart, every request has one checkbox.
+    expect(screen.getAllByRole('checkbox', { name: /^Select / })).toHaveLength(20);
+    await userEvent.click(screen.getByRole('button', { name: 'Show 5 more' }));
+    expect(screen.getAllByRole('checkbox', { name: /^Select / })).toHaveLength(25);
   });
 });

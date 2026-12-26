@@ -24,8 +24,8 @@ interface UiState {
   setLoadTestOpen: (open: boolean, setup?: LoadTestSetup) => void;
   /**
    * Requests in flight, keyed by the tab that sent them — drives the response
-   * panel's elapsed timer and Cancel button. Loading is per tab, so two tabs
-   * can be in flight at once; send paths set their entry and clear it when done.
+   * panel's elapsed timer. Loading is per tab, so two tabs can be in flight at
+   * once; send paths set their entry and clear it when done.
    */
   inFlightByTab: Readonly<Record<string, InFlightRequest>>;
   setInFlight: (inFlight: InFlightRequest) => void;
@@ -38,7 +38,6 @@ interface UiState {
 export interface InFlightRequest {
   tabId: string;
   startedAt: number;
-  cancel: () => void;
   /** Set while "Send and download" has an answer and is saving it. */
   download?: DownloadProgress;
 }

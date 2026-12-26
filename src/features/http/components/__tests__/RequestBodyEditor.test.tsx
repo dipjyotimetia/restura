@@ -109,16 +109,15 @@ describe('bodyEditorFills', () => {
 });
 
 describe('RequestBodyEditor', () => {
-  it('shows the empty state for a body of type none', () => {
+  it('shows no editor for a body of type none', () => {
     renderEditor({ type: 'none' });
-    expect(screen.getByText('No body for this request')).toBeInTheDocument();
     expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
   });
 
   it.each([
     ['json', 'json', 'JSON request body'],
     ['xml', 'xml', 'XML request body'],
-    ['text', 'plaintext', 'Raw request body'],
+    ['text', 'plaintext', 'Text request body'],
   ] as const)('renders a %s body in the code editor', async (type, language, label) => {
     const { props } = renderEditor({ type, raw: 'payload' });
     expect(await screen.findByLabelText(label)).toBeInTheDocument();

@@ -80,7 +80,7 @@ describe('CollectionDirectoryPicker', () => {
     } as never);
     render(<CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} />);
     enterFolder('/tmp/broken');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /^users\/get\.yml is not valid YAML \(line 6\): deficient indentation\. Fix that file in a text editor, or move it out/
     );
@@ -94,7 +94,7 @@ describe('CollectionDirectoryPicker', () => {
       <CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} onSuccess={onSuccess} />
     );
     enterFolder('/tmp/demo');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('c1'));
     expect(loadFromDirectory).not.toHaveBeenCalled();
     expect(JSON.stringify(useCollectionStore.getState().getCollectionById('c1'))).toContain(SECRET);
@@ -117,7 +117,7 @@ describe('CollectionDirectoryPicker', () => {
       />
     );
     enterFolder('/tmp/out');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     const message = 'This collection syncs to a bucket. Disconnect it from the bucket first.';
     await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(message));
     expect(screen.getByRole('alert').textContent).toBe(message);

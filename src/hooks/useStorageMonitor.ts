@@ -129,7 +129,9 @@ export function useStorageMonitor(options: UseStorageMonitorOptions = {}) {
       const removed = pruneOldHistory(toRemove);
       if (removed > 0) {
         // Data was silently deleted on the user's behalf — surface it.
-        toast.info(`Storage almost full — removed ${removed} oldest history items to free space`);
+        toast.info(
+          `Storage is almost full: the ${removed} oldest history items were deleted to free space`
+        );
         await checkStorage(); // Recheck after pruning
       }
     }
@@ -151,22 +153,7 @@ export function useStorageMonitor(options: UseStorageMonitorOptions = {}) {
     return () => clearInterval(interval);
   }, [checkStorage, handleAutoPrune, pollInterval]);
 
-  const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
-  };
-
-  return {
-    status,
-    checkStorage,
-    pruneOldHistory,
-    formatBytes,
-    formattedUsed: formatBytes(status.used),
-    formattedAvailable: formatBytes(status.available),
-  };
+  return { status, checkStorage, pruneOldHistory };
 }
 
 /**

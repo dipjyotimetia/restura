@@ -13,8 +13,8 @@ async function openFolder(electronApp: ElectronApplication, page: Page, director
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
   }, directory);
   await page.getByRole('button', { name: 'Open from folder' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Browse' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Choose folder' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Open collection' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
@@ -77,7 +77,7 @@ test.describe('folder collection changed on disk', () => {
       /unsaved changes/
     );
     await page.keyboard.press('ControlOrMeta+s');
-    await ask.getByRole('button', { name: 'Replace it' }).click();
+    await ask.getByRole('button', { name: 'Replace newer version' }).click();
     await expect(tabStrip(page).getByRole('tab', { selected: true })).toHaveAccessibleName(users);
     const group = page.getByRole('treeitem', { name: path.basename(directory) });
     await group.hover();

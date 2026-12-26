@@ -1,4 +1,3 @@
-import { Import } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -10,7 +9,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,11 +26,11 @@ import {
 import { plural } from '../lib/plural';
 import { REGRESSION_DATASET_NAME, withRegressionCase } from '../lib/regressionCase';
 import { useAiLabStore } from '../store/useAiLabStore';
+import { ShowMore, useShowMore } from './ShowMore';
 
 interface Candidate {
   key: string;
   label: string;
-  source: 'history' | 'collection';
   captured: CapturedRequest;
 }
 
@@ -44,7 +42,6 @@ function collectRequests(items: CollectionItem[], path: string, out: Candidate[]
       out.push({
         key: `col:${item.id}`,
         label: `${req.method} ${item.name || req.url}`,
-        source: 'collection',
         captured: { request: req },
       });
     }
@@ -84,12 +81,15 @@ const clip = (text: string) => (text.length > 160 ? `${text.slice(0, 160)}…` :
 
 /** Build eval cases from saved request history / collections (secrets redacted). */
 export function ImportFromHistoryDialog({
+  open,
+  onOpenChange,
   onCreated,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onCreated?: (datasetId: string) => void;
 }) {
   const upsertDataset = useAiLabStore((s) => s.upsertDataset);
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('Imported dataset');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [reviewing, setReviewing] = useState(false);
@@ -103,7 +103,6 @@ export function ImportFromHistoryDialog({
       out.push({
         key: `hist:${h.id}`,
         label: `${req.method} ${req.url}`,
-        source: 'history',
         captured: { request: req, ...(h.response ? { response: h.response } : {}) },
       });
     }
@@ -114,6 +113,13 @@ export function ImportFromHistoryDialog({
     );
     return out;
   }, [open]);
+
+  const changeOpen = (next: boolean) => {
+    onOpenChange(next);
+    if (!next) setReviewing(false);
+  };
+
+  const list = useShowMore(candidates, 50);
 
   const toggle = (key: string) =>
     setPicked((prev) => {
@@ -150,8 +156,7 @@ export function ImportFromHistoryDialog({
     }));
     const id = upsertDataset({ name: name.trim() || 'Imported dataset', cases });
     toast.success(`Imported ${plural(cases.length, 'case')}`);
-    setOpen(false);
-    setReviewing(false);
+    changeOpen(false);
     setPicked(new Set());
     onCreated?.(id);
   };
@@ -178,32 +183,20 @@ export function ImportFromHistoryDialog({
     });
     if (added === 0) toast.info(`These requests are already in ${REGRESSION_DATASET_NAME}.`);
     else toast.success(`Added ${plural(added, 'case')} to ${REGRESSION_DATASET_NAME}.`);
-    setOpen(false);
-    setReviewing(false);
+    changeOpen(false);
     setPicked(new Set());
     if (dataset) onCreated?.(dataset.id);
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setReviewing(false);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="w-full">
-          <Import className="h-3.5 w-3.5" /> From history
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={Import}>
+        <DialogHeader>
           <DialogTitle>Import dataset from history</DialogTitle>
           <DialogDescription>
-            Build cases from saved requests. Each request&apos;s method/url/headers/body become case
-            variables and the captured response becomes the reference. Credentials, environment
-            values and URL query/userinfo are redacted; review the changes before saving.
+            Each request becomes a case, with its saved response as the reference. Credentials,
+            environment values and the user info and query values in URLs are redacted. You review
+            the changes before saving.
           </DialogDescription>
         </DialogHeader>
         {reviewing ? (
@@ -216,10 +209,7 @@ export function ImportFromHistoryDialog({
             {changes
               .filter((c) => c.diff.length > 0)
               .map((c) => (
-                <div
-                  key={c.label}
-                  className="space-y-1 rounded-sp-card border border-sp-line p-2.5"
-                >
+                <div key={c.label} className="space-y-1 rounded-sp-card bg-sp-surface-lo p-2.5">
                   <p className="truncate text-sp-12 font-medium text-sp-text">{c.label}</p>
                   {c.diff.map((d) => (
                     <div key={d.field} className="space-y-0.5 text-sp-11">
@@ -245,23 +235,23 @@ export function ImportFromHistoryDialog({
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
-            <div className="max-h-[20rem] space-y-1 overflow-auto rounded-sp-card border border-sp-line p-1.5">
+            <div className="max-h-[20rem] space-y-1 overflow-auto rounded-sp-card bg-sp-surface-lo p-1.5">
               {candidates.length === 0 ? (
                 <p className="px-2 py-6 text-center text-sp-12 text-sp-muted">
                   No saved HTTP requests found in history or collections.
                 </p>
               ) : (
-                candidates.map((c) => (
+                list.shown.map((c) => (
                   <label
                     key={c.key}
                     className="flex cursor-pointer items-center gap-2 rounded-sp-btn px-2 py-1.5 text-sp-12 hover:bg-sp-hover"
                   >
                     <Checkbox checked={picked.has(c.key)} onCheckedChange={() => toggle(c.key)} />
                     <span className="truncate text-sp-text">{c.label}</span>
-                    <span className="ml-auto shrink-0 text-sp-11 text-sp-dim">{c.source}</span>
                   </label>
                 ))
               )}
+              <ShowMore hidden={list.hidden} onClick={list.showMore} />
             </div>
           </div>
         )}
@@ -269,7 +259,7 @@ export function ImportFromHistoryDialog({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => (reviewing ? setReviewing(false) : setOpen(false))}
+            onClick={() => (reviewing ? setReviewing(false) : changeOpen(false))}
           >
             {reviewing ? 'Back' : 'Cancel'}
           </Button>
@@ -278,7 +268,7 @@ export function ImportFromHistoryDialog({
               size="sm"
               variant="outline"
               onClick={addToRegression}
-              title={`Append to the ${REGRESSION_DATASET_NAME} dataset instead of creating a new one`}
+              title={`Adds the cases to the ${REGRESSION_DATASET_NAME} dataset`}
             >
               Add to {REGRESSION_DATASET_NAME}
             </Button>

@@ -31,7 +31,7 @@ describe('EvalRunControls', () => {
     const { rerender } = render(
       <EvalRunControls {...base} onSweepEffort={onSweepEffort} onExportForCli={onExportForCli} />
     );
-    fireEvent.click(screen.getByRole('button', { name: /sweep effort/i }));
+    fireEvent.click(screen.getByRole('button', { name: /run at each effort level/i }));
     fireEvent.click(screen.getByRole('button', { name: /export for cli/i }));
     expect(onSweepEffort).toHaveBeenCalled();
     expect(onExportForCli).toHaveBeenCalled();
@@ -44,11 +44,11 @@ describe('EvalRunControls', () => {
       />
     );
     expect(screen.getByText('Pick a model first.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /sweep effort/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /run at each effort level/i })).toBeDisabled();
     rerender(
       <EvalRunControls {...base} running sweepRemaining={1} onSweepEffort={onSweepEffort} />
     );
-    expect(screen.queryByRole('button', { name: /sweep effort/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /run at each effort level/i })).toBeNull();
     expect(screen.getByText(/1 more run after this one/)).toBeTruthy();
     rerender(<EvalRunControls {...base} running sweepRemaining={3} />);
     expect(screen.getByText(/3 more runs after this one/)).toBeTruthy();

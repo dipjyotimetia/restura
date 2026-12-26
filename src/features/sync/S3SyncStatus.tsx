@@ -2,6 +2,7 @@ import type { SyncResolutions } from '@shared/sync/engine-types';
 import type { Collection } from '@shared/types';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { plural } from '@/lib/shared/plural';
 import { useSyncStore } from '@/store/useSyncStore';
 import { SecretConflictChoices } from './SecretConflictChoices';
 import { SyncConflictResolver } from './SyncConflictResolver';
@@ -36,18 +37,22 @@ export function S3SyncStatus({
     try {
       const result = await syncNow(collection, resolutions);
       if (result.status === 'conflicts') {
-        toast.warning(`${result.conflicts.length} file(s) changed on both sides. Resolve below.`);
+        toast.warning(
+          `${plural(result.conflicts.length, 'file')} changed on both sides. Resolve below.`
+        );
         return;
       }
       if (result.status === 'secret-conflicts') {
         toast.warning(
-          `${result.conflicts.length} item(s) holding local secrets changed remotely. Choose below.`
+          `${plural(result.conflicts.length, 'item')} holding local secrets changed remotely. Choose below.`
         );
         return;
       }
       toast.success(
         `Synced revision ${result.revision}.${
-          result.redactedCount > 0 ? ` ${result.redactedCount} inline secret(s) stayed local.` : ''
+          result.redactedCount > 0
+            ? ` ${plural(result.redactedCount, 'inline secret')} stayed local.`
+            : ''
         }`
       );
     } catch (error) {
@@ -93,8 +98,10 @@ export function S3SyncStatus({
             {binding.lastSyncedAt
               ? `Last synced ${new Date(binding.lastSyncedAt).toLocaleString()}`
               : 'Not synced yet'}
-            {locked && ' · credentials needed for this session'}
           </div>
+          {locked && (
+            <div className="text-xs text-warning">Enter the credentials to sync again.</div>
+          )}
         </div>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => run()} disabled={runtime?.busy || locked}>

@@ -36,7 +36,7 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/bearer`);
     await chooseAuth(page, 'Bearer');
-    await page.getByPlaceholder('Enter bearer token').fill(BEARER_TOKEN);
+    await page.getByLabel('Token', { exact: true }).fill(BEARER_TOKEN);
     await sendButton(page).click();
     await expectAuthenticated(page);
   });
@@ -48,7 +48,7 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/bearer`);
     await chooseAuth(page, 'Bearer');
-    await page.getByPlaceholder('Enter bearer token').fill('not-the-real-token');
+    await page.getByLabel('Token', { exact: true }).fill('not-the-real-token');
     await sendButton(page).click();
     await expect(page.getByText('401', { exact: true }).first()).toBeVisible();
   });
@@ -57,8 +57,8 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/basic-auth/${USER.username}/${USER.password}`);
     await chooseAuth(page, 'Basic');
-    await page.getByPlaceholder('Enter username').fill(USER.username);
-    await page.getByPlaceholder('Enter password').fill(USER.password);
+    await page.getByLabel('Username', { exact: true }).fill(USER.username);
+    await page.getByLabel('Password', { exact: true }).fill(USER.password);
     await sendButton(page).click();
     await expectAuthenticated(page);
   });
@@ -67,8 +67,8 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/api-key/header/X-API-Key/secret123`);
     await chooseAuth(page, 'API Key');
-    await page.getByPlaceholder('e.g., X-API-Key').fill('X-API-Key');
-    await page.getByPlaceholder('Enter API key value').fill('secret123');
+    await page.getByLabel('Key', { exact: true }).fill('X-API-Key');
+    await page.getByLabel('Value', { exact: true }).fill('secret123');
     await sendButton(page).click();
     await expectAuthenticated(page);
     await expect(page.getByText(/"via"/).first()).toBeVisible();
@@ -81,11 +81,11 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
   test('AWS SigV4 signature is accepted', async ({ app: page, echo }) => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/aws/protected`);
-    await chooseAuth(page, 'AWS Sig v4');
-    await page.getByPlaceholder('Enter AWS access key').fill(AWS.accessKey);
-    await page.getByPlaceholder('Enter AWS secret key').fill(AWS.secretKey);
-    await page.getByPlaceholder('e.g., us-east-1').fill(AWS.region);
-    await page.getByPlaceholder('e.g., execute-api').fill(AWS.service);
+    await chooseAuth(page, 'AWS Signature v4');
+    await page.getByLabel('Access key', { exact: true }).fill(AWS.accessKey);
+    await page.getByLabel('Secret key', { exact: true }).fill(AWS.secretKey);
+    await page.getByLabel('Region', { exact: true }).fill(AWS.region);
+    await page.getByLabel('Service', { exact: true }).fill(AWS.service);
     await sendButton(page).click();
     await expectAuthenticated(page);
     // The access key is echoed back only when the signature verifies.
@@ -98,12 +98,12 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
   }) => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/echo`);
-    await chooseAuth(page, 'AWS Sig v4');
-    await page.getByPlaceholder('Enter AWS access key').fill(AWS.accessKey);
-    await page.getByPlaceholder('Enter AWS secret key').fill(AWS.secretKey);
-    await page.getByLabel('Session Token (optional)').fill('SESSION-TOKEN');
-    await page.getByPlaceholder('e.g., us-east-1').fill(AWS.region);
-    await page.getByPlaceholder('e.g., execute-api').fill(AWS.service);
+    await chooseAuth(page, 'AWS Signature v4');
+    await page.getByLabel('Access key', { exact: true }).fill(AWS.accessKey);
+    await page.getByLabel('Secret key', { exact: true }).fill(AWS.secretKey);
+    await page.getByLabel('Session token (temporary credentials)').fill('SESSION-TOKEN');
+    await page.getByLabel('Region', { exact: true }).fill(AWS.region);
+    await page.getByLabel('Service', { exact: true }).fill(AWS.service);
     await sendButton(page).click();
     await expect(page.getByText(/SESSION-TOKEN/).first()).toBeVisible();
     await expect(page.getByText(/SignedHeaders=[^,]*x-amz-security-token/).first()).toBeVisible();
@@ -116,8 +116,8 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/wsse/protected`);
     await chooseAuth(page, 'WSSE');
-    await page.getByPlaceholder('Enter username').fill(USER.username);
-    await page.getByPlaceholder('Enter password').fill(USER.password);
+    await page.getByLabel('Username', { exact: true }).fill(USER.username);
+    await page.getByLabel('Password', { exact: true }).fill(USER.password);
     await sendButton(page).click();
     await expectAuthenticated(page);
   });
@@ -128,10 +128,10 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/digest-auth/${USER.username}/${USER.password}`);
     await chooseAuth(page, 'Digest');
-    await page.getByPlaceholder('Enter username').click();
+    await page.getByLabel('Username', { exact: true }).click();
     await page.keyboard.type(USER.username);
-    await expect(page.getByPlaceholder('Enter username')).toHaveValue(USER.username);
-    await page.getByPlaceholder('Enter password').click();
+    await expect(page.getByLabel('Username', { exact: true })).toHaveValue(USER.username);
+    await page.getByLabel('Password', { exact: true }).click();
     await page.keyboard.type(USER.password);
     await sendButton(page).click();
     await expectAuthenticated(page);
@@ -147,12 +147,12 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${echo.httpUrl}/oauth1/protected`);
     await chooseAuth(page, 'OAuth 1.0');
-    await page.getByPlaceholder('Enter consumer key').fill(OAUTH1.consumerKey);
-    await page.getByPlaceholder('Enter consumer secret').fill(OAUTH1.consumerSecret);
+    await page.getByLabel('Consumer key', { exact: true }).fill(OAUTH1.consumerKey);
+    await page.getByLabel('Consumer secret', { exact: true }).fill(OAUTH1.consumerSecret);
     // 'Enter access token' is a substring of 'Enter access token secret' — exact.
-    await page.getByPlaceholder('Enter access token', { exact: true }).fill(OAUTH1.accessToken);
+    await page.getByLabel('Access token (optional)', { exact: true }).fill(OAUTH1.accessToken);
     await page
-      .getByPlaceholder('Enter access token secret', { exact: true })
+      .getByLabel('Access token secret (optional)', { exact: true })
       .fill(OAUTH1.accessTokenSecret);
     await sendButton(page).click();
     await expectAuthenticated(page);
@@ -169,9 +169,9 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await setUrl(page, `${echo.httpUrl}/ntlm/protected`);
     await chooseAuth(page, 'NTLM');
     await expect(page.getByTestId('ntlm-unimplemented-warning')).toHaveCount(0);
-    await page.getByPlaceholder('Enter username').fill(USER.username);
-    await page.getByPlaceholder('Enter password').fill(USER.password);
-    await page.getByPlaceholder('e.g., CORP').fill('RESTURA');
+    await page.getByLabel('Username', { exact: true }).fill(USER.username);
+    await page.getByLabel('Password', { exact: true }).fill(USER.password);
+    await page.getByPlaceholder('CORP').fill('RESTURA');
     await sendButton(page).click();
     await expectAuthenticated(page);
   });

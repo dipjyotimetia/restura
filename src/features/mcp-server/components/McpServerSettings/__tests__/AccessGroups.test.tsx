@@ -13,13 +13,13 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { getMcpServerSettings, useMcpServerSettings } from '../../../lib/settings';
 import { AccessGroups } from '../AccessGroups';
 
-const Group = ({ label, children }: { label: string; children: ReactNode }) => (
+const Group = ({ label, children }: { label?: string; children: ReactNode }) => (
   <section aria-label={label}>{children}</section>
 );
-const Row = ({ label, hint, control }: { label: string; hint?: ReactNode; control: ReactNode }) => (
+const Row = ({ label, note, control }: { label: string; note?: ReactNode; control: ReactNode }) => (
   <div>
     {label}
-    {hint}
+    {note}
     {control}
   </div>
 );
@@ -53,7 +53,7 @@ it('offers a default for new environments, hidden until changed', async () => {
   expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(false);
 
   await userEvent.click(select);
-  await userEvent.click(await screen.findByRole('option', { name: 'Read & edit' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Read and edit' }));
   await waitFor(() =>
     expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(true)
   );

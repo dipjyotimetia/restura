@@ -1,8 +1,6 @@
 import { secureStorage } from '@/lib/shared/secure-storage';
 
-// First-run onboarding state, kept apart from the tour component so the app
-// shell can read it without pulling the tour (loaded on first replay) into the
-// entry bundle.
+// Whether this browser or computer has been past the first-run welcome screen.
 
 export const ONBOARDING_KEY = 'restura-onboarding-completed';
 
@@ -11,10 +9,7 @@ export function hasCompletedOnboarding(): boolean {
   return secureStorage.get(ONBOARDING_KEY) !== null;
 }
 
-/** Persist first-run completion so neither the tour nor the welcome screen reappears. */
+/** Persist first-run completion so the welcome screen does not reappear by itself. */
 export function markOnboardingComplete(): void {
   secureStorage.set(ONBOARDING_KEY, 'true');
 }
-
-/** Window event that reopens the tour from the start (e.g. from the command palette). */
-export const REPLAY_ONBOARDING_EVENT = 'restura:replay-onboarding';

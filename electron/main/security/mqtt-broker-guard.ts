@@ -3,7 +3,7 @@ import { validateURL } from '@shared/protocol/url-validation';
 /**
  * Pre-flight SSRF guard for an MQTT broker URL. Literal addresses follow the
  * caller's execution policy (the Settings → Security "Allow localhost" and
- * "Allow private / internal IPs" toggles; the handler passes
+ * "Allow private network addresses" toggles; the handler passes
  * `getExecutionPolicy().security`), so a LAN / IoT broker needs private IPs
  * allowed. The default parameter below is permissive only for direct callers
  * such as unit tests. Always rejected:

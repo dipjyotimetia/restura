@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Environment, KeyValue } from '@/types';
-import { describeEnv, envHostHint } from '../envHint';
+import { envHostHint } from '../envHint';
 
 let seq = 0;
 function kv(key: string, value: string, enabled = true): KeyValue {
@@ -54,24 +54,5 @@ describe('envHostHint', () => {
       kv('host', 'https://second.example'),
     ]);
     expect(envHostHint(e)).toBe('first.example');
-  });
-});
-
-describe('describeEnv', () => {
-  it('prefers the host hint when one exists', () => {
-    expect(describeEnv(env([kv('host', 'https://api.example.com')]))).toBe('api.example.com');
-  });
-
-  it('falls back to a pluralised variable count when no host is present', () => {
-    expect(describeEnv(env([]))).toBe('0 variables');
-    expect(describeEnv(env([kv('token', 'a')]))).toBe('1 variable');
-    expect(describeEnv(env([kv('token', 'a'), kv('secret', 'b')]))).toBe('2 variables');
-  });
-
-  it('counts disabled variables in the fallback total', () => {
-    // The fallback counts env.variables.length, not just enabled ones.
-    expect(describeEnv(env([kv('token', 'a', false), kv('secret', 'b', false)]))).toBe(
-      '2 variables'
-    );
   });
 });

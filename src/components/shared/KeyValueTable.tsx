@@ -15,7 +15,7 @@ interface KeyValueTableProps {
   onChange: (items: KeyValue[]) => void;
   /** Singular noun for accessible names, e.g. 'header' or 'metadata'. */
   itemLabel: string;
-  /** Footer add-button text, e.g. 'Add header'. */
+  /** The blank row's cue, e.g. 'Add header'. */
   addLabel: string;
   /**
    * The send path substitutes `{{var}}` in these values with this resolver.
@@ -54,14 +54,14 @@ export function KeyValueTable({
       })
     );
 
-  const addRow = (overrides?: Partial<Pick<ParamRowData, 'key' | 'value' | 'description'>>) => {
+  const addRow = (added: Partial<Pick<ParamRowData, 'key' | 'value' | 'description'>>) => {
     const row: KeyValue = {
       id: uuidv4(),
-      key: overrides?.key ?? '',
-      value: overrides?.value ?? '',
+      key: added.key ?? '',
+      value: added.value ?? '',
       enabled: true,
     };
-    if (overrides?.description) row.description = overrides.description;
+    if (added.description) row.description = added.description;
     onChange([...items, row]);
   };
 

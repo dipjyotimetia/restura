@@ -32,13 +32,12 @@ describe('WsDisconnectControl (#915)', () => {
     await userEvent.clear(code);
     await userEvent.type(code, '1001');
     expect(screen.getByRole('alert')).toHaveTextContent('1000 or 3000-4999');
-    expect(screen.getByRole('button', { name: 'Close with code' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Disconnect with this code' })).toBeDisabled();
 
     await userEvent.clear(code);
     await userEvent.type(code, '4000');
     await userEvent.type(screen.getByLabelText('Reason (optional)'), 'done');
-    expect(screen.getByText('4/123 B')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Close with code' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect with this code' }));
     expect(onDisconnect).toHaveBeenCalledWith({ code: 4000, reason: 'done' });
   });
 
@@ -47,7 +46,9 @@ describe('WsDisconnectControl (#915)', () => {
     render(<WsDisconnectControl onDisconnect={onDisconnect} />);
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect with close code' }));
     await userEvent.clear(screen.getByLabelText('Code (1000 or 3000-4999)'));
-    fireEvent.submit(screen.getByRole('button', { name: 'Close with code' }).closest('form')!);
+    fireEvent.submit(
+      screen.getByRole('button', { name: 'Disconnect with this code' }).closest('form')!
+    );
     expect(onDisconnect).not.toHaveBeenCalled();
   });
 
@@ -55,7 +56,7 @@ describe('WsDisconnectControl (#915)', () => {
     const onDisconnect = vi.fn();
     render(<WsDisconnectControl onDisconnect={onDisconnect} />);
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect with close code' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Close with code' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect with this code' }));
     expect(onDisconnect).toHaveBeenCalledWith({ code: 1000 });
   });
 });
@@ -85,6 +86,11 @@ describe('WsPingControl (#919)', () => {
     expect(onPing).toHaveBeenCalledWith('hey');
   });
 
+  it('shows the last round trip on the button that measured it', () => {
+    render(<WsPingControl disabled={false} lastRttMs={12} onPing={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Ping 12 ms' })).toBeInTheDocument();
+  });
+
   it('ignores a forced submit of an oversized payload', async () => {
     const onPing = vi.fn();
     render(<WsPingControl disabled={false} onPing={onPing} />);
@@ -100,13 +106,9 @@ describe('WsPingControl (#919)', () => {
     expect(screen.getByRole('button', { name: /^Ping$/ })).toBeDisabled();
   });
 
-  it('is disabled on web with an explanatory tooltip', () => {
+  it('is left out on web, where a browser cannot send a ping', () => {
     platform.electron = false;
-    render(<WsPingControl disabled={false} onPing={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Send ping (desktop only)' })).toBeDisabled();
-    expect(screen.getByTestId('ws-ping-web')).toHaveAttribute(
-      'title',
-      expect.stringMatching(/browser WebSocket API/)
-    );
+    const { container } = render(<WsPingControl disabled={false} onPing={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

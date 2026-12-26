@@ -69,7 +69,7 @@ describe('proxy settings', () => {
     const { settings, updateSettings } = useSettingsStore.getState();
     updateSettings({ proxy: { ...settings.proxy, type: 'none', bypassList: undefined } });
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="proxy" />);
-    expect(screen.getByRole('radio', { name: 'HTTP' })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'Proxy type' })).toHaveTextContent(/^HTTP$/);
     fireEvent.keyDown(screen.getByLabelText('Host to bypass'), { key: 'Enter' });
     expect(proxy().bypassList ?? []).toEqual([]);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -90,13 +90,13 @@ describe('proxy settings', () => {
   });
 });
 
-describe('Reset to defaults', () => {
+describe('Reset all settings', () => {
   it('puts the theme on screen back too', () => {
     useSettingsStore.getState().updateSettings({ theme: 'light' });
     render(<SettingsDrawer open onOpenChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Reset to defaults/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all settings' }));
     expect(screen.getByText(/except .*how many history items are kept/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset settings' }));
     expect(setTheme).toHaveBeenLastCalledWith(useSettingsStore.getState().settings.theme);
     expect(useSettingsStore.getState().settings.theme).not.toBe('light');
   });

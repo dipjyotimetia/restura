@@ -71,14 +71,14 @@ test('quitting with an unsaved workflow draft asks, and Save keeps it', async ({
   await workflows().click();
   await page
     .getByRole('tabpanel', { name: 'Workflows' })
-    .getByTitle('New workflow')
+    .getByRole('button', { name: 'New workflow' })
     .first()
     .click();
-  const create = page.getByRole('dialog', { name: 'Create workflow' });
+  const create = page.getByRole('form', { name: 'Create workflow' });
   await create.getByPlaceholder('Workflow name').fill('Draft');
-  await create.getByRole('button', { name: 'Create' }).click();
-  const editor = () => page.getByRole('dialog', { name: 'Workflow: draft' });
-  await editor().getByRole('tab', { name: 'Workflow JSON' }).click();
+  await create.getByRole('button', { name: 'Create workflow' }).click();
+  const editor = () => page.getByRole('dialog', { name: /draft/i });
+  await editor().getByRole('tab', { name: 'JSON' }).click();
   await fillMonacoEditor(
     page,
     editor().locator('.monaco-editor:visible'),
@@ -87,15 +87,15 @@ test('quitting with an unsaved workflow draft asks, and Save keeps it', async ({
       do: [{ keptByQuit: { set: { a: 1 } } }],
     })
   );
-  await expect(editor().getByRole('button', { name: 'Save before running' })).toBeVisible();
+  await expect(editor().getByText('Unsaved changes')).toBeVisible();
   const said = await answerQuitDialog(electronApp, 'Save');
   await electronApp.close();
   expect(said).toHaveLength(2);
-  expect(said[0]).toBe('Save changes to Workflow "draft" before quitting?');
+  expect(said[0]).toBe('Save changes to Workflow "Draft" before quitting?');
 
   ({ electronApp, page } = await launchApp(env));
   await workflows().click();
   await page.getByRole('button', { name: 'Edit workflow draft' }).click();
-  await expect(editor().getByText('Set value · keptByQuit')).toBeVisible();
+  await expect(editor().getByText('keptByQuit')).toBeVisible();
   await electronApp.close();
 });

@@ -14,10 +14,10 @@ test.describe('Response visualization', () => {
     await sendButton(page).click();
 
     await expect(page.getByText('200', { exact: true }).first()).toBeVisible();
-    // Table is auto-selected for CSV; the parsed cells + footer summary appear.
-    await expect(page.getByText('Alice').first()).toBeVisible();
-    await expect(page.getByText('Carol').first()).toBeVisible();
-    await expect(page.getByText(/3 rows/)).toBeVisible();
+    // Table is auto-selected for CSV: the header, then the three numbered rows and nothing else.
+    const table = page.locator('[data-windowedlist-viewport]').filter({ hasText: 'Alice' });
+    await expect(table).toBeVisible();
+    await expect(table).toHaveText('#nameagecity1Alice30NYC2Bob25LA3Carol41SF');
   });
 
   test('JSONPath query filters a JSON response', async ({ app: page, servers }) => {

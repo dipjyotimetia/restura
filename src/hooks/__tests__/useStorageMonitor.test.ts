@@ -64,16 +64,14 @@ afterEach(() => {
 });
 
 describe('useStorageMonitor', () => {
-  it('reports ok usage and formats bytes', async () => {
+  it('reports ok usage', async () => {
     usage(10);
     const { result } = renderHook(() => useStorageMonitor({ autoPrune: false }));
     await waitFor(() => expect(result.current.status.totalRecords).toBe(7));
     expect(result.current.status.level).toBe('ok');
     expect(result.current.status.message).toBeUndefined();
-    expect(result.current.formattedUsed).toBe('10 MB');
-    expect(result.current.formattedAvailable).toBe('100 MB');
-    expect(result.current.formatBytes(0)).toBe('0 B');
-    expect(result.current.formatBytes(1536)).toBe('1.5 KB');
+    expect(result.current.status.used).toBe(10 * MB);
+    expect(result.current.status.available).toBe(100 * MB);
   });
 
   it('flags a warning level', async () => {
@@ -147,7 +145,9 @@ describe('useStorageMonitor', () => {
       seedHistory(30);
       renderHook(() => useStorageMonitor());
       await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalled());
-      expect(mocks.toastInfo.mock.calls[0]?.[0]).toMatch(/removed 10 oldest/);
+      expect(mocks.toastInfo.mock.calls[0]?.[0]).toMatch(
+        /the 10 oldest history items were deleted/
+      );
       expect(useHistoryStore.getState().history.length).toBeLessThan(30);
     });
 

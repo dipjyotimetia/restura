@@ -1,18 +1,11 @@
 'use client';
 
-import { Download, MoreVertical, Pencil, Play, Plus, Trash2, Upload, Workflow } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { Download, MoreVertical, Pencil, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { type SubmitEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,13 +13,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { isNameTaken } from '@/features/collections/lib/names';
-import { isKeyPress } from '@/lib/shared/ime';
+import { isNameTaken, uniqueName } from '@/features/collections/lib/names';
+import { isImeComposing, isKeyPress } from '@/lib/shared/ime';
 import { useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import {
   normalizeWorkflowName,
   type OwsStoredWorkflow,
   useWorkflowStore,
+  withWorkflowTitle,
+  workflowTitle,
 } from '@/store/useWorkflowStore';
 import { isArazzoText, parseArazzoImport } from '../lib/arazzoIO';
 import { exportWorkflow, parseWorkflowImport } from '../lib/workflowIO';
@@ -53,61 +48,47 @@ export function WorkflowManager({
   const renameWorkflow = useWorkflowStore((state) => state.renameWorkflow);
   const removeWorkflow = useWorkflowStore((state) => state.removeWorkflow);
   const addArazzoDocument = useArazzoWorkflowStore((state) => state.addDocument);
-  const arazzoCount = useArazzoWorkflowStore(
-    (state) => state.documents.filter((document) => document.collectionId === collectionId).length
-  );
-  const [showNewDialog, setShowNewDialog] = useState(false);
-  const [editingWorkflow, setEditingWorkflow] = useState<OwsStoredWorkflow | null>(null);
-  const [workflowName, setWorkflowName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<OwsStoredWorkflow | null>(null);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+  /** The row to focus when it comes back from being renamed. */
+  const renamedIdRef = useRef<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const workflowNames = useMemo(
-    () => workflows.map((workflow) => workflow.document.document.name),
-    [workflows]
-  );
 
-  const openNewDialog = () => {
-    // A cancelled rename leaves its name in the field the two dialogs share.
-    setWorkflowName('');
-    setShowNewDialog(true);
-  };
-  // Stored names are slugs, so de-duplicate in slug space ("login-2", not
-  // "login 2", which the store would re-slug onto an existing "login-2").
-  const freeName = (wanted: string) => {
-    const taken = new Set(workflowNames.map(normalizeWorkflowName));
+  // Names are the ids inside the file ("checkout-flow"), so a taken one is
+  // numbered apart from the title ("Checkout flow") that the app shows.
+  const freeName = (wanted: string, others = workflows) => {
+    const taken = new Set(
+      others.map((other) => normalizeWorkflowName(other.document.document.name))
+    );
     const base = normalizeWorkflowName(wanted);
     let name = base;
     for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
     return name;
   };
-  const create = () => {
-    if (!workflowName.trim()) return;
-    const workflow = createNewWorkflow(freeName(workflowName), collectionId);
+  const freeTitle = (wanted: string) => uniqueName(wanted, workflows.map(workflowTitle));
+  const create = (title: string) => {
+    const workflow = createNewWorkflow(freeTitle(title), collectionId, freeName(title));
     addWorkflow(workflow);
-    setWorkflowName('');
-    setShowNewDialog(false);
+    setCreating(false);
     onSelectWorkflow(workflow);
   };
-  const rename = () => {
-    if (!editingWorkflow || !workflowName.trim()) return;
-    const otherNames = workflowNames.filter(
-      (name) => name !== editingWorkflow.document.document.name
-    );
-    const nextName = normalizeWorkflowName(workflowName);
-    if (isNameTaken(nextName, otherNames)) {
-      toast.error(`A workflow named "${nextName}" already exists`);
+  const rename = (workflow: OwsStoredWorkflow, title: string) => {
+    const others = workflows.filter((other) => other.id !== workflow.id);
+    if (isNameTaken(title, others.map(workflowTitle))) {
+      toast.error(`A workflow named "${title}" already exists`);
       return;
     }
     try {
-      renameWorkflow(editingWorkflow.id, nextName);
+      renameWorkflow(workflow.id, title, freeName(title, others));
     } catch (error) {
       toast.error(
-        `Rename failed — ${error instanceof Error ? error.message : 'invalid workflow name'}`
+        `Rename failed: ${error instanceof Error ? error.message : 'invalid workflow name'}`
       );
       return;
     }
-    setEditingWorkflow(null);
-    setWorkflowName('');
+    setRenamingId(null);
   };
   const exportArtifact = (workflow: OwsStoredWorkflow) => {
     const url = URL.createObjectURL(
@@ -128,7 +109,7 @@ export function WorkflowManager({
     if (files.some((file) => isArazzoText(file.text))) {
       const result = parseArazzoImport(files, collectionId);
       if (!result.ok) {
-        toast.error(`Import failed — ${result.error}`);
+        toast.error(`Import failed: ${result.error}`);
         return;
       }
       addArazzoDocument(result.stored);
@@ -148,203 +129,161 @@ export function WorkflowManager({
   const importArtifact = (text: string) => {
     const result = parseWorkflowImport(text, collectionId);
     if (!result.ok) {
-      toast.error(`Import failed — ${result.error}`);
+      toast.error(`Import failed: ${result.error}`);
       return;
     }
-    const { document } = result.workflow;
-    const name = freeName(document.document.name);
+    const title = freeTitle(workflowTitle(result.workflow));
+    const name = freeName(result.workflow.document.document.name);
     const workflow = {
       ...result.workflow,
-      document: { ...document, document: { ...document.document, name } },
+      document: withWorkflowTitle(result.workflow.document, title, name),
     };
     addWorkflow(workflow);
-    toast.success(`Imported "${name}"`);
+    toast.success(`Imported "${title}"`);
     onSelectWorkflow(workflow);
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-2">
-        {/* The collection row above already names the group; keep this quiet. */}
-        <h3 className="text-sp-11 font-medium text-sp-dim">Workflows</h3>
-        <div className="flex gap-0.5">
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json,application/yaml,text/yaml,.json,.yaml,.yml"
-            multiple
-            className="hidden"
-            aria-label="Import workflow"
-            onChange={(event) => {
-              const files = event.target.files;
-              if (files && files.length > 0) void importFiles(files);
-              event.target.value = '';
-            }}
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            title="Import workflow JSON or YAML, or an Arazzo file with its OpenAPI / AsyncAPI files"
-            aria-label="Import workflow JSON or YAML"
-            onClick={() => importInputRef.current?.click()}
-          >
-            <Upload className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            title="New workflow"
-            aria-label="New workflow"
-            onClick={openNewDialog}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
+    <div className="space-y-1">
+      <div className="flex items-center justify-between pr-2">
+        <Button
+          ref={newButtonRef}
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            renamedIdRef.current = null;
+            setRenamingId(null);
+            setCreating(true);
+          }}
+        >
+          <Plus aria-hidden="true" />
+          New workflow
+        </Button>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="application/json,application/yaml,text/yaml,.json,.yaml,.yml"
+          multiple
+          className="hidden"
+          aria-label="Import workflow"
+          onChange={(event) => {
+            const files = event.target.files;
+            if (files && files.length > 0) void importFiles(files);
+            event.target.value = '';
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Import a workflow (JSON or YAML), or an Arazzo file with its OpenAPI and AsyncAPI files"
+          aria-label="Import workflow JSON or YAML"
+          onClick={() => importInputRef.current?.click()}
+        >
+          <Upload aria-hidden="true" />
+        </Button>
       </div>
-      {workflows.length === 0 && arazzoCount === 0 ? (
-        <div className="flex flex-col items-start gap-2.5 px-2 py-3">
-          <p className="text-sp-12 leading-relaxed text-sp-muted">
-            Chain saved requests, passing values from one response into the next.
-          </p>
-          <Button size="sm" variant="outline" onClick={openNewDialog}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New workflow
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {workflows.map((workflow) => (
-            <div
-              key={workflow.id}
-              className="group flex items-center gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
-            >
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                aria-label={`Edit workflow ${workflow.document.document.name}`}
-                onClick={() => onSelectWorkflow(workflow)}
-              >
-                <Workflow className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">
-                    {workflow.document.document.name}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {Object.keys(workflow.bindings.tasks).length} bound call
-                    {Object.keys(workflow.bindings.tasks).length === 1 ? '' : 's'}
-                  </div>
-                </div>
-              </button>
-              <div className="flex gap-1 opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6"
-                  title="Run workflow"
-                  aria-label={`Run workflow ${workflow.document.document.name}`}
-                  onClick={() => {
-                    onRunWorkflow(workflow);
-                  }}
-                >
-                  <Play className="h-3.5 w-3.5" />
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      aria-label={`Workflow actions for ${workflow.document.document.name}`}
-                    >
-                      <MoreVertical className="h-3.5 w-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setEditingWorkflow(workflow);
-                        setWorkflowName(workflow.document.document.name);
-                      }}
-                    >
-                      <Pencil className="mr-2 h-4 w-4" />
-                      Rename
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => exportArtifact(workflow)}>
-                      <Download className="mr-2 h-4 w-4" />
-                      Export workflow JSON
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onClick={() => setPendingDelete(workflow)}
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-          ))}
-        </div>
+      {creating && (
+        <WorkflowNameForm
+          submitLabel="Create workflow"
+          onSubmit={create}
+          onCancel={() => {
+            setCreating(false);
+            newButtonRef.current?.focus();
+          }}
+        />
       )}
+      {workflows.map((workflow) => {
+        const title = workflowTitle(workflow);
+        if (workflow.id === renamingId) {
+          return (
+            <WorkflowNameForm
+              key={workflow.id}
+              initialName={title}
+              submitLabel="Rename workflow"
+              onSubmit={(next) => rename(workflow, next)}
+              onCancel={() => setRenamingId(null)}
+            />
+          );
+        }
+        return (
+          <div
+            key={workflow.id}
+            className="group flex items-center rounded-sp-btn pr-2 hover:bg-sp-hover"
+          >
+            <button
+              ref={(row) => {
+                if (!row || renamedIdRef.current !== workflow.id) return;
+                renamedIdRef.current = null;
+                row.focus();
+              }}
+              type="button"
+              className="min-w-0 flex-1 truncate rounded-sp-btn px-2 py-1.5 text-left text-sp-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              aria-label={`Edit workflow ${title}`}
+              onClick={() => onSelectWorkflow(workflow)}
+            >
+              {title}
+            </button>
+            <div className="flex gap-1 opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6"
+                title="Run workflow"
+                aria-label={`Run workflow ${title}`}
+                onClick={() => {
+                  onRunWorkflow(workflow);
+                }}
+              >
+                <Play className="h-3.5 w-3.5" />
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                    aria-label={`Workflow actions for ${title}`}
+                  >
+                    <MoreVertical className="h-3.5 w-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setCreating(false);
+                      renamedIdRef.current = workflow.id;
+                      setRenamingId(workflow.id);
+                    }}
+                  >
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => exportArtifact(workflow)}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Export workflow JSON
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => setPendingDelete(workflow)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        );
+      })}
       <ArazzoWorkflowList collectionId={collectionId} />
-      <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
-        <DialogContent>
-          <DialogHeader icon={Workflow}>
-            <DialogTitle>Create workflow</DialogTitle>
-          </DialogHeader>
-          <Input
-            autoFocus
-            aria-label="Workflow name"
-            placeholder="Workflow name"
-            value={workflowName}
-            onChange={(event) => setWorkflowName(event.target.value)}
-            onKeyDown={(event) => isKeyPress(event, 'Enter') && create()}
-          />
-          <SavedName typed={workflowName} saved={freeName(workflowName)} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewDialog(false)}>
-              Cancel
-            </Button>
-            <Button disabled={!workflowName.trim()} onClick={create}>
-              Create
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={!!editingWorkflow} onOpenChange={(open) => !open && setEditingWorkflow(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Rename workflow</DialogTitle>
-          </DialogHeader>
-          <Input
-            autoFocus
-            aria-label="Workflow name"
-            value={workflowName}
-            onChange={(event) => setWorkflowName(event.target.value)}
-            onKeyDown={(event) => isKeyPress(event, 'Enter') && rename()}
-          />
-          <SavedName typed={workflowName} saved={normalizeWorkflowName(workflowName)} />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingWorkflow(null)}>
-              Cancel
-            </Button>
-            <Button disabled={!workflowName.trim()} onClick={rename}>
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
         title="Delete workflow?"
-        description={`“${pendingDelete?.document.document.name ?? ''}” will be permanently deleted.`}
-        confirmText="Delete"
+        description={`“${pendingDelete ? workflowTitle(pendingDelete) : ''}” will be permanently deleted.`}
+        confirmText="Delete workflow"
         variant="destructive"
         onConfirm={() => pendingDelete && removeWorkflow(pendingDelete.id)}
       />
@@ -352,12 +291,50 @@ export function WorkflowManager({
   );
 }
 
-/** Workflow names are plain identifiers, so say what a typed one becomes. */
-function SavedName({ typed, saved }: { typed: string; saved: string }) {
-  if (!typed.trim() || typed.trim() === saved) return null;
+/** Names a new or existing workflow in place, in the list. */
+function WorkflowNameForm({
+  initialName = '',
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initialName?: string;
+  submitLabel: string;
+  onSubmit: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(initialName);
+  const typed = name.trim().replace(/\s+/g, ' ');
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (typed) onSubmit(typed);
+  };
   return (
-    <p role="status" className="text-xs text-muted-foreground">
-      Saved as <b>{saved}</b>: names hold only a to z, 0 to 9 and dashes.
-    </p>
+    <form
+      aria-label={submitLabel}
+      className="space-y-2 px-2 py-1"
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        if (isKeyPress(event, 'Escape')) onCancel();
+        // The Enter that ends an IME conversion must not submit the form.
+        if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
+      }}
+    >
+      <Input
+        autoFocus
+        aria-label="Workflow name"
+        placeholder="Workflow name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button size="sm" type="submit" disabled={!typed}>
+          {submitLabel}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

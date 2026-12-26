@@ -3,19 +3,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { openBugReport } from '@/components/shared/BugReportHost';
 import ClientHydration from '@/components/shared/ClientHydration';
+import { CommandPaletteSkeleton } from '@/components/shared/CommandPaletteSkeleton';
 import ConsoleDrawer from '@/components/shared/ConsoleDrawer';
+import {
+  EnvironmentAnnouncer,
+  EnvironmentQuickSwitch,
+} from '@/components/shared/EnvironmentQuickSwitch';
 import { SaveToCollectionDialog } from '@/components/shared/LazySaveToCollectionDialog';
 import { openBlankTab } from '@/components/shared/lib/openBlankTab';
-import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
-import StatusBar from '@/components/shared/StatusBar';
 import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
-import { WebNativeDownloadBanner } from '@/components/shared/WebNativeDownloadBanner';
-import type { WelcomeOnboardingProps } from '@/components/shared/WelcomeOnboarding';
 import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
-import { motion } from '@/components/ui/motion';
 import { useAiChatStore } from '@/features/ai/store';
 import { ReplaceNewerDialog } from '@/features/collections/components/ReplaceNewerDialog';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
@@ -28,6 +28,7 @@ import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
 import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
 import { usePaletteShortcut } from '@/hooks/usePaletteShortcut';
+import { useSettingsSection } from '@/hooks/useSettingsSection';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { takeDeferredCommand } from '@/lib/shared/deferredCommand';
@@ -39,10 +40,11 @@ import { requestUrlFocus } from '@/lib/shared/urlFocus';
 import { readPristineHttpTabId, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import type { ActivePanel, RequestMode } from '@/types';
+import type { RequestMode } from '@/types';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from './components/FirstRunWelcome';
 import { NoOpenTabs } from './components/NoOpenTabs';
 import { RequestWorkspace } from './components/RequestWorkspace';
+import { SidebarPanel } from './components/SidebarPanel';
 import { clampSidebarWidth, SidebarResizeHandle } from './components/SidebarResizeHandle';
 import { WindowFileDrop } from './components/WindowFileDrop';
 import { useFirstRunWelcome } from './useFirstRunWelcome';
@@ -57,7 +59,7 @@ const PALETTE_NO_SEND_MODES: ReadonlySet<RequestMode> = new Set([
 const ChatPanel = lazyComponent(() => import('@/features/ai/components/ChatPanel'));
 const CommandPalette = lazyComponent(
   () => import('@/components/shared/CommandPalette'),
-  <LazyDialogFallback label="Loading command palette…" />
+  <CommandPaletteSkeleton />
 );
 const SettingsDrawer = lazyComponent(
   () => import('@/components/shared/SettingsDrawer'),
@@ -67,19 +69,10 @@ const EnvironmentManager = lazyComponent(
   () => import('@/features/environments/components/EnvironmentManager')
 );
 const ImportDialog = lazyComponent(() => import('@/components/shared/ImportDialog'));
-// Replay-only (FirstRunWelcome greets first runs), so it loads on first request.
-const WelcomeOnboarding = lazyComponent<WelcomeOnboardingProps>(
-  () => import('@/components/shared/WelcomeOnboarding')
-);
-
-/** The sidebar always shows collections; nothing switches panels. */
-const ACTIVE_PANEL: ActivePanel = 'collections';
 
 export default function Home() {
   const [envManagerOpen, setEnvManagerOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>('general');
+  const { open: settingsOpen, section, openSettings, closeSettings } = useSettingsSection();
   const [paletteOpen, setPaletteOpen] = useState(() => takeDeferredCommand('palette'));
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importDialogLoaded, setImportDialogLoaded] = useState(false);
@@ -88,18 +81,10 @@ export default function Home() {
     { url: string; format?: DeepLinkImportFormat } | undefined
   >();
   const [envManagerLoaded, setEnvManagerLoaded] = useState(false);
-  const [tourLoaded, setTourLoaded] = useState(false);
-  useEffect(() => {
-    if (tourLoaded) return undefined;
-    const load = () => setTourLoaded(true);
-    window.addEventListener(REPLAY_ONBOARDING_EVENT, load);
-    return () => window.removeEventListener(REPLAY_ONBOARDING_EVENT, load);
-  }, [tourLoaded]);
   const [saveDialogTabId, setSaveDialogTabId] = useState<string | null>(null);
   const isNarrowWorkspace = useNarrowWorkspace();
-  // First run (web and desktop) shows the FirstRunWelcome screen in place of
-  // the blank tab; the tour is opt-in from there, Help or the palette.
-  const { showWelcome, finishWelcome } = useFirstRunWelcome();
+  // On first run the welcome screen replaces the blank tab; the palette can bring it back.
+  const { showWelcome, finishWelcome, hideWelcome, openWelcome } = useFirstRunWelcome();
 
   const isHydrated = useStoreHydration();
   // Atomic selectors: the tab object is replaced on every request edit, so
@@ -138,12 +123,6 @@ export default function Home() {
 
   const effectiveLayout = isNarrowWorkspace ? 'vertical' : settings.layoutOrientation;
 
-  const openSettings = useCallback((section: SectionId) => {
-    setSettingsInitialSection(section);
-    setSettingsLoaded(true);
-    setSettingsOpen(true);
-  }, []);
-
   const openEnvironmentManager = useCallback(() => {
     setEnvManagerLoaded(true);
     setEnvManagerOpen(true);
@@ -155,7 +134,6 @@ export default function Home() {
   }, []);
   const { shareSource, clearShareSource } = useShareLinkImport(openImportDialog);
 
-  // Persisted request/response split (shared by every split protocol view).
   const sidebarCollapsed = settings.sidebarCollapsed === true;
   // Below ~1100px the 268px sidebar would crush the workspace (and the
   // first-run welcome), so it becomes an overlay: hidden until toggled, and
@@ -165,7 +143,10 @@ export default function Home() {
   useEffect(() => {
     if (!isSidebarOverlay) setOverlayOpen(false);
   }, [isSidebarOverlay]);
-  const closeOverlay = useCallback(() => setOverlayOpen(false), []);
+  const showOpenedItem = useCallback(() => {
+    setOverlayOpen(false);
+    hideWelcome();
+  }, [hideWelcome]);
   const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
   // Persisted column width; `liveSidebarWidth` tracks an in-progress drag.
   const savedSidebarWidth = clampSidebarWidth(settings.sidebarWidth);
@@ -204,9 +185,8 @@ export default function Home() {
 
   const tabShortcuts = useMemo(() => buildTabShortcuts(isElectron()), []);
 
-  // App-level shortcuts. All use allowInInput so they keep working while the
-  // user is typing in the URL bar / editors (matching prior behaviour). Cmd+K
-  // (command palette) is owned by CommandPalette's own listener.
+  // App-level shortcuts. All use allowInInput so they keep working while the user
+  // types in the URL bar or an editor. usePaletteShortcut owns Cmd+K.
   useKeybindings([
     {
       combo: 'mod+,',
@@ -351,11 +331,6 @@ export default function Home() {
     openImportDialog();
   }, [finishWelcome, openImportDialog]);
 
-  const handleWelcomeTour = useCallback(() => {
-    finishWelcome();
-    window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT));
-  }, [finishWelcome]);
-
   // The palette's Send dispatches the global send shortcut; these connection
   // modes have their own Connect/Publish controls and ignore it.
   const canSendFromPalette = !PALETTE_NO_SEND_MODES.has(requestMode);
@@ -372,25 +347,22 @@ export default function Home() {
   // Edits before hydration are lost and their write can replace the persisted
   // tabs, so keep the workspace (and file drop) out of reach until it settles.
   if (!isHydrated) {
-    return <div className="flex h-full min-h-0 flex-1 animate-pulse" aria-busy="true" />;
+    return <div className="flex h-full min-h-0 flex-1" aria-busy="true" />;
   }
 
   return (
     <div className="flex flex-col h-full min-h-0 flex-1 overflow-hidden">
-      {/* WindowChrome — fixed 40px top bar. The Sidebar lives below it so
-          the chrome spans the full window width per design §3. */}
+      {/* Above the sidebar too, so the chrome spans the full window width. */}
       <TopBar
-        onOpenImport={openImportDialog}
-        setEnvManagerOpen={openEnvironmentManager}
-        onOpenEnvSwitcher={openEnvironmentManager}
         onOpenCommandPalette={() => setPaletteOpen(true)}
         onOpenSettings={() => openSettings('general')}
         onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
         onOpenBugReport={openBugReport}
         onToggleSidebar={toggleSidebar}
         sidebarCollapsed={sidebarHidden}
+        showConsole={!showWelcome}
       />
-      {!showWelcome && <WebNativeDownloadBanner />}
+      <EnvironmentAnnouncer />
 
       <div className="relative flex flex-1 overflow-hidden min-h-0 pl-pane max-sm:pl-0">
         {isSidebarOverlay && overlayOpen && (
@@ -403,34 +375,17 @@ export default function Home() {
             data-testid="sidebar-overlay-scrim"
           />
         )}
-        <ClientHydration
-          fallback={<div className="w-67 shrink-0 animate-pulse rounded-sp-panel" />}
-        >
-          <motion.div
-            key="sidebar-panel"
-            initial={{ width: 0, opacity: 0 }}
-            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: sidebarWidth, opacity: 1 }}
-            // Follow the pointer 1:1 while dragging; animate collapse/expand.
-            transition={
-              liveSidebarWidth === null
-                ? { duration: 0.18, ease: [0.4, 0, 0.2, 1] }
-                : { duration: 0 }
-            }
-            className={
-              isSidebarOverlay
-                ? 'sp-overlay absolute inset-y-1 left-2 z-40 overflow-hidden rounded-sp-panel'
-                : 'relative shrink-0 overflow-hidden pb-1'
-            }
-            data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
-            // Collapsed: out of the tab order and the accessibility tree.
-            inert={sidebarHidden}
-            aria-hidden={sidebarHidden || undefined}
+        <ClientHydration fallback={<div className="w-67 shrink-0" />}>
+          <SidebarPanel
+            overlay={isSidebarOverlay}
+            hidden={sidebarHidden}
+            width={sidebarWidth}
+            resizing={liveSidebarWidth !== null}
           >
             <Sidebar
-              activePanel={ACTIVE_PANEL}
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
-              onItemOpened={closeOverlay}
+              onItemOpened={showOpenedItem}
             />
             {!isSidebarOverlay && !sidebarHidden && (
               <SidebarResizeHandle
@@ -439,7 +394,7 @@ export default function Home() {
                 onCommit={commitSidebarWidth}
               />
             )}
-          </motion.div>
+          </SidebarPanel>
         </ClientHydration>
 
         <div className="isolate flex flex-1 flex-col min-w-0 overflow-hidden">
@@ -454,7 +409,6 @@ export default function Home() {
                 onRunDemo={handleRunDemo}
                 onNewRequest={handleWelcomeNewRequest}
                 onOpenImport={handleWelcomeImport}
-                onTakeTour={handleWelcomeTour}
                 onDismiss={openWorkspace}
               />
             </main>
@@ -465,10 +419,13 @@ export default function Home() {
               aria-label="Request workspace"
               className="flex flex-1 flex-col min-h-0 overflow-hidden focus:outline-none"
             >
-              <TabBar
-                onSaveToCollection={setSaveDialogTabId}
-                onChangeMode={handleRequestModeChange}
-              />
+              <div className="flex shrink-0 items-center gap-2 px-pane py-0.5">
+                <TabBar
+                  onSaveToCollection={setSaveDialogTabId}
+                  onChangeMode={handleRequestModeChange}
+                />
+                <EnvironmentQuickSwitch onOpenManager={openEnvironmentManager} />
+              </div>
               <div className="flex flex-1 flex-col min-h-0">
                 {hasActiveTab ? (
                   <RequestWorkspace
@@ -478,10 +435,7 @@ export default function Home() {
                     onSplitChange={handleSplitChange}
                   />
                 ) : (
-                  <NoOpenTabs
-                    onNewRequest={handleRequestModeChange}
-                    onOpenImport={openImportDialog}
-                  />
+                  <NoOpenTabs onNewRequest={() => handleRequestModeChange('http')} />
                 )}
               </div>
               <ConsoleDrawer
@@ -492,14 +446,12 @@ export default function Home() {
             </main>
           )}
         </div>
-        {enableAi && aiPanelOpen && <ChatPanel onClose={() => setAiPanelOpen(false)} />}
+        {enableAi && aiPanelOpen && (
+          <div className="flex h-full shrink-0 pb-pane">
+            <ChatPanel onClose={() => setAiPanelOpen(false)} />
+          </div>
+        )}
       </div>
-
-      <StatusBar
-        onOpenEnvironments={openEnvironmentManager}
-        onOpenCommandPalette={() => setPaletteOpen(true)}
-        showConsole={!showWelcome}
-      />
 
       {paletteOpen && (
         <CommandPalette
@@ -514,20 +466,22 @@ export default function Home() {
           onOpenBugReport={openBugReport}
           onToggleSidebar={toggleSidebar}
           onChangeMode={handleRequestModeChange}
+          onShowWelcome={openWelcome}
+          // Also when it was the active tab already, which changes no tab.
+          onRequestOpened={hideWelcome}
         />
       )}
-      {settingsLoaded && (
+      {section && (
         <SettingsDrawer
           open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          initialSection={settingsInitialSection}
+          onOpenChange={(open) => {
+            if (!open) closeSettings();
+          }}
+          initialSection={section}
+          onSectionChange={openSettings}
         />
       )}
-      {/* Tour never auto-opens: FirstRunWelcome greets first runs on both targets.
-        Mounted on the first replay request; it handles later replays itself. */}
-      {tourLoaded && <WelcomeOnboarding autoOpen={false} openOnMount />}
 
-      {/* Dialogs */}
       {envManagerLoaded && (
         <EnvironmentManager open={envManagerOpen} onOpenChange={setEnvManagerOpen} />
       )}

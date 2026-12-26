@@ -41,7 +41,7 @@ describe('McpAuthPanel (#896)', () => {
       type: 'bearer',
       bearer: { token: { kind: 'inline', value: 'abc' } },
     });
-    expect(screen.getByTestId('mcp-auth-storage-note')).toHaveTextContent(/re-enter/);
+    expect(screen.getByTestId('mcp-auth-storage-note')).toHaveTextContent(/Enter them again/);
   });
 
   it('keeps API keys in a header (no query placement selector)', () => {
@@ -228,7 +228,7 @@ describe('McpAuthPanel OAuth 2.1 (#856)', () => {
         serverUrl="https://a.example/mcp"
       />
     );
-    expect(await screen.findByText(/token expires/)).toBeInTheDocument();
+    expect(await screen.findByText(/Signed in until/)).toBeInTheDocument();
     expect(oauthStatus).toHaveBeenCalledWith({ url: 'https://a.example/mcp', clientId: 'cid' });
     fireEvent.change(screen.getByLabelText(/Client secret/), { target: { value: 'sec' } });
     expect(onChange).toHaveBeenLastCalledWith({
@@ -290,8 +290,6 @@ describe('McpConnectionPanel auth section', () => {
     render(
       <McpConnectionPanel
         connection={connection}
-        showCatalog={false}
-        onToggleCatalog={vi.fn()}
         onUrlChange={vi.fn()}
         onTransportChange={vi.fn()}
         onHeadersChange={vi.fn()}
@@ -300,13 +298,13 @@ describe('McpConnectionPanel auth section', () => {
         onAuthChange={onAuthChange}
         onConnect={vi.fn(async () => {})}
         onDisconnect={vi.fn(async () => {})}
-        onRefresh={vi.fn(async () => {})}
       />
     );
-    const toggle = screen.getByRole('button', { name: /Auth/ });
-    expect(toggle).toHaveTextContent('(bearer)');
+    fireEvent.click(screen.getByRole('button', { name: 'Options (1)' }));
+    const tab = screen.getByRole('tab', { name: /^Auth/ });
+    expect(tab).toHaveAttribute('title', 'Uses auth');
     expect(screen.queryByTestId('mcp-auth-panel')).toBeNull();
-    fireEvent.click(toggle);
+    fireEvent.click(tab);
     expect(screen.getByTestId('mcp-auth-panel')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'No Auth' }));
     expect(onAuthChange).toHaveBeenCalledWith({ type: 'none', inherit: false });

@@ -20,7 +20,7 @@ export interface WsCloseOptions {
 }
 
 export const WEB_PING_UNSUPPORTED =
-  'Ping/pong frames are not exposed by the browser WebSocket API — use the desktop app to send pings and see pong round-trip times.';
+  'The browser WebSocket API cannot send pings. The desktop app can.';
 
 /** `"Closing (code: 4000, reason: bye)"` — logged when a custom close frame is sent. */
 export function describeClose(close: WsCloseOptions): string {
@@ -51,7 +51,7 @@ export function recordNegotiation(
   return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 }
 
-/** Drop the last ping RTT once a connection ends so Latency never shows a stale value. */
+/** Drop the last ping RTT once a connection ends so the Ping button never shows a stale value. */
 export function clearPingRtt(connectionId: string): void {
   const s = useWebSocketStore.getState();
   if (s.connections[connectionId]?.lastPingRttMs !== undefined) {
@@ -73,7 +73,7 @@ export function attachControlFrameListeners(connectionId: string, api: ElectronA
       return;
     }
     s.patchControlState(connectionId, { lastPingRttMs: rttMs });
-    s.addMessage(connectionId, 'system', `Pong received · RTT ${rttMs} ms${payloadSuffix(data)}`);
+    s.addMessage(connectionId, 'system', `Pong received in ${rttMs} ms${payloadSuffix(data)}`);
   });
   ws.on(eventChannel(EVENT_PREFIX.ws.pingReceived, connectionId), (payload: unknown) => {
     const { data } = payload as { data: string };

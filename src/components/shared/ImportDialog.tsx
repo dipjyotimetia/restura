@@ -1,7 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
 import { parseShareUrl, type ShareImportRequest } from '@shared/share';
-import { Check, Download, Lock, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   type ChangeEvent,
   type DragEvent,
@@ -12,9 +12,10 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
-import { Floater } from '@/components/ui/spatial';
+import { HelpTip } from '@/components/ui/spatial';
 import {
   ImportPendingReview,
   type NameClashChoice,
@@ -44,6 +45,7 @@ import {
 import { uniqueName } from '@/features/collections/lib/names';
 import { openShareLink } from '@/features/share/lib/shareClient';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
 import { assertValidEnvironments } from '@/lib/shared/store-validators';
@@ -64,12 +66,12 @@ import {
   detectDroppedZip,
   detectImportFormat,
   detectRemoteFormat,
-  FEATURE_LISTS,
   FORMATS,
   fetchRemoteArtifact,
   folderPickWarnings,
   type ImportType,
   importErrorText,
+  importFormatName,
   isDirectoryDrop,
   type ParsedImportType,
   readPostmanFolderFiles,
@@ -124,7 +126,6 @@ export default function ImportDialog({
   const confirmingRef = useRef(false);
 
   const format = FORMATS.find((f) => f.id === activeFormat) ?? FORMATS[0]!;
-  const features = FEATURE_LISTS[activeFormat];
 
   type EnvironmentOnlyOutcome = { kind: 'environment-only' } & EnvironmentImportResult;
   type ProcessOutcome =
@@ -521,6 +522,9 @@ export default function ImportDialog({
     }
   };
 
+  // A source that was fetched is up for review below it, or already imported.
+  const staged = pendingOutcome !== null || harPreview !== null || importStatus === 'success';
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -532,7 +536,7 @@ export default function ImportDialog({
           )}
         />
         <ReturnFocusDialogContent
-          aria-label="Import collection"
+          aria-describedby={undefined}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             'w-[860px] max-w-[calc(100vw-32px)] max-h-[calc(100dvh-32px)]',
@@ -541,42 +545,18 @@ export default function ImportDialog({
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         >
-          <DialogPrimitive.Title className="sr-only">Import collection</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            Import requests and environments from another API client
-          </DialogPrimitive.Description>
-
-          {/* Header */}
-          <div className="flex items-start justify-between gap-4 px-4 pt-3.5 pb-3 border-b border-sp-line shrink-0">
-            <div className="flex items-start gap-3">
-              <div
-                aria-hidden="true"
-                className="shrink-0 flex items-center justify-center size-8 rounded-sp-btn border border-sp-line bg-sp-surface-lo"
-              >
-                <Download size={16} className="text-sp-accent" />
-              </div>
-              <div className="flex flex-col leading-tight">
-                <h1 className="text-sp-16 font-semibold text-sp-text">Import collection</h1>
-                <p className="text-sp-12-5 text-sp-muted mt-0.5">
-                  Bring requests, environments, and scripts from another API client.
-                </p>
-              </div>
-            </div>
-            <DialogPrimitive.Close
-              aria-label="Close import dialog"
-              className={cn(
-                'inline-flex items-center justify-center size-7 rounded-sp-btn shrink-0',
-                'text-sp-muted hover:text-sp-text hover:bg-sp-hover',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                'transition-colors'
-              )}
-            >
-              <X size={14} />
+          <div className="flex items-center justify-between gap-4 px-4 py-3 border-b border-sp-line shrink-0">
+            <DialogPrimitive.Title className="text-sp-16 font-semibold text-sp-text">
+              Import collection
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="Close import dialog">
+                <X aria-hidden="true" />
+              </Button>
             </DialogPrimitive.Close>
           </div>
 
-          {/* Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5">
             {importStatus === 'success' && (
               <ImportStatusBanner
                 status="success"
@@ -647,29 +627,31 @@ export default function ImportDialog({
               />
             )}
 
-            {deepLinkSource && (
+            {deepLinkSource && !staged && (
               <ImportLinkReview
-                title="Review deep-link import"
+                title="Import from a link"
                 detail={deepLinkSource.url}
-                note="This source has not been downloaded. Choose a format below, then confirm the import."
+                note="Nothing has been downloaded yet. Choose the source it came from below, then download it for review."
                 action="Download preview"
                 onConfirm={handleDeepLinkImport}
               />
             )}
-            {shareSource && (
+            {shareSource && !staged && (
               <ImportLinkReview
                 title="Review shared collection"
                 detail={`Encrypted share from ${new URL(shareSource.parts.origin).host}`}
-                note="Nothing has been downloaded yet. It is decrypted on this device and shown for review before anything is saved."
+                note="Nothing has been downloaded yet. It is decrypted on this device, and you review it before anything is saved."
                 action="Download and decrypt"
                 onConfirm={() => handleShareLinkImport(shareSource)}
               />
             )}
 
-            {/* Format grid */}
             <section>
-              <div className="sp-label mb-2">Choose a source</div>
-              <div className="grid grid-cols-3 max-sm:grid-cols-2 gap-2.5">
+              <div className="mb-2 flex items-center gap-1">
+                <h2 className="sp-label">Source</h2>
+                <HelpTip label={`${importFormatName(format.id)} import`}>{format.help}</HelpTip>
+              </div>
+              <div className="grid grid-cols-5 gap-2 max-sm:grid-cols-2">
                 {FORMATS.map((f) => (
                   <ImportFormatCard
                     key={f.id}
@@ -685,7 +667,6 @@ export default function ImportDialog({
               </div>
             </section>
 
-            {/* Source input */}
             <section>
               {activeFormat === 'url' ? (
                 <ImportRemoteUrlPanel
@@ -700,70 +681,30 @@ export default function ImportDialog({
                     onFileUpload={handleFileUpload}
                     onDrop={handleDrop}
                   />
-                  {activeFormat === 'postman' && (
-                    <ImportFolderPicker onFolderPicked={(e) => void handleFolderUpload(e)} />
-                  )}
-                  <ImportPasteArea format={format} onPreview={handlePasteImport} />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {activeFormat === 'postman' && (
+                      <ImportFolderPicker onFolderPicked={(e) => void handleFolderUpload(e)} />
+                    )}
+                    <ImportPasteArea format={format} onPreview={handlePasteImport} />
+                  </div>
                 </>
               )}
             </section>
-
-            {/* Supported features */}
-            <section>
-              <div className="sp-label mb-2">What gets imported</div>
-              <Floater radius="panel" elevation="inset" className="p-4">
-                <ul className="grid grid-cols-2 max-sm:grid-cols-1 gap-x-5 gap-y-2">
-                  {features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sp-12-5 text-sp-text">
-                      <span
-                        aria-hidden="true"
-                        className="flex items-center justify-center size-4 rounded-full shrink-0 mt-0.5"
-                        style={{
-                          background: 'var(--sp-accent-glow-33)',
-                          color: 'var(--sp-accent)',
-                        }}
-                      >
-                        <Check size={10} strokeWidth={3} />
-                      </span>
-                      <span className="leading-snug">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Floater>
-            </section>
           </div>
 
-          {/* Footer */}
-          <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-t border-sp-line shrink-0">
-            {isElectron() ? (
-              <label
-                htmlFor="import-store-secrets-as-handles"
-                className="inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Checkbox
-                  id="import-store-secrets-as-handles"
-                  checked={storeSecretsAsHandles}
-                  onCheckedChange={(checked) => setStoreSecretsAsHandles(checked === true)}
-                />
-                <span className="inline-flex items-center gap-1.5 text-sp-12 text-sp-muted">
-                  <Lock size={12} aria-hidden="true" />
-                  Store imported secrets in the OS keychain
-                </span>
-              </label>
-            ) : (
-              <span />
-            )}
-            <DialogPrimitive.Close
-              className={cn(
-                'inline-flex items-center justify-center h-8 px-4 rounded-sp-btn',
-                'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-                'hover:bg-sp-hover hover:border-sp-line-strong transition-colors',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-              )}
+          {hasCapability('storage.osKeychain') && (
+            <label
+              htmlFor="import-store-secrets-as-handles"
+              className="flex shrink-0 cursor-pointer items-center gap-2 border-t border-sp-line px-4 py-3 text-sp-12 text-sp-text"
             >
-              Close
-            </DialogPrimitive.Close>
-          </div>
+              <Checkbox
+                id="import-store-secrets-as-handles"
+                checked={storeSecretsAsHandles}
+                onCheckedChange={(checked) => setStoreSecretsAsHandles(checked === true)}
+              />
+              Store imported secrets in the keychain
+            </label>
+          )}
         </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

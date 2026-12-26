@@ -3,9 +3,9 @@ import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from '
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
-import { InFlightBar } from '@/components/shared/InFlightBar';
 import { ResponseContractPanel } from '@/components/shared/ResponseContractPanel';
 import { ResponseCookiesPanel } from '@/components/shared/ResponseCookiesPanel';
 import {
@@ -16,12 +16,8 @@ import {
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
-import {
-  ResponseTestsPanel,
-  testsBadge,
-  testsFailed,
-} from '@/components/shared/ResponseTestsPanel';
-import { IconButton, LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
+import { ResponseTestsPanel, testsTab } from '@/components/shared/ResponseTestsPanel';
+import { IconButton } from '@/components/shared/ResponseToolbarButtons';
 import {
   formatCancelElapsed,
   resolveResponsePaneState,
@@ -30,15 +26,7 @@ import { HttpResponseRegressionActions } from '@/components/shared/SaveHttpRegre
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Floater,
-  Segmented,
-  type SubTab,
-  SubTabBar,
-  SubTabPanel,
-  WaterfallBar,
-} from '@/components/ui/spatial';
+import { Floater, Segmented, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AiActionsMenu } from '@/features/ai/components/AiActionsMenu';
 import { GraphQLErrorsPanel } from '@/features/graphql/components/GraphQLErrorsPanel';
@@ -81,35 +69,12 @@ import { ResponseStats } from './ResponseStats';
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
 const PRETTY_PRINT_MAX_BYTES = 1_000_000;
 
-const CodeEditor = lazyComponent(
-  () => import('@/components/shared/CodeEditor'),
-  <div className="absolute inset-0 p-3 space-y-2">
-    <Skeleton className="h-3.5 w-3/4 rounded-sp-chip bg-sp-hover" />
-    <Skeleton className="h-3.5 w-1/2 rounded-sp-chip bg-sp-hover" />
-    <Skeleton className="h-3.5 w-2/3 rounded-sp-chip bg-sp-hover" />
-    <Skeleton className="h-3.5 w-4/5 rounded-sp-chip bg-sp-hover" />
-  </div>
-);
-
+const skeleton = <CodeEditorSkeleton />;
+const CodeEditor = lazyComponent(() => import('@/components/shared/CodeEditor'), skeleton);
 // CSV (papaparse) and JSONPath (jsonpath-plus) only load when actually used.
-const JsonTree = lazyComponent(
-  () => import('@/components/shared/JsonTree'),
-  <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
-  </div>
-);
-const CsvTableViewer = lazyComponent(
-  () => import('@/components/shared/CsvTableViewer'),
-  <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
-  </div>
-);
-const JsonPathQuery = lazyComponent(
-  () => import('@/components/shared/JsonPathQuery'),
-  <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
-  </div>
-);
+const JsonTree = lazyComponent(() => import('@/components/shared/JsonTree'), skeleton);
+const CsvTableViewer = lazyComponent(() => import('@/components/shared/CsvTableViewer'), skeleton);
+const JsonPathQuery = lazyComponent(() => import('@/components/shared/JsonPathQuery'), skeleton);
 
 const formatJson = (body: string, force = false): string => {
   if (!force && body.length > PRETTY_PRINT_MAX_BYTES) return body;
@@ -369,11 +334,11 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedBody(true);
-      toast.success('Response body copied');
+      toast.success('Response copied');
       if (copyBodyTimer.current) clearTimeout(copyBodyTimer.current);
       copyBodyTimer.current = setTimeout(() => setCopiedBody(false), 2000);
     } catch {
-      toast.error('Failed to copy response body');
+      toast.error('Failed to copy response');
     }
   };
 
@@ -399,38 +364,26 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
 
   if (streamingEvents) return <StreamingResponsePanel events={streamingEvents} />;
 
-  const scriptBadge = testsBadge(scriptResult);
   const tabs: ReadonlyArray<SubTab<ResponseTab>> = [
     ...(language === 'html' ? [{ value: 'preview' as const, label: 'Preview' }] : []),
-    {
-      value: 'body' as const,
-      label: 'Body',
-      ...(language !== 'text' && { badge: language.toUpperCase(), badgeOptional: true }),
-    },
+    { value: 'body' as const, label: 'Body' },
     ...(graphqlErrors.length > 0
       ? [{ value: 'errors' as const, label: 'Errors', count: graphqlErrors.length }]
       : []),
-    { value: 'headers' as const, label: 'Headers', count: headerEntries.length },
+    { value: 'headers' as const, label: 'Headers' },
     { value: 'cookies' as const, label: 'Cookies', count: setCookies.length },
     { value: 'timeline' as const, label: 'Timeline' },
-    {
-      value: 'tests' as const,
-      label: 'Tests',
-      ...(scriptBadge && { badge: scriptBadge, badgeFailed: testsFailed(scriptResult) }),
-    },
+    { value: 'tests' as const, label: 'Tests', ...testsTab(scriptResult) },
     // Contract tab — only when the request's collection has an OpenAPI spec.
     ...(contract
       ? [
           {
             value: 'contract' as const,
             label: 'Contract',
-            badge:
-              contract.status === 'pass'
-                ? 'Pass'
-                : contract.status === 'fail'
-                  ? `${contract.violations.length} failed`
-                  : 'Skipped',
-            badgeFailed: contract.status === 'fail',
+            ...(contract.status === 'fail' && {
+              badge: `${contract.violations.length} failed`,
+              badgeFailed: true,
+            }),
           } satisfies SubTab<ResponseTab>,
         ]
       : []),
@@ -443,22 +396,14 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
       : []),
   ];
 
-  // Measured breakdown where the transport provides one (see timingSegments).
-  const waterfallSegments = currentResponse
-    ? timingSegments(currentResponse, {
-        desktop: isElectron(),
-        https: requestUrl.trim().toLowerCase().startsWith('https'),
-      })
-    : [];
-
   return (
     <TooltipProvider delayDuration={300}>
       {/* Data never waits on animation: each state is keyed by tab + status +
           response id and nothing starts hidden. Only a response that lands while
           this pane is open fades in (CSS, resting opacity 1). */}
       {responsePane.status === 'loading' ? (
-        <div key={`${activeTabId}:loading`} className="h-full flex flex-col">
-          <ResponseSkeleton header={<InFlightBar />} />
+        <div key={`${activeTabId}:loading`} className="h-full">
+          <ResponseSkeleton />
         </div>
       ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
         <div key={`${activeTabId}:${responsePane.status}`} className="h-full">
@@ -482,10 +427,9 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
             elevation="float-lg"
             className="@container h-full flex flex-col overflow-hidden relative z-20"
           >
-            {/* One row: status and numbers on the left, what you do with the body on
-                  the right. Container-query responsive: labels, then the waterfall,
-                  drop out as the PANEL (not the viewport) gets narrow. */}
-            <div className="flex min-h-9 flex-wrap items-center gap-x-3 border-b border-sp-line py-1 pl-2 pr-1.5">
+            {/* Status and numbers left, body actions right. Labels drop out as the PANEL gets
+                  narrow. The buttons fit inside min-h-9: the row is as high without them. */}
+            <div className="flex min-h-9 flex-wrap items-center gap-x-3 border-b border-sp-line py-0.5 pl-2 pr-1.5">
               {/* The keyed wrapper above remounts the pill for each new response id. */}
               <ResponseStatus
                 status={currentResponse.status}
@@ -493,13 +437,6 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                 failureLabel={errorInfo?.title}
               />
               <ResponseStats response={currentResponse} />
-
-              <WaterfallBar
-                segments={waterfallSegments}
-                width={140}
-                height={8}
-                className="hidden shrink-0 @xl:inline-flex"
-              />
 
               <div className="ml-auto flex shrink-0 items-center gap-0.5">
                 {activeTab === 'body' && !currentResponse.download && (
@@ -533,7 +470,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                             <Copy className="h-3.5 w-3.5" />
                           )
                         }
-                        label={copiedBody ? 'Copied!' : 'Copy response body'}
+                        label={copiedBody ? 'Copied' : 'Copy response'}
                         onClick={handleCopyBody}
                       />
                     )}
@@ -552,7 +489,6 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                   </>
                 )}
                 <AiActionsMenu />
-                <LayoutToggleButton />
               </div>
             </div>
 
@@ -602,19 +538,11 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                         canDownload={!protocol && requestMethod !== undefined}
                       />
                     ) : isImage ? (
-                      <ImagePreview
-                        base64={currentResponse.body}
-                        contentType={contentType}
-                        size={currentResponse.size}
-                      />
+                      <ImagePreview base64={currentResponse.body} contentType={contentType} />
                     ) : currentResponse.download ? (
                       <DownloadedBody response={currentResponse} />
                     ) : isBase64 ? (
-                      <BinaryBody
-                        contentType={contentType}
-                        size={currentResponse.size}
-                        onDownload={handleDownloadBody}
-                      />
+                      <BinaryBody contentType={contentType} onDownload={handleDownloadBody} />
                     ) : showJsonPath && canShowTree ? (
                       <JsonPathQuery
                         body={currentResponse.body}
@@ -705,35 +633,33 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                 {activeTab === 'cookies' && <ResponseCookiesPanel setCookies={setCookies} />}
 
                 {activeTab === 'timeline' && (
-                  <div className="h-full overflow-auto p-3 space-y-4">
-                    <TimingBreakdown segments={waterfallSegments} total={currentResponse.time} />
-                    <div>
-                      <div className="sp-label mb-2">Server-Timing</div>
-                      {serverTiming.length === 0 ? (
-                        <Floater radius="btn" elevation="inset" className="p-3">
-                          <p className="text-sp-12 text-sp-dim font-mono">
-                            No Server-Timing headers reported by upstream
-                          </p>
-                        </Floater>
-                      ) : (
-                        <Floater radius="btn" elevation="inset" className="p-3 space-y-2">
+                  <div className="h-full space-y-6 overflow-auto p-3">
+                    <TimingBreakdown
+                      // Measured breakdown where the transport provides one (see timingSegments).
+                      segments={timingSegments(currentResponse, {
+                        desktop: isElectron(),
+                        https: requestUrl.trim().toLowerCase().startsWith('https'),
+                      })}
+                    />
+                    {serverTiming.length > 0 && (
+                      <section aria-label="Server-Timing">
+                        <h3 className="sp-label mb-2">Server-Timing</h3>
+                        <div className="space-y-2">
                           {serverTiming.map((t, i) => (
                             <div
                               key={`${t.name}-${i}`}
-                              className="grid grid-cols-[140px_1fr_auto] gap-3 items-center"
+                              className="grid grid-cols-[140px_1fr_auto] items-center gap-3 font-mono text-sp-12"
                             >
-                              <span className="font-mono text-sp-12 text-sp-text">{t.name}</span>
-                              <span className="font-mono text-sp-11-5 text-sp-muted truncate">
-                                {t.desc ?? ''}
-                              </span>
-                              <span className="font-mono text-sp-12 text-sp-muted tabular-nums">
-                                {typeof t.dur === 'number' ? `${t.dur} ms` : '—'}
+                              <span className="text-sp-text">{t.name}</span>
+                              <span className="truncate text-sp-muted">{t.desc ?? ''}</span>
+                              <span className="text-sp-muted tabular-nums">
+                                {typeof t.dur === 'number' ? `${t.dur} ms` : ''}
                               </span>
                             </div>
                           ))}
-                        </Floater>
-                      )}
-                    </div>
+                        </div>
+                      </section>
+                    )}
                   </div>
                 )}
 

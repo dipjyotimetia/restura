@@ -4,8 +4,8 @@
  * imports anything by itself.
  */
 import { openShareResponse } from '@shared/share';
-import { Lock } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 
 interface Handlers {
   /** Stage the decrypted YAML for review. */
@@ -46,16 +46,16 @@ export function ShareFileImport({ onYaml, onError }: Handlers) {
           aria-label="Share file decryption key"
           autoComplete="off"
           spellCheck={false}
-          className="h-9 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface px-3 font-mono text-sp-12 text-sp-text"
+          className="h-9 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-3 font-mono text-sp-12 text-sp-text"
         />
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          className="h-9"
           onClick={() => void decrypt()}
           disabled={!file || !key.trim()}
-          className="inline-flex items-center gap-1.5 rounded-sp-btn sp-cta px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
         >
-          <Lock size={12} aria-hidden="true" /> Decrypt preview
-        </button>
+          Decrypt file
+        </Button>
       </div>
     </div>
   );

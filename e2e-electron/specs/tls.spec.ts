@@ -89,7 +89,7 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
       await expect(page.getByText(/restura-client/).first()).toBeVisible();
     } finally {
       const drawer = await openCertificates(page);
-      await drawer.getByRole('button', { name: 'Clear Certificate' }).click();
+      await drawer.getByRole('button', { name: 'Clear certificate' }).click();
       await drawer.locator('#ca-pem-paste').fill('');
       await page.getByRole('button', { name: 'Close settings' }).click();
     }
@@ -102,10 +102,10 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
     await switchMode(page, 'http');
     await setUrl(page, `${tls.mtls.url}/mtls/whoami`);
     await page.getByRole('tab', { name: /^Settings/ }).click();
-    const override = page.getByRole('switch', { name: 'Toggle settings override' });
+    const override = page.getByRole('switch', { name: 'Use custom settings for this request' });
     await override.click();
     try {
-      await page.getByRole('switch', { name: 'Toggle custom client certificate' }).click();
+      await page.getByRole('switch', { name: 'Client certificate for this request' }).click();
       await page.getByRole('radio', { name: 'PEM', exact: true }).click();
       await page
         .locator('input[type="file"][accept=".pem,.crt"]')
@@ -115,7 +115,7 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
         .setInputFiles(tls.certs.clientKeyPath);
       await expect(page.getByText(path.basename(tls.certs.clientCertPath))).toBeVisible();
       await expect(page.getByText(path.basename(tls.certs.clientKeyPath))).toBeVisible();
-      await page.getByRole('switch', { name: 'Toggle custom CA certificate' }).click();
+      await page.getByRole('switch', { name: 'CA certificate for this request' }).click();
       await page
         .getByPlaceholder(/BEGIN CERTIFICATE/)
         .last()
@@ -142,21 +142,21 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
     // Per-request Settings: turn OFF cert verification (the leaf is private-CA
     // signed) to isolate the protocol-version check, and open TLS advanced.
     await page.getByRole('tab', { name: 'Settings', exact: true }).click();
-    // Per-request settings are a read-only summary until override is enabled.
+    // Per-request settings are a hidden until override is enabled.
     const override = page
-      .getByRole('switch', { name: 'Toggle settings override' })
+      .getByRole('switch', { name: 'Use custom settings for this request' })
       .filter({ visible: true })
       .first();
     if ((await override.getAttribute('aria-checked')) !== 'true') await override.click();
     // Skip cert trust (the leaf is private-CA signed) to isolate the
     // protocol-version check, then reveal the TLS advanced controls.
     const verify = page
-      .getByRole('switch', { name: 'Toggle SSL verification' })
+      .getByRole('switch', { name: 'Verify SSL certificates' })
       .filter({ visible: true })
       .first();
     if ((await verify.getAttribute('aria-checked')) === 'true') await verify.click();
     await page
-      .getByRole('button', { name: /TLS advanced/i })
+      .getByRole('button', { name: /TLS \(advanced\)/i })
       .filter({ visible: true })
       .first()
       .click();
@@ -188,19 +188,19 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
 
     await page.getByRole('tab', { name: 'Settings', exact: true }).click();
     const override = page
-      .getByRole('switch', { name: 'Toggle settings override' })
+      .getByRole('switch', { name: 'Use custom settings for this request' })
       .filter({ visible: true })
       .first();
     if ((await override.getAttribute('aria-checked')) !== 'true') await override.click();
     const verify = page
-      .getByRole('switch', { name: 'Toggle SSL verification' })
+      .getByRole('switch', { name: 'Verify SSL certificates' })
       .filter({ visible: true })
       .first();
     if ((await verify.getAttribute('aria-checked')) === 'true') await verify.click();
     // Open TLS advanced idempotently — toggling a section another test left open
     // would close it and hide #cipherSuites.
     const tlsAdvanced = page
-      .getByRole('button', { name: /TLS advanced/i })
+      .getByRole('button', { name: /TLS \(advanced\)/i })
       .filter({ visible: true })
       .first();
     if ((await tlsAdvanced.getAttribute('aria-expanded')) !== 'true') await tlsAdvanced.click();

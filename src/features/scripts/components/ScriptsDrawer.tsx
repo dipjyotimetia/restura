@@ -1,8 +1,8 @@
 'use client';
 
-import { ChevronDown, FlaskConical } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ResponseTestsPanel, scriptsFailed } from '@/components/shared/ResponseTestsPanel';
+import { ResponseTestsPanel, testsTab } from '@/components/shared/ResponseTestsPanel';
 import { Segmented } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useActiveTabField } from '@/store/selectors';
@@ -13,8 +13,8 @@ interface ScriptsDrawerProps {
   testScript: string;
   onPreRequestScriptChange: (script: string) => void;
   onTestScriptChange: (script: string) => void;
-  /** One line saying when the scripts run in this tab. */
-  hint: ReactNode;
+  /** What a run is doing or did, or a help tip. Leave out when there is nothing to say. */
+  hint?: ReactNode;
   /** A control beside the hint, e.g. the tab's own Run button. */
   action?: ReactNode;
 }
@@ -40,9 +40,8 @@ export function ScriptsDrawer({
   const [view, setView] = useState<DrawerView>('scripts');
   const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
   const tests = scriptResult?.test?.tests ?? [];
-  const failed = tests.filter((t) => !t.passed && !t.skipped).length;
-  const scriptError = scriptsFailed(scriptResult);
   const passed = tests.filter((t) => t.passed && !t.skipped).length;
+  const failure = testsTab(scriptResult).badge;
   const hasScripts = preRequestScript.trim() !== '' || testScript.trim() !== '';
 
   const showTests = () => {
@@ -64,25 +63,24 @@ export function ScriptsDrawer({
           {hasScripts && (
             <span
               role="img"
-              className="h-1.5 w-1.5 rounded-full bg-warning"
+              className="size-1.5 rounded-full bg-current opacity-70"
               aria-label="has script"
             />
           )}
         </button>
-        {(tests.length > 0 || scriptError) && (
+        {(failure || passed > 0) && (
           <button
             type="button"
             onClick={showTests}
             className={cn(
-              'inline-flex items-center gap-1 text-sp-11 rounded-sp-chip px-1.5 py-0.5',
-              failed > 0 || scriptError ? 'text-danger' : 'text-success'
+              'rounded-sp-chip px-1.5 py-0.5 text-sp-11 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+              failure ? 'text-danger' : 'text-success'
             )}
           >
-            <FlaskConical size={12} />
-            {scriptError ? 'Script error' : `${passed}/${tests.length} passed`}
+            {failure ?? `${passed} passed`}
           </button>
         )}
-        <span className="ml-auto truncate text-sp-11 text-sp-dim">{hint}</span>
+        <span className="ml-auto truncate text-sp-12 text-sp-muted">{hint}</span>
         {action}
       </div>
       {open && (

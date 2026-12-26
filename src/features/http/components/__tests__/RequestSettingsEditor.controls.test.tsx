@@ -50,28 +50,54 @@ const pick = (label: string, option: string) => {
 };
 
 describe('RequestSettingsEditor controls', () => {
-  it('shows the workspace defaults until the request overrides them', () => {
+  it('shows only the switch until the request uses its own settings, then the defaults', () => {
     show(null);
-    const value = (term: string) => screen.getByText(term).nextElementSibling;
-    expect(value('Timeout')).toHaveTextContent('45s');
-    expect(value('Follow redirects')).toHaveTextContent('Yes');
-    expect(value('Verify SSL')).toHaveTextContent('No');
-    fireEvent.click(screen.getByLabelText('Override global settings'));
-    expect(screen.getByText('This request uses custom settings below.')).toBeInTheDocument();
-    expect(screen.queryByText('Workspace defaults')).toBeNull();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    flip('Use custom settings for this request');
+    expect(screen.getByLabelText('Request timeout')).toHaveValue(45000);
+    expect(screen.getByRole('switch', { name: 'Follow redirects' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Verify SSL certificates' })).not.toBeChecked();
+  });
+
+  it.each([
+    ['Verify SSL certificates', { verifySsl: true }, 'Certificates are not checked'],
+    [
+      'Send Authorization to other hosts on redirect',
+      { verifySsl: true },
+      'A redirect to another host sends your credentials there.',
+    ],
+  ])('warns in view only while %s is risky', (name, start, warning) => {
+    show(start);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByRole('button', { name: `About ${name}` })).toBeInTheDocument();
+    flip(name);
+    expect(screen.getByRole('note')).toHaveTextContent(warning);
+    flip(name);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('shows the cookie switch the right way round from the stored field', () => {
+    show();
+    const cookies = screen.getByRole('switch', { name: 'Store and send cookies' });
+    expect(cookies).toBeChecked();
+    fireEvent.click(cookies);
+    expect(latest?.disableCookieJar).toBe(true);
+    expect(cookies).not.toBeChecked();
+    fireEvent.click(cookies);
+    expect(latest?.disableCookieJar).toBe(false);
   });
 
   it('sets the HTTP and TLS versions and goes back to the default ones', () => {
     show();
     pick('HTTP version', 'HTTP/2 only');
     expect(latest?.httpVersion).toBe('http2');
-    pick('HTTP version', 'Auto (negotiate via ALPN)');
+    pick('HTTP version', 'Auto');
     expect(latest?.httpVersion).toBeUndefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'TLS advanced' }));
+    fireEvent.click(screen.getByRole('button', { name: 'TLS (advanced)' }));
     pick('Minimum TLS version', 'TLSv1.2');
     expect(latest?.minTlsVersion).toBe('TLSv1.2');
-    pick('Minimum TLS version', 'Default (use Node default)');
+    pick('Minimum TLS version', 'Default');
     expect(latest?.minTlsVersion).toBeUndefined();
     type('Cipher suites', 'ECDHE-RSA-AES128-GCM-SHA256');
     expect(latest?.cipherSuites).toBe('ECDHE-RSA-AES128-GCM-SHA256');
@@ -79,22 +105,22 @@ describe('RequestSettingsEditor controls', () => {
 
   it('adds and drops a client certificate and a CA certificate', () => {
     show();
-    flip('Toggle custom client certificate');
+    flip('Client certificate for this request');
     expect(latest?.clientCert).toEqual({ format: 'pfx' });
-    flip('Toggle custom client certificate');
+    flip('Client certificate for this request');
     expect(latest?.clientCert).toBeUndefined();
 
-    flip('Toggle custom CA certificate');
+    flip('CA certificate for this request');
     type('CA certificate PEM', '-----BEGIN CERTIFICATE-----');
     expect(latest?.caCert).toEqual({ pem: '-----BEGIN CERTIFICATE-----' });
-    flip('Toggle custom CA certificate');
+    flip('CA certificate for this request');
     expect(latest?.caCert).toBeUndefined();
     expect(screen.queryByLabelText('CA certificate PEM')).toBeNull();
   });
 
   it('keeps proxy credentials while there are any, and drops the empty pair', () => {
     show();
-    flip('Toggle custom proxy');
+    flip('Custom proxy for this request');
     type('Username', 'ada');
     type('Password', 'pw');
     expect(latest?.proxy?.auth).toEqual({ username: 'ada', password: 'pw' });
@@ -104,7 +130,7 @@ describe('RequestSettingsEditor controls', () => {
     expect(latest?.proxy).toEqual(proxy);
     type('Proxy host', 'other.corp');
     expect(latest?.proxy?.host).toBe('other.corp');
-    flip('Enable proxy');
+    flip('Use a proxy');
     expect(latest?.proxy?.enabled).toBe(false);
     expect(screen.queryByLabelText('Proxy host')).toBeNull();
   });

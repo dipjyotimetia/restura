@@ -66,9 +66,7 @@ describe('collectItemIds', () => {
 
 describe('describeCollectionDeletion', () => {
   it('has a generic text for an unknown collection', () => {
-    expect(describeCollectionDeletion('nope')).toBe(
-      'Delete this collection? This action cannot be undone.'
-    );
+    expect(describeCollectionDeletion('nope')).toBe("You can't undo this.");
   });
 
   it('pluralises requests, workflows and environments', () => {
@@ -82,7 +80,7 @@ describe('describeCollectionDeletion', () => {
       environments: [{ id: 'e', name: 'E', collectionId: 'c', variables: [] }],
     });
     expect(describeCollectionDeletion('c')).toBe(
-      'Delete "Team" with 2 requests, its 2 linked workflows and its 1 environment? Open tabs stay open as unsaved copies.'
+      '"Team" will be deleted with its 2 requests, 2 linked workflows and 1 environment. Open tabs stay open as unsaved copies.'
     );
   });
 
@@ -93,7 +91,7 @@ describe('describeCollectionDeletion', () => {
         { id: 'e2', name: 'F', collectionId: 'c', variables: [] },
       ],
     });
-    expect(describeCollectionDeletion('c')).toContain('with 2 requests and its 2 environments?');
+    expect(describeCollectionDeletion('c')).toContain('with its 2 requests and 2 environments.');
   });
 });
 

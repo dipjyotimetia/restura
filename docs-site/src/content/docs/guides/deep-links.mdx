@@ -42,6 +42,6 @@ On Linux the deb and rpm packages register the scheme. An AppImage only opens li
 
 The link only opens the import dialog. Nothing is downloaded until you confirm, the ciphertext is then decrypted on your device, and the result goes through the normal import review. The key is never sent to the server.
 
-The download is limited to `<origin>/api/share/<id>`, never follows redirects, and for a deep link stays public HTTPS only. The Settings option **Allow localhost / Allow private IPs** does not apply to deep links, so to open a share on a LAN or localhost server, paste the link into **Import → URL** instead.
+The download is limited to `<origin>/api/share/<id>`, never follows redirects, and for a deep link stays public HTTPS only. The Settings option **Allow localhost / Allow private network addresses** does not apply to deep links, so to open a share on a LAN or localhost server, paste the link into **Import → URL** instead.
 
 Treat a `restura://share` link like the key itself: anyone holding it can read the shared collection until it expires or is revoked. See [Share links](/guides/share-links/) for how they are created and what is uploaded.

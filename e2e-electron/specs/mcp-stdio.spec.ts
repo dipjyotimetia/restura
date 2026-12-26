@@ -74,12 +74,10 @@ test.describe('Desktop MCP stdio transport', () => {
     await page
       .getByPlaceholder('Command, e.g. npx or /usr/local/bin/my-mcp-server')
       .fill(process.execPath);
-    await page.getByRole('button', { name: /Launch settings/ }).click();
+    await page.getByRole('button', { name: /^Options/ }).click();
     await page.getByLabel('stdio arguments').fill(FIXTURE);
 
     await page.getByRole('button', { name: /Connect/i }).click();
-    const catalog = page.getByRole('button', { name: 'Tools', exact: true });
-    if ((await catalog.getAttribute('aria-pressed')) !== 'true') await catalog.click();
     await expect(page.getByRole('tab', { name: /Tools\s+5/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('env-keys', { exact: true }).first()).toBeVisible();
     const first = await prompts();

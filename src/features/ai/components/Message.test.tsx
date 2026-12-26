@@ -21,7 +21,7 @@ describe('Message usage footer', () => {
         message={reply({ promptTokens: 3, completionTokens: 2, estimatedCostUSD: 0.0012 })}
       />
     );
-    expect(screen.getByText(/3\+2 tok · \$0\.0012/)).toBeTruthy();
+    expect(screen.getByText('$0.0012')).toHaveAttribute('title', '3 tokens sent, 2 received');
   });
 
   it('shows an unpriced model as cost unknown, never $0', () => {
@@ -35,7 +35,7 @@ describe('Message usage footer', () => {
         })}
       />
     );
-    expect(screen.getByText(/cost unknown/)).toBeTruthy();
+    expect(screen.getByText('Cost unknown')).toBeTruthy();
     expect(screen.queryByText(/\$0\.0000/)).toBeNull();
   });
 });
@@ -57,7 +57,7 @@ describe('Message states', () => {
   });
 
   it('shows an ellipsis while an empty reply is streaming, and no footer yet', () => {
-    render(<Message message={message({ status: 'streaming' })} />);
+    render(<Message message={message({ status: 'streaming' })} showCaveat />);
     expect(screen.getByText('…')).toBeTruthy();
     expect(screen.queryByText(/AI can be wrong/)).toBeNull();
   });
@@ -79,9 +79,9 @@ describe('Message states', () => {
   });
 
   it('a finished reply without usage shows only the verification caveat', () => {
-    render(<Message message={message({ text: 'Answer' })} />);
+    render(<Message message={message({ text: 'Answer' })} showCaveat />);
     expect(screen.getByText(/AI can be wrong/)).toBeTruthy();
-    expect(screen.queryByText(/tok ·/)).toBeNull();
+    expect(screen.queryByTitle(/tokens sent/)).toBeNull();
   });
 });
 
@@ -134,6 +134,18 @@ describe('MessageList (M7)', () => {
     render(<MessageList messages={[]} />);
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
   });
+
+  it('says once, on the latest reply, that AI can be wrong', () => {
+    render(
+      <MessageList
+        messages={[
+          { ...reply(undefined), id: 'a', text: 'First' },
+          { ...reply(undefined), id: 'b', text: 'Second' },
+        ]}
+      />
+    );
+    expect(screen.getAllByText(/AI can be wrong/)).toHaveLength(1);
+  });
 });
 
 describe('Message stop reasons and streaming', () => {
@@ -160,7 +172,7 @@ describe('Message stop reasons and streaming', () => {
         })}
       />
     );
-    expect(screen.getByText(/1,200 cached/)).toBeTruthy();
+    expect(screen.getByTitle('3 tokens sent, 2 received, 1,200 cached')).toBeTruthy();
   });
 
   it('renders markdown while the reply is still streaming', () => {

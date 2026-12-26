@@ -18,7 +18,6 @@ export function BasicAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, basic: { ...basic, username: event.target.value } })
           }
-          placeholder="Enter username"
         />
       </div>
       <div>
@@ -29,7 +28,6 @@ export function BasicAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-basic-password"
           value={auth.basic?.password}
           onChange={(password) => onChange({ ...auth, basic: { ...basic, password } })}
-          placeholder="Enter password"
           storageLabel="basic.password"
         />
       </div>

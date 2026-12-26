@@ -18,10 +18,10 @@ function entry(partial: Partial<McpNotificationEntry>): McpNotificationEntry {
 }
 
 describe('McpNotificationsPanel', () => {
-  it('shows an empty state and a disabled clear button', () => {
+  it('shows an empty state with nothing to clear', () => {
     render(<McpNotificationsPanel entries={[]} onClear={vi.fn()} />);
-    expect(screen.getByText('No server events')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /clear/i })).toBeDisabled();
+    expect(screen.getByText('No events yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /clear/i })).toBeNull();
   });
 
   it('renders each event kind, progress bars and details', () => {
@@ -50,23 +50,25 @@ describe('McpNotificationsPanel', () => {
       />
     );
 
-    expect(screen.getByText('12 EVENTS')).toBeInTheDocument();
-    const bars = screen.getAllByRole('progressbar');
-    expect(bars).toHaveLength(2);
-    expect(bars[0]).toHaveAttribute('aria-valuenow', '2');
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
+    // A bar needs a total; without one the count is shown on its own.
+    const bar = screen.getByRole('progressbar', { name: 'slow: step 2' });
+    expect(bar).toHaveAttribute('aria-valuenow', '2');
     expect(screen.getByText('2/4')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByText('{"code":1}')).toBeInTheDocument();
-    for (const label of [
-      'ERROR',
-      'WARNING',
-      'DEBUG',
-      'LOG',
-      'LIST',
-      'UPDATED',
-      'UNSUB',
-      'CLOSED',
+    for (const text of [
+      'error',
+      'warning',
+      'debug',
+      'tools list changed',
+      'a://1 updated',
+      'ended',
+      'boom',
+      'Connection closed: stream ended',
+      'custom',
     ]) {
-      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+      expect(screen.getByText(text)).toBeInTheDocument();
     }
 
     fireEvent.click(screen.getByRole('button', { name: /clear/i }));
@@ -86,7 +88,6 @@ describe('McpDiscoveryPanel server events + subscriptions', () => {
     onPromptSelect: vi.fn(),
     onReadResource: vi.fn(async () => undefined),
     onClearLog: vi.fn(),
-    onHide: vi.fn(),
     onTabChange: vi.fn(),
   };
 

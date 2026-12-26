@@ -1,23 +1,23 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { RotateCcw, X } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { X } from 'lucide-react';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { Logo } from '@/components/shared/Logo';
-import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
-import { Floater } from '@/components/ui/spatial';
-import { hasCapability } from '@/lib/shared/capabilityHere';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, isMac } from '@/lib/shared/platform';
 import { shortcutSheet } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
-import { useSettingsStore } from '@/store/useSettingsStore';
-import { SettingsNavigation } from './components/SettingsNavigation';
+import {
+  SETTINGS_SECTIONS,
+  SettingsNavigation,
+  useSectionWorks,
+} from './components/SettingsNavigation';
+import { SectionHeader } from './components/SettingsSectionPrimitives';
 import { AboutSection } from './sections/AboutSection';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { CertificatesSection } from './sections/CertificatesSection';
@@ -51,11 +51,9 @@ export default function SettingsDrawer({
   open,
   onOpenChange,
   initialSection = 'general',
+  onSectionChange,
 }: SettingsDrawerProps) {
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const resetSettings = useSettingsStore((s) => s.resetSettings);
-  const { setTheme } = useTheme();
   const filterRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLSelectElement>(null);
 
@@ -63,6 +61,14 @@ export default function SettingsDrawer({
   useEffect(() => {
     if (open) setActiveSection(initialSection);
   }, [open, initialSection]);
+
+  const pickSection = (section: SectionId) => {
+    setActiveSection(section);
+    onSectionChange?.(section);
+  };
+  const definition = SETTINGS_SECTIONS.find(({ id }) => id === activeSection);
+  const works = useSectionWorks();
+  const needsDesktop = definition !== undefined && !works(definition);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -76,6 +82,7 @@ export default function SettingsDrawer({
         />
         <ReturnFocusDialogContent
           aria-label="Settings"
+          aria-describedby={undefined}
           className={cn(
             'fixed inset-y-2 right-2 z-50 flex flex-col overflow-hidden',
             'w-[760px] max-w-[calc(100vw-16px)] rounded-sp-window sp-overlay',
@@ -85,7 +92,7 @@ export default function SettingsDrawer({
             animation: open ? 'sp-drawer-in .2s cubic-bezier(.2,.7,.3,1)' : undefined,
           }}
           // Land on the settings filter (or the narrow-screen section picker),
-          // not on "Reset to defaults", the first tabbable control. A focus()
+          // not on the close button, the first tabbable control. A focus()
           // on the hidden one is a no-op in browsers, so the visible one wins.
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -94,49 +101,28 @@ export default function SettingsDrawer({
           }}
         >
           <DialogPrimitive.Title className="sr-only">Settings</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            Configure Restura preferences
-          </DialogPrimitive.Description>
 
           {/* Header */}
           <div className="flex items-center justify-between px-5 h-14 short:h-11 max-sm:px-4 border-b border-sp-line shrink-0">
-            <div className="flex items-center gap-2.5">
-              <Logo size={22} />
-              <span className="text-sp-16 font-semibold text-sp-text">Settings</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(true)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 h-control-md px-2.5 rounded-sp-btn',
-                  'text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                  'transition-colors'
-                )}
-              >
-                <RotateCcw size={13} aria-hidden="true" />
-                Reset to defaults
-              </button>
-              <DialogPrimitive.Close
-                aria-label="Close settings"
-                className={cn(
-                  'inline-flex items-center justify-center size-7 rounded-sp-btn',
-                  'text-sp-muted hover:text-sp-text hover:bg-sp-hover',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                  'transition-colors'
-                )}
-              >
-                <X size={14} aria-hidden="true" />
-              </DialogPrimitive.Close>
-            </div>
+            <span className="text-sp-16 font-semibold text-sp-text">Settings</span>
+            <DialogPrimitive.Close
+              aria-label="Close settings"
+              className={cn(
+                'inline-flex items-center justify-center size-7 rounded-sp-btn',
+                'text-sp-muted hover:text-sp-text hover:bg-sp-hover',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                'transition-colors'
+              )}
+            >
+              <X size={14} aria-hidden="true" />
+            </DialogPrimitive.Close>
           </div>
 
           {/* Body */}
           <div className="flex flex-1 min-h-0 max-sm:flex-col">
             <SettingsNavigation
               activeSection={activeSection}
-              onSectionChange={setActiveSection}
+              onSectionChange={pickSection}
               filterRef={filterRef}
               pickerRef={pickerRef}
             />
@@ -145,37 +131,31 @@ export default function SettingsDrawer({
             <div className="flex-1 overflow-y-auto px-7 py-6 max-sm:px-4 max-sm:py-5">
               {activeSection === 'general' && <GeneralSection />}
               {activeSection === 'appearance' && <AppearanceSection />}
-              {activeSection === 'requests' && <RequestsSection />}
+              {activeSection === 'requests' && (
+                <RequestsSection
+                  onManageCookies={() => {
+                    // The cookies dialog replaces this one instead of covering it.
+                    onOpenChange(false);
+                    openCookieManager();
+                  }}
+                />
+              )}
               {activeSection === 'proxy' && <ProxySection />}
-              {activeSection === 'certificates' && <CertificatesSection />}
+              {activeSection === 'certificates' && !needsDesktop && <CertificatesSection />}
               {activeSection === 'security' && <SecuritySection />}
-              {activeSection === 'secrets' && <SecretsSection />}
-              {activeSection === 'ai' && hasCapability('ai.basic') && (
+              {needsDesktop && definition && <DesktopAppNeeded title={definition.label} />}
+              {activeSection === 'secrets' && !needsDesktop && <SecretsSection />}
+              {activeSection === 'ai' && !needsDesktop && (
                 <>
                   <ProviderSettings />
                   <JudgeSettingsSection />
                 </>
               )}
-              {activeSection === 'ai' && !hasCapability('ai.basic') && (
-                <Floater radius="window" className="p-4 text-sp-12-5 text-sp-muted">
-                  AI features are available in the desktop app only.{' '}
-                  <a
-                    href={DESKTOP_RELEASES_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sp-accent underline underline-offset-2"
-                  >
-                    Download the desktop app
-                  </a>
-                </Floater>
-              )}
-              {activeSection === 'mcp' && <McpServerSection />}
+              {activeSection === 'mcp' && !needsDesktop && <McpServerSection />}
               {activeSection === 'data' && (
                 <>
                   <DataSection />
-                  <div className="mt-5">
-                    <CaptureBridgeCard />
-                  </div>
+                  <CaptureBridgeCard />
                 </>
               )}
               {activeSection === 'updates' && <UpdatesSection />}
@@ -183,33 +163,28 @@ export default function SettingsDrawer({
               {activeSection === 'about' && <AboutSection />}
             </div>
           </div>
-          <ConfirmDialog
-            open={confirmResetOpen}
-            onOpenChange={setConfirmResetOpen}
-            title="Reset all settings?"
-            description="Every preference returns to its default, except whether crash and error reports are sent and how many history items are kept. Collections, environments, history and secrets are not affected."
-            confirmText="Reset"
-            variant="destructive"
-            onConfirm={() => {
-              resetSettings();
-              // next-themes keeps the theme on its own; the setting alone changes nothing.
-              setTheme(useSettingsStore.getState().settings.theme);
-            }}
-          />
         </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Section helpers                                                            */
-/* -------------------------------------------------------------------------- */
-
-/*  Semantic-assertion judge (rs.judge)                                        */
-/* -------------------------------------------------------------------------- */
-
-/*  Data                                                                       */
-/* -------------------------------------------------------------------------- */
-
-/** Pill button matching the drawer's other inline actions. */
+/** A link can open a section that this platform does not have. */
+function DesktopAppNeeded({ title }: { title: string }) {
+  return (
+    <>
+      <SectionHeader title={title} />
+      <p className="mt-4 text-sp-13 text-sp-muted">
+        This needs the Restura desktop app.{' '}
+        <a
+          href={DESKTOP_RELEASES_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sp-accent underline underline-offset-2"
+        >
+          Download desktop app
+        </a>
+      </p>
+    </>
+  );
+}

@@ -26,8 +26,8 @@ test.describe('Real gRPC server (Connect-RPC SDK)', () => {
     await switchMode(page, 'grpc');
 
     await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(servers.grpc.url);
-    await page.getByPlaceholder(/Service \(e\.g\./i).fill('echo.v1.EchoService');
-    await page.getByPlaceholder(/Method \(e\.g\./i).fill('UnaryEcho');
+    await page.getByRole('textbox', { name: 'gRPC service' }).fill('echo.v1.EchoService');
+    await page.getByRole('textbox', { name: 'gRPC method' }).fill('UnaryEcho');
 
     await expect(page.getByRole('textbox', { name: 'gRPC server URL' })).toHaveValue(
       servers.grpc.url
@@ -148,16 +148,16 @@ test.describe('Real gRPC server (Connect-RPC SDK)', () => {
     servers,
   }) => {
     await switchMode(page, 'grpc');
-    await page.getByRole('radio', { name: 'Server' }).click();
-
-    await expect(page.getByRole('tab', { name: /Web Stream/i })).toBeVisible();
-
     await setGrpcTarget(page, {
       url: servers.grpc.url,
       service: 'echo.v1.EchoService',
       method: 'ServerStreamingEcho',
     });
+    // A loaded schema sets the call type; without one it is chosen here.
+    const server = page.getByRole('radio', { name: 'Server' });
+    if (await server.isVisible()) await server.click();
 
+    await expect(page.getByRole('tab', { name: /Web Stream/i })).toBeVisible();
     await page.getByRole('tab', { name: /Web Stream/i }).click();
     await expect(page.getByRole('button', { name: /Start stream/i })).toBeVisible();
   });

@@ -1,12 +1,12 @@
 'use client';
 
-import { Copy, ExternalLink, HardDrive, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { HelpTip, MethodChip, ProtoChip } from '@/components/ui/spatial';
 import {
   formatLongTimestamp,
   getStatusTextColor,
@@ -16,6 +16,7 @@ import { sanitizeConsoleText, sanitizeConsoleUrl } from '@/lib/shared/console-sa
 import { getElectronAPI } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { diskEntryToHttpRequest, useConsoleStore } from '@/store/useConsoleStore';
+import { ConsoleBusy, ConsoleEmpty } from './ConsoleEmpty';
 import { openHttpDraft } from './openDraft';
 
 type DiskLogEntry = Awaited<
@@ -24,6 +25,9 @@ type DiskLogEntry = Awaited<
 
 /** `key` tells apart two sends of the same URL in the same millisecond. */
 type DiskRow = DiskLogEntry & { key: string };
+
+const DISK_LOG_HELP =
+  'HTTP, GraphQL, gRPC, Kafka and MQTT requests from this desktop app: method, URL without its query string, status and time. Headers and bodies are never stored.';
 
 const PAGE_SIZE = 50;
 /** The most the log channel returns in one read. */
@@ -36,7 +40,7 @@ function diskStatus(entry: DiskRow): { text: string; code: number } {
   const broker = entry.protocol === 'kafka' || entry.protocol === 'mqtt';
   if (broker && entry.status === 0 && entry.error === undefined) return { text: 'OK', code: 200 };
   const code = httpLikeStatus(entry.protocol, entry.status);
-  return { text: code === 0 ? 'ERR' : String(code), code };
+  return { text: code === 0 ? 'Failed' : String(code), code };
 }
 
 function toRows(data: readonly DiskLogEntry[]): DiskRow[] {
@@ -133,29 +137,16 @@ export default function DiskTab() {
   };
 
   if (loading && entries.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8">
-        <RefreshCw className="h-6 w-6 mb-3 animate-spin opacity-60" />
-        <p className="text-xs">Loading disk log…</p>
-      </div>
-    );
+    return <ConsoleBusy />;
   }
 
   if (entries.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8 px-4 text-center">
-        <HardDrive className="h-6 w-6 mb-2.5 text-sp-dim" />
-        <p className="font-medium text-sm">Disk log is empty</p>
-        <p className="text-xs mt-1">
-          HTTP, GraphQL, gRPC, Kafka and MQTT calls from this desktop app each add a line to{' '}
-          <code className="px-1 rounded-sp-chip bg-sp-surface-lo">requests.jsonl</code> and show up
-          here.
-        </p>
-        <Button variant="outline" size="sm" className="mt-3 h-7 text-sp-11" onClick={reload}>
-          <RefreshCw className="h-3 w-3" aria-hidden="true" />
-          Reload
+      <ConsoleEmpty message="Disk log is empty" help={DISK_LOG_HELP}>
+        <Button variant="outline" size="sm" onClick={reload}>
+          Reload disk log
         </Button>
-      </div>
+      </ConsoleEmpty>
     );
   }
 
@@ -168,11 +159,12 @@ export default function DiskTab() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Filter the last ${entries.length}…`}
+              placeholder="Filter disk log"
               aria-label="Filter disk log"
               className="h-7 pl-7 text-xs"
             />
           </div>
+          <HelpTip label="the disk log">{DISK_LOG_HELP}</HelpTip>
           <Button
             variant="ghost"
             size="icon"
@@ -196,7 +188,9 @@ export default function DiskTab() {
         </div>
         <ScrollArea className="min-h-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
           {filtered.length === 0 && (
-            <p className="py-8 text-center text-sp-11 text-muted-foreground">No matching entries</p>
+            <p className="py-8 text-center text-sp-11 text-muted-foreground">
+              No matching requests
+            </p>
           )}
           {filtered.map((entry) => {
             const isSelected = entry.key === selectedKey;
@@ -248,7 +242,7 @@ export default function DiskTab() {
               className="w-full text-center text-sp-11 text-primary py-2 hover:bg-sp-hover"
               onClick={() => setPageSize((n) => Math.min(MAX_HISTORY, n + PAGE_SIZE))}
             >
-              Load more
+              Show more
             </button>
           )}
         </ScrollArea>
@@ -277,7 +271,7 @@ export default function DiskTab() {
               {selected.url}
             </div>
             {selected.error && (
-              <div className="text-danger bg-danger/5 border border-danger/20 rounded-sp-btn p-2 font-mono break-words">
+              <div className="text-danger bg-danger/5 rounded-sp-btn p-2 font-mono break-words">
                 {selected.error}
               </div>
             )}
@@ -286,35 +280,20 @@ export default function DiskTab() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-7 text-sp-11"
                   onClick={() =>
                     openHttpDraft(diskEntryToHttpRequest(selected.method, selected.url))
                   }
                 >
-                  <ExternalLink className="h-3 w-3" />
-                  Open safe draft
+                  Open copy in new tab
                 </Button>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-sp-11"
-                onClick={() => handleCopyUrl(selected.url)}
-              >
-                <Copy className="h-3 w-3" />
+              <Button variant="outline" size="sm" onClick={() => handleCopyUrl(selected.url)}>
                 Copy URL
               </Button>
             </div>
-            <p className="text-sp-11 text-muted-foreground">
-              The disk log keeps the method, URL without its query string, status and timing. It
-              never stores headers or bodies.
-            </p>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <HardDrive className="h-5 w-5 mb-2 text-sp-dim" />
-            <p className="text-xs">Select an entry to see its details</p>
-          </div>
+          <ConsoleEmpty message="Select a request to see its details" />
         )}
       </div>
     </div>

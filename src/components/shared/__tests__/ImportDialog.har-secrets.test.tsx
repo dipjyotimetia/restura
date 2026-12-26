@@ -67,7 +67,7 @@ describe('ImportDialog HAR import with keychain storage', () => {
   async function importHar(storeInKeychain: boolean) {
     const user = userEvent.setup();
     render(<ImportDialog open onOpenChange={vi.fn()} />);
-    if (storeInKeychain) await user.click(screen.getByRole('checkbox', { name: /OS keychain/i }));
+    if (storeInKeychain) await user.click(screen.getByRole('checkbox', { name: /keychain/i }));
     await user.click(screen.getByRole('button', { name: /^HAR/ }));
     fireEvent.change(document.querySelector('#file-upload-har') as Element, {
       target: { files: [{ name: 'capture.har', text: async () => harCapture }] },

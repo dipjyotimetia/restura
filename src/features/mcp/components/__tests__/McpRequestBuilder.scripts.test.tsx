@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpServerCapabilities, McpToolDescriptor } from '@/types';
 
@@ -31,19 +32,10 @@ vi.mock('@/features/mcp/lib/mcpClient', () => ({
 }));
 
 vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
-  McpConnectionPanel: ({
-    onConnect,
-    onToggleCatalog,
-  }: {
-    onConnect: () => Promise<void>;
-    onToggleCatalog: () => void;
-  }) => (
+  McpConnectionPanel: ({ onConnect }: { onConnect: () => Promise<void> }) => (
     <div>
       <button type="button" onClick={() => void onConnect()}>
         Connect
-      </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse tools
       </button>
     </div>
   ),
@@ -53,13 +45,18 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
   McpDiscoveryPanel: ({
     tools,
     onToolSelect,
+    children,
   }: {
     tools: McpToolDescriptor[];
     onToolSelect: (name: string) => void;
+    children: ReactNode;
   }) => (
-    <button type="button" onClick={() => tools[0] && onToolSelect(tools[0].name)}>
-      Choose first tool
-    </button>
+    <>
+      <button type="button" onClick={() => tools[0] && onToolSelect(tools[0].name)}>
+        Choose first tool
+      </button>
+      {children}
+    </>
   ),
 }));
 
@@ -102,7 +99,6 @@ async function connectAndCall() {
   await waitFor(() => {
     expect(Object.values(useMcpStore.getState().connections)[0]?.status).toBe('connected');
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
   fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
   fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
 }
@@ -141,7 +137,7 @@ describe('McpRequestBuilder scripts (#899)', () => {
       expect(Object.values(useMcpStore.getState().connections)[0]?.log).toHaveLength(1);
     });
     // The drawer's badge reports the run.
-    fireEvent.click(await screen.findByRole('button', { name: /1\/1 passed/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /1 passed/ }));
     expect(screen.getByText('says hi')).toBeInTheDocument();
   });
 

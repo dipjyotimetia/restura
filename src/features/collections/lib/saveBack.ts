@@ -82,7 +82,7 @@ export function saveTabBackToCollection(
     if (!snapshot) {
       // The tab's request is only an HTTP placeholder; writing it back would
       // replace the saved connection preset.
-      toast.error('Open this Kafka / MQTT preset in its own tab to save changes to it');
+      toast.error('Open this Kafka or MQTT preset in its own tab to save changes to it');
       return false;
     }
     if (snapshot.strippedUserinfo) toast.warning(USERINFO_STRIPPED_WARNING);
@@ -91,7 +91,7 @@ export function saveTabBackToCollection(
       request: snapshot.request,
     });
     snapshot.persistSecrets().catch(() => {
-      toast.error('Saved without credentials — re-enter them after opening the preset');
+      toast.error('Saved without credentials. Enter them again after opening the request.');
     });
     return true;
   }
@@ -101,7 +101,7 @@ export function saveTabBackToCollection(
         ? snapshotStreamTab(tab, request.name, existing.request.id)
         : null;
     if (!snapshot) {
-      toast.error('Open this WebSocket / Socket.IO item in its own tab to save changes to it');
+      toast.error('Open this WebSocket or Socket.IO item in its own tab to save changes to it');
       return false;
     }
     store.updateAnyCollectionItem(savedRequestId, { name: request.name, request: snapshot });

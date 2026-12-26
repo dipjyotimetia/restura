@@ -13,7 +13,7 @@ interface UrlEncodedEditorProps {
 }
 
 const inputClass =
-  'w-full bg-transparent outline-none font-mono text-sp-12 text-sp-text placeholder:text-sp-dim px-2 py-1.5 focus:bg-sp-hover';
+  'w-full bg-transparent outline-none font-mono text-sp-12 text-sp-text px-2 py-1.5 focus:bg-sp-hover';
 
 /** Key/value table (or encoded text) for an x-www-form-urlencoded body. */
 export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorProps) {
@@ -93,7 +93,6 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
                     <input
                       aria-label={`Field ${i + 1} key`}
                       value={item.key}
-                      placeholder="key"
                       onChange={(e) => update(item.id, { key: e.target.value })}
                       className={inputClass}
                     />
@@ -103,7 +102,6 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
                       rawInput
                       aria-label={`Field ${i + 1} value`}
                       value={item.value}
-                      placeholder="value"
                       onValueChange={(value) => update(item.id, { value })}
                       className={inputClass}
                     />

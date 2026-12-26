@@ -9,7 +9,7 @@ test.describe('Command palette', () => {
     // Default active tab is an HTTP request, so the gated actions should show.
     await page.keyboard.press('ControlOrMeta+k');
 
-    const input = page.getByPlaceholder('Search requests, actions, settings...');
+    const input = page.getByPlaceholder('Search requests and commands');
     await expect(input).toBeVisible();
 
     await input.fill('load test');

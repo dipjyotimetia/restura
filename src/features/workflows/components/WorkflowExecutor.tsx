@@ -1,15 +1,14 @@
 'use client';
 
+import type { OwsExecutionStatus } from '@shared/ows/executor';
 import {
   type OwsTaskSummary,
   owsFailureSummary,
   summarizeOwsSteps,
 } from '@shared/ows/step-summary';
 import { buildOwsGraph } from '@shared/ows/workflow-profile';
-import { Play, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStopToClose } from '@/components/shared/useStopToClose';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,7 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/shared/utils';
-import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
+import { type OwsStoredWorkflow, workflowTitle } from '@/store/useWorkflowStore';
 import { useOwsWorkflowExecution } from '../hooks/useOwsWorkflowExecution';
 
 interface WorkflowExecutorProps {
@@ -28,6 +27,25 @@ interface WorkflowExecutorProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
+
+/**
+ * Names of the blocks along a task path, outermost first:
+ * `/do/1/each/do/0/get` → `['each', 'get']`.
+ */
+function blockNames(taskPath: string): string[] {
+  const names: string[] = [];
+  const segments = taskPath.split('/');
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (/^\d+$/.test(segments[i] ?? '')) names.push(segments[++i] ?? '');
+  }
+  return names;
+}
+
+const RUN_STATUS: Partial<Record<OwsExecutionStatus, string>> = {
+  success: 'Run succeeded',
+  failed: 'Run failed',
+  stopped: 'Run stopped',
+};
 
 /** "failed (1 of 3 runs)" or "success (2 of 3 runs, 1 skipped)" for a task inside a loop. */
 function taskStatusText(
@@ -69,36 +87,27 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
     <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {workflow.document.document.name}
-            {result && (
-              <Badge variant={result.status === 'success' ? 'default' : 'destructive'}>
-                {result.status}
-              </Badge>
-            )}
-          </DialogTitle>
+          <DialogTitle>{workflowTitle(workflow)}</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Bound calls resolve only to saved HTTP or GraphQL resources and run through the normal
-          policy-enforced protocol adapter. Each request also appears in the Console.
-        </p>
         <ScrollArea className="h-[390px]">
-          <ol className="space-y-2 text-sm">
-            <li className="rounded-sp-btn bg-sp-surface-lo px-3 py-2 font-medium">
-              Start (visual only)
-            </li>
+          <ol className="space-y-1 text-sm">
             {graphPaths.map((taskPath) => {
               const task = summaries.get(taskPath);
+              const names = blockNames(taskPath);
               const running =
                 isRunning &&
                 (runningPath === taskPath || runningPath?.startsWith(`${taskPath}/`) === true);
               return (
                 <li
                   key={taskPath}
-                  className="rounded-sp-btn border border-sp-line bg-sp-surface px-3 py-2"
+                  className="rounded-sp-btn bg-sp-surface-lo px-3 py-2"
+                  // A block inside another one is set in from it.
+                  style={{ marginLeft: `${(names.length - 1) * 16}px` }}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <code className="min-w-0 break-all text-xs">{taskPath}</code>
+                    <span className="min-w-0 break-words" title={taskPath}>
+                      {names.at(-1)}
+                    </span>
                     <span
                       className={cn(
                         'shrink-0',
@@ -120,9 +129,6 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
                 </li>
               );
             })}
-            <li className="rounded-sp-btn bg-sp-surface-lo px-3 py-2 font-medium">
-              End (visual only)
-            </li>
           </ol>
         </ScrollArea>
         {result?.output !== undefined && (
@@ -136,7 +142,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           </p>
         )}
         {awaitingMutationConfirmation && (
-          <div className="rounded-sp-btn border border-warning/50 bg-warning/10 p-3 text-sm">
+          <div className="rounded-sp-btn bg-warning/10 p-3 text-sm">
             <p className="font-medium">This workflow will run GraphQL mutations.</p>
             <ul className="mt-1 list-inside list-disc text-muted-foreground">
               {getMutationSteps(workflow).map((mutation) => (
@@ -146,13 +152,15 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           </div>
         )}
         {notice}
-        <DialogFooter>
+        <DialogFooter className="sm:items-center">
+          <p role="status" className="text-xs text-sp-muted sm:mr-auto">
+            {result ? RUN_STATUS[result.status] : ''}
+          </p>
           <Button variant="outline" onClick={requestClose}>
             Close
           </Button>
           {isRunning ? (
             <Button variant="destructive" onClick={stop}>
-              <Square className="h-4 w-4" />
               Stop
             </Button>
           ) : (
@@ -176,8 +184,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
                   void run(workflow).catch(() => undefined);
                 }}
               >
-                <Play className="h-4 w-4" />
-                {awaitingMutationConfirmation ? 'Confirm & run' : 'Run workflow'}
+                {awaitingMutationConfirmation ? 'Run mutations' : 'Run workflow'}
               </Button>
             </>
           )}

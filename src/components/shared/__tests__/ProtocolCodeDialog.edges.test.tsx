@@ -42,9 +42,9 @@ afterEach(() => {
 });
 
 describe('ProtocolCodeDialog edge cases', () => {
-  it('uses the default description unless one is given', () => {
+  it('shows a description only when one is given', () => {
     const { unmount } = renderDialog(ok);
-    expect(screen.getByText(/export this request as code/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).not.toHaveAccessibleDescription();
     unmount();
     renderDialog(ok, { description: 'Custom words' });
     expect(screen.getByText('Custom words')).toBeInTheDocument();
@@ -106,15 +106,14 @@ describe('ProtocolCodeDialog edge cases', () => {
     expect(screen.getByText('alpha 1')).toBeInTheDocument();
   });
 
-  it('shows "Copied!" after a copy and resets after two seconds', async () => {
+  it('shows "Copied" after a copy and resets after two seconds', async () => {
     vi.useFakeTimers();
     mockClipboard(vi.fn().mockResolvedValue(undefined));
     renderDialog(ok);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /copy/i }));
     });
-    expect(screen.getByRole('button', { name: /copied!/i })).toBeInTheDocument();
-    expect(toastMock.success).toHaveBeenCalledWith('Copied to clipboard');
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
     act(() => {
       vi.advanceTimersByTime(2000);
     });

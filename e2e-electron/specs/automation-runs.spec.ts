@@ -45,7 +45,7 @@ async function workflowsOf(page: Page, collection: string): Promise<Locator> {
   return page
     .getByRole('tabpanel', { name: 'Workflows' })
     .getByText(collection, { exact: true })
-    .locator('xpath=ancestor::*[.//button[@title="New workflow"]][1]');
+    .locator('xpath=ancestor::*[.//button[normalize-space()="New workflow"]][1]');
 }
 
 // The window is shared: leave it on the tab the other specs expect.
@@ -65,10 +65,11 @@ test('a load test above the request limit reports no errors, and the next Send w
   await page.getByText('Run load test on current request').click();
   const dialog = page.getByRole('dialog', { name: 'Load test' });
   await dialog.getByLabel('Total requests').fill('6500');
-  await dialog.getByLabel('Concurrency').fill('100');
-  await dialog.getByRole('button', { name: 'Run' }).click();
-  await expect(dialog.getByText(/6500 \/ 6500 · 100% · done/)).toBeVisible({ timeout: 45_000 });
-  await expect(dialog.getByText(/errors? \(/)).toBeHidden();
+  await dialog.getByLabel('Concurrency', { exact: true }).fill('100');
+  await dialog.getByRole('button', { name: 'Run load test' }).click();
+  await expect(dialog.getByText('6500 of 6500 requests')).toBeVisible({ timeout: 45_000 });
+  await expect(dialog.getByText('Done', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/^Failed/)).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
@@ -128,17 +129,17 @@ test('a failed test and a step time limit fail a workflow step, and catch handle
     },
   ]);
   const section = await workflowsOf(page, name);
-  await section.getByTitle('New workflow').click();
-  const create = page.getByRole('dialog', { name: 'Create workflow' });
+  await section.getByRole('button', { name: 'New workflow' }).click();
+  const create = page.getByRole('form', { name: 'Create workflow' });
   await create.getByPlaceholder('Workflow name').fill('Honest');
-  await create.getByRole('button', { name: 'Create' }).click();
-  const editor = page.getByRole('dialog', { name: 'Workflow: honest' });
+  await create.getByRole('button', { name: 'Create workflow' }).click();
+  const editor = page.getByRole('dialog', { name: /honest/i });
   const call = {
     call: 'http',
     with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
   };
   const target = (resourceId: string) => ({ kind: 'saved-request', call: 'http', resourceId });
-  await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+  await editor.getByRole('tab', { name: 'Requests' }).click();
   await fillMonacoEditor(
     page,
     editor.locator('.monaco-editor:visible'),
@@ -150,7 +151,7 @@ test('a failed test and a step time limit fail a workflow step, and catch handle
       },
     })
   );
-  await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+  await editor.getByRole('tab', { name: 'JSON' }).click();
   await fillMonacoEditor(
     page,
     editor.locator('.monaco-editor:visible'),
@@ -167,13 +168,14 @@ test('a failed test and a step time limit fail a workflow step, and catch handle
       ],
     })
   );
-  await editor.getByRole('button', { name: 'Validate & save' }).click();
-  await editor.getByRole('button', { name: 'Run' }).click();
-  const run = page.getByRole('dialog', { name: /honest/ });
+  await editor.getByRole('button', { name: 'Save workflow' }).click();
+  await editor.getByRole('button', { name: 'Run workflow' }).click();
+  const run = page.getByRole('dialog', { name: /honest/i });
   await run.getByRole('button', { name: 'Run workflow' }).click();
   await expect(run.getByRole('alert')).toHaveText(/must be teapot/);
-  const step = (path: string) => run.getByRole('listitem').filter({ hasText: path });
-  await expect(step('/catch/do/0/recovered')).toContainText('success');
+  const step = (path: string) =>
+    run.getByRole('listitem').filter({ has: page.getByTitle(path, { exact: true }) });
+  await expect(step('/do/0/guarded/catch/do/0/recovered')).toContainText('success');
   await expect(step('/do/1/tested')).toContainText('failed');
   await run.getByRole('button', { name: 'Close' }).first().click();
 });
@@ -217,13 +219,13 @@ test('an Arazzo run cannot be left running unseen: closing asks, and stopping se
   ]);
   await section.getByRole('button', { name: 'Run Arazzo workflows in Slow first' }).click();
   const dialog = page.getByRole('dialog', { name: 'Run Arazzo workflow' });
-  await dialog.getByRole('button', { name: 'Run', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Run workflow' }).click();
   await expect
     .poll(() => servers.http.requests().some((request) => request.path === '/slow'))
     .toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog.getByText('Stop the run to close this dialog.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Stop & close' }).click();
+  await dialog.getByRole('button', { name: 'Stop and close' }).click();
   await expect(dialog).toBeHidden();
   // Longer than the slow answer takes: a run that went on would have sent the next step.
   await page.waitForTimeout(900);

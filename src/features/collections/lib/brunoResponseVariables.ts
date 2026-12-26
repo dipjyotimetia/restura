@@ -40,7 +40,7 @@ export function brunoResponseVariableLosses(
         ]
       : []),
     ...(kept.some((v) => v.scope === 'environment' || v.scope === 'collection')
-      ? ['the environment / collection scope of response variables (kept for the session)']
+      ? ['the environment or collection scope of response variables (kept for the session)']
       : []),
     ...(kept.some((v) => v.description) ? ['response variable descriptions'] : []),
   ];

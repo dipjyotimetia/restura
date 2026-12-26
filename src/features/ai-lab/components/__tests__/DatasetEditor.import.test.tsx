@@ -30,7 +30,7 @@ describe('importing a file into a dataset', () => {
     expect(questions(id)).toEqual(['old']);
 
     importFile();
-    await user.click(await screen.findByRole('button', { name: 'Replace' }));
+    await user.click(await screen.findByRole('button', { name: 'Replace cases' }));
     await waitFor(() => expect(questions(id)).toEqual(['new']));
   });
 

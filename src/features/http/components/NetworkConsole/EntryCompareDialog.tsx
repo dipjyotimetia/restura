@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -9,19 +8,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { MethodChip } from '@/components/ui/spatial';
 import { diffBodies, prettyForDiff } from '@/lib/shared/bodyDiff';
 import {
   detectLanguage,
+  formatBytes,
   formatLongTimestamp,
-  getStatusTextColor,
   httpLikeStatus,
 } from '@/lib/shared/console-format';
 import type { HeaderValues } from '@/lib/shared/http-headers';
-import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
 import { BodyDiffSection } from './BodyDiffSection';
-import { StructuredRequestBody } from './EntryDetailParts';
+import { CodeEditor, EntryPart, StatusText, StructuredRequestBody } from './EntryDetailParts';
 
 interface EntryCompareDialogProps {
   open: boolean;
@@ -29,11 +28,6 @@ interface EntryCompareDialogProps {
   left: ConsoleEntry | null;
   right: ConsoleEntry | null;
 }
-
-const CodeEditor = lazyComponent(
-  () => import('@/components/shared/CodeEditor'),
-  <div className="h-[200px] bg-sp-surface-lo rounded-sp-card animate-pulse" />
-);
 
 interface HeaderDiffRow {
   key: string;
@@ -65,6 +59,37 @@ function diffHeaders(a: HeaderValues, b: HeaderValues): HeaderDiffRow[] {
 
 function bodyDiff(left: string | undefined, right: string | undefined) {
   return left || right ? diffBodies(left ?? '', right ?? '') : null;
+}
+
+function HeaderDiff({
+  title,
+  rows,
+  side,
+}: {
+  title: string;
+  rows: HeaderDiffRow[];
+  /** 0 is the left request, 1 the right one. */
+  side: number;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <EntryPart title={title}>
+      <div className="bg-sp-surface-lo rounded-sp-btn p-2 font-mono text-sp-11 space-y-0.5">
+        {rows.map((row) => {
+          const value = side === 0 ? row.leftValue : row.rightValue;
+          return (
+            <div
+              key={row.key}
+              className={cn('flex gap-2', row.changed && 'bg-warning/10 -mx-2 px-2')}
+            >
+              <span className="min-w-[120px] text-sp-text">{row.key}</span>
+              <span className="break-all text-sp-muted">{value ?? '(absent)'}</span>
+            </div>
+          );
+        })}
+      </div>
+    </EntryPart>
+  );
 }
 
 export default function EntryCompareDialog({
@@ -102,10 +127,10 @@ export default function EntryCompareDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="!max-w-[min(96vw,1400px)] !w-[min(96vw,1400px)] max-h-[90vh] flex flex-col p-0 gap-0">
         <DialogHeader className="py-3 pl-4 pr-14 border-b border-sp-line">
-          <DialogTitle className="text-sm">Compare entries</DialogTitle>
+          <DialogTitle className="text-sm">Compare requests</DialogTitle>
           <DialogDescription className="sr-only">
-            Side-by-side view of two captured entries; header differences are highlighted, and
-            bodies are shown as a unified line diff below.
+            Two captured requests side by side. Headers that differ are highlighted, and body
+            changes are listed line by line below.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 max-sm:grid-cols-1 divide-x max-sm:divide-x-0 max-sm:divide-y divide-sp-line overflow-auto flex-1 content-start">
@@ -114,133 +139,54 @@ export default function EntryCompareDialog({
               key={idx}
               className="min-w-0 overflow-auto max-sm:overflow-visible p-4 space-y-4 text-xs"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="text-sp-11 px-1.5 py-0 font-semibold">
-                    {entry.request.method}
-                  </Badge>
-                  <span
-                    className={cn(
-                      'font-medium tabular-nums',
-                      getStatusTextColor(httpLikeStatus(entry.protocol, entry.response.status))
-                    )}
-                  >
-                    {httpLikeStatus(entry.protocol, entry.response.status) || 'ERR'}{' '}
-                    {entry.response.statusText}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-3">
+                  <MethodChip method={entry.request.method} size="sm" />
+                  <StatusText
+                    status={httpLikeStatus(entry.protocol, entry.response.status)}
+                    text={entry.response.statusText}
+                  />
+                  <span className="text-muted-foreground tabular-nums">
+                    {entry.response.time}ms
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatBytes(entry.response.size)}
                   </span>
                   <span className="text-muted-foreground ml-auto">
                     {formatLongTimestamp(entry.timestamp)}
                   </span>
                 </div>
-                <div className="font-mono break-all bg-sp-surface-lo rounded-sp-btn p-2">
-                  {entry.resolvedUrl ?? entry.request.url}
-                </div>
-                <div className="text-muted-foreground">
-                  {entry.response.time}ms · {entry.response.size} B
-                </div>
+                <div className="font-mono break-all">{entry.resolvedUrl ?? entry.request.url}</div>
               </div>
 
-              <div>
-                <h4 className="text-xs font-semibold text-muted-foreground mb-1">
-                  Request headers
-                </h4>
-                <div className="bg-sp-surface-lo rounded-sp-btn p-2 font-mono text-sp-11 space-y-0.5">
-                  {requestHeaderDiff.length === 0 ? (
-                    <span className="text-muted-foreground">No headers</span>
-                  ) : (
-                    requestHeaderDiff.map((row) => {
-                      const value = idx === 0 ? row.leftValue : row.rightValue;
-                      return (
-                        <div
-                          key={row.key}
-                          className={cn(
-                            'flex gap-2',
-                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded-sp-chip'
-                          )}
-                        >
-                          <span className="text-sp-accent min-w-[120px]">{row.key}:</span>
-                          <span
-                            className={cn(
-                              'break-all',
-                              value === undefined && 'text-muted-foreground italic'
-                            )}
-                          >
-                            {value ?? '(absent)'}
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
+              <HeaderDiff title="Request headers" rows={requestHeaderDiff} side={idx} />
               <StructuredRequestBody request={entry.request} />
               {entry.request.body && (
-                <div>
-                  <h4 className="text-xs font-semibold text-muted-foreground mb-1">Request body</h4>
-                  <div className="rounded-sp-card overflow-hidden border border-border">
-                    <CodeEditor
-                      value={entry.request.body}
-                      language={detectLanguage(entry.request.body)}
-                      readOnly
-                      height="160px"
-                      showCopyButton
-                      minimap={false}
-                    />
-                  </div>
-                </div>
+                <EntryPart title="Request body">
+                  <CodeEditor
+                    value={entry.request.body}
+                    language={detectLanguage(entry.request.body)}
+                    readOnly
+                    height="160px"
+                    showCopyButton
+                    minimap={false}
+                  />
+                </EntryPart>
               )}
 
-              <div>
-                <h4 className="text-xs font-semibold text-muted-foreground mb-1">
-                  Response headers
-                </h4>
-                <div className="bg-sp-surface-lo rounded-sp-btn p-2 font-mono text-sp-11 space-y-0.5">
-                  {responseHeaderDiff.length === 0 ? (
-                    <span className="text-muted-foreground">No headers</span>
-                  ) : (
-                    responseHeaderDiff.map((row) => {
-                      const value = idx === 0 ? row.leftValue : row.rightValue;
-                      return (
-                        <div
-                          key={row.key}
-                          className={cn(
-                            'flex gap-2',
-                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded-sp-chip'
-                          )}
-                        >
-                          <span className="text-sp-accent min-w-[120px]">{row.key}:</span>
-                          <span
-                            className={cn(
-                              'break-all',
-                              value === undefined && 'text-muted-foreground italic'
-                            )}
-                          >
-                            {value ?? '(absent)'}
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              <HeaderDiff title="Response headers" rows={responseHeaderDiff} side={idx} />
 
               {entry.response.body && (
-                <div>
-                  <h4 className="text-xs font-semibold text-muted-foreground mb-1">
-                    Response body
-                  </h4>
-                  <div className="rounded-sp-card overflow-hidden border border-border">
-                    <CodeEditor
-                      value={responseBodies[idx] ?? ''}
-                      language={detectLanguage(entry.response.body, entry.response.headers)}
-                      readOnly
-                      height="220px"
-                      showCopyButton
-                      minimap={false}
-                    />
-                  </div>
-                </div>
+                <EntryPart title="Response body">
+                  <CodeEditor
+                    value={responseBodies[idx] ?? ''}
+                    language={detectLanguage(entry.response.body, entry.response.headers)}
+                    readOnly
+                    height="220px"
+                    showCopyButton
+                    minimap={false}
+                  />
+                </EntryPart>
               )}
             </div>
           ))}
@@ -252,18 +198,13 @@ export default function EntryCompareDialog({
         {(requestBodyDiff || responseBodyDiff) && (
           <div className="border-t border-sp-line max-h-[40vh] overflow-auto">
             {requestBodyDiff && (
-              <BodyDiffSection title="Request body — inline diff" diff={requestBodyDiff} />
+              <BodyDiffSection title="Request body changes" diff={requestBodyDiff} />
             )}
             {responseBodyDiff && (
-              <BodyDiffSection title="Response body — inline diff" diff={responseBodyDiff} />
+              <BodyDiffSection title="Response body changes" diff={responseBodyDiff} />
             )}
           </div>
         )}
-
-        <div className="px-4 py-2 border-t border-sp-line text-sp-11 text-muted-foreground">
-          Highlighted rows show changed headers (side-by-side). Body changes are shown as a unified
-          line diff below.
-        </div>
       </DialogContent>
     </Dialog>
   );

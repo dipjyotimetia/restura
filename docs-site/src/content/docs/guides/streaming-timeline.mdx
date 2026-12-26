@@ -5,11 +5,11 @@ description: One filterable, searchable, exportable timeline that interleaves We
 
 import { Aside } from '@astrojs/starlight/components';
 
-Event-driven systems rarely stay on one protocol: a WebSocket command produces a Kafka record, which fans out as an MQTT message and an SSE push. The **Timeline** tab in the console puts all of that traffic in one place, in arrival order, so you can follow a flow across protocols without juggling tabs.
+Event-driven systems rarely stay on one protocol: a WebSocket command produces a Kafka record, which fans out as an MQTT message and an SSE push. The **Streams** tab in the console puts all of that traffic in one place, in arrival order, so you can follow a flow across protocols without juggling tabs.
 
 ## Opening the timeline
 
-Click **Console** in the status bar to open it (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web) and choose the **Timeline** tab. Every message, event, record and lifecycle notice from **WebSocket**, **Socket.IO**, **SSE**, **Kafka** and **MQTT** connections, **gRPC** streams and **GraphQL** subscriptions lands here, from every connection that is open, not only the active tab.
+Click **Console** in the top bar to open it (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web) and choose the **Streams** tab. Every message, event, record and lifecycle notice from **WebSocket**, **Socket.IO**, **SSE**, **Kafka** and **MQTT** connections, **gRPC** streams and **GraphQL** subscriptions lands here, from every connection that is open, not only the active tab.
 
 Each row shows:
 
@@ -41,7 +41,7 @@ Select an event and click **Set anchor**. The Δ column then shows every other e
 
 ## Exporting
 
-**JSONL** downloads the events that match the current filters, one JSON object per line:
+**Export JSONL** downloads the events that match the current filters, one JSON object per line:
 
 ```json
 {"ts":1760000000123,"time":"2025-10-09T08:53:20.123Z","protocol":"mqtt","connectionId":"…","direction":"in","kind":"message","label":"devices/7","payload":"started","size":7,"meta":{"qos":1,"retain":false}}
@@ -52,7 +52,7 @@ Select an event and click **Set anchor**. The Δ column then shows every other e
 ## Limits and performance
 
 - **Batched.** Events are queued and written to the timeline in one update every 100 ms, so a stream at 1,000 messages per second causes about 10 UI updates per second instead of 1,000.
-- **Byte- and count-capped.** The timeline keeps up to 5,000 events and about 8 MB, evicting the oldest first. The header shows how many events were evicted. Each payload preview is capped at 64 KB, and its true size is still recorded.
+- **Byte- and count-capped.** The timeline keeps up to 5,000 events and about 8 MB, evicting the oldest first. The tab says how many of the oldest events were dropped. Each payload preview is capped at 64 KB, and its true size is still recorded.
 - **Rendering.** The list renders the newest 500 matching rows. Narrow the filters or export to see the rest.
 - **Pause.** The pause button in the console toolbar stops capture for every console tab without disconnecting anything.
 

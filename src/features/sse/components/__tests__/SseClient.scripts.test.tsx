@@ -77,7 +77,7 @@ describe('SseClient scripts (#899)', () => {
     });
     render(<SseClient />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Run with scripts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run test script' }));
 
     await waitFor(() => {
       expect(activeTab()?.scriptResult?.test?.tests).toEqual([
@@ -89,7 +89,7 @@ describe('SseClient scripts (#899)', () => {
     expect(manager.connect).not.toHaveBeenCalled();
     expect(await screen.findByText(/Last run:/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /1\/1 passed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /1 passed/ }));
     expect(screen.getByText('two events')).toBeInTheDocument();
   });
 
@@ -108,6 +108,6 @@ describe('SseClient scripts (#899)', () => {
   it('does not run without a URL', async () => {
     openSse({ url: '' });
     render(<SseClient />);
-    expect(await screen.findByRole('button', { name: 'Run with scripts' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Run test script' })).toBeDisabled();
   });
 });

@@ -48,7 +48,7 @@ test.describe('Desktop HTTP editing', () => {
     }
     // Host is always taken from the URL, so its row says so.
     await expect(page.getByRole('note', { name: /^Not sent: Host/ })).toBeVisible();
-    await expect(page.getByText('3 of 4 active')).toBeVisible();
+    await expect(page.getByText('3 of 4 sent')).toBeVisible();
 
     await sendButton(page).click();
     await expect.poll(() => servers.http.requests().at(-1)?.path).toBe('/echo?t=headers');
@@ -87,14 +87,14 @@ test.describe('Desktop HTTP editing', () => {
     await expect(page.getByRole('textbox', { name: 'Description, row 1' })).toHaveValue('who');
   });
 
-  test('Beautify sends the numbers as they were typed', async ({ app: page, servers }) => {
+  test('Format JSON sends the numbers as they were typed', async ({ app: page, servers }) => {
     await newHttpTab(page);
     await selectHttpMethod(page, 'POST');
     await setUrl(page, `${servers.http.url}/echo?t=beautify`);
     await bodyTab(page).click();
     await page.getByRole('radio', { name: 'JSON', exact: true }).click();
     await typeInEditor(page, visibleEditor(page), '{"id":12345678901234567890,"price":1.10}');
-    await page.getByRole('button', { name: 'Beautify' }).click();
+    await page.getByRole('button', { name: 'Format JSON' }).click();
     await sendButton(page).click();
     await expect
       .poll(() => servers.http.requests().find((r) => r.path === '/echo?t=beautify')?.body)
@@ -105,7 +105,7 @@ test.describe('Desktop HTTP editing', () => {
     await newHttpTab(page);
     await setUrl(page, `${servers.http.url}/slow?ms=3000`);
     await settingsTab(page).last().click();
-    await page.getByRole('switch', { name: 'Toggle settings override' }).click();
+    await page.getByRole('switch', { name: 'Use custom settings for this request' }).click();
     const timeout = page.getByRole('spinbutton', { name: 'Request timeout' });
     await timeout.click();
     await page.keyboard.press('Control+A');
@@ -137,7 +137,7 @@ test.describe('Desktop HTTP editing', () => {
     await newHttpTab(page);
     await setUrl(page, `${servers.http.url}/echo?t=shortcut`);
     await settingsTab(page).last().click();
-    await page.getByRole('switch', { name: 'Toggle settings override' }).click();
+    await page.getByRole('switch', { name: 'Use custom settings for this request' }).click();
     const version = page.getByRole('combobox', { name: 'HTTP version' });
     await version.focus();
     await page.keyboard.press('Control+Enter');

@@ -1,5 +1,5 @@
 import { unsentGrpcMetadataReason } from '@shared/protocol/grpc-request-policy';
-import { Loader2, Radio } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
@@ -11,12 +11,13 @@ import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesC
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import { grpcTabRuns } from '@/features/grpc/hooks/grpcTabRuns';
 import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
 import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
-import { createErrorResponse, GrpcClientError } from '@/features/grpc/lib/grpcClient';
+import { createErrorResponse } from '@/features/grpc/lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '@/features/grpc/lib/grpcDeadline';
 import { grpcFailureMessage } from '@/features/grpc/lib/grpcFailureMessage';
@@ -46,6 +47,7 @@ import {
   mergeMethodPicker,
   servicesFromUploadedSchema,
 } from '@/features/grpc/lib/uploadedServices';
+import { reportSendFailure } from '@/features/http/lib/reportSendFailure';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -85,6 +87,8 @@ const validations = createTabState<GrpcValidationState>(INITIAL_VALIDATION_STATE
 const retryAttempts = createTabState(1);
 const retryDelays = createTabState(0);
 const compressions = createTabState(false);
+/** Stands in while no request is open, so the auth lookup always runs. */
+const NO_REQUEST: Pick<GrpcRequest, 'id' | 'auth'> = { id: '', auth: { type: 'none' } };
 
 function GrpcRequestBuilder() {
   const currentRequest = useActiveRequest('grpc');
@@ -219,7 +223,10 @@ function GrpcRequestBuilder() {
     ...(currentRequest?.method && { currentMethodName: currentRequest.method }),
   });
 
-  const subTabs = grpcSubTabs(currentRequest, {
+  const inheritedAuth = useInheritedAuth(currentRequest ?? NO_REQUEST);
+  // An inherited auth still goes out with the request, so mark it too.
+  const usesAuth = (currentRequest?.auth.type ?? 'none') !== 'none' || inheritedAuth !== undefined;
+  const subTabs = grpcSubTabs(currentRequest, usesAuth, {
     count: streamingMessages.length,
     dropped: streamLog.dropped,
   });
@@ -328,7 +335,7 @@ function GrpcRequestBuilder() {
 
     if (!urlValid || !serviceValid || !methodValid || !messageValid) {
       toast.error('Validation failed', {
-        description: 'Please fix the validation errors before sending the request',
+        description: 'Fix the errors shown in the request, then invoke again.',
       });
       return;
     }
@@ -356,6 +363,8 @@ function GrpcRequestBuilder() {
     streamLog.reset(originTabId);
     setScriptResultForTab(originTabId, null);
     const startTime = Date.now();
+    const reportFailure = (message: string) =>
+      reportSendFailure(originTabId, message, announcer?.announceError);
 
     try {
       let protoContent = '';
@@ -438,9 +447,9 @@ function GrpcRequestBuilder() {
               );
             if (!currentInTab()) return;
             setCurrentResponseForTab(originTabId, errorResponse);
-            toast.error('gRPC stream error', {
-              description: err instanceof Error ? err.message : String(err),
-            });
+            reportFailure(
+              `gRPC stream failed: ${err instanceof Error ? err.message : String(err)}`
+            );
           })
           .finally(() => {
             grpcTabRuns.setControl(originTabId, runId, null);
@@ -468,12 +477,9 @@ function GrpcRequestBuilder() {
           streamLog.replace(originTabId, grpcResponse.messages, grpcResponse.droppedMessages);
         }
       } else {
-        announcer?.announceError(
+        reportFailure(
           `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcFailureMessage(grpcResponse)}`
         );
-        toast.error(`gRPC Error: ${grpcResponse.grpcStatus}`, {
-          description: grpcFailureMessage(grpcResponse),
-        });
       }
     } catch (error: unknown) {
       // Always clear loading on error — stream never started if we're in catch
@@ -490,16 +496,9 @@ function GrpcRequestBuilder() {
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
       mirrorGrpcCallToConsole(grpcRequest, errorResponse, scriptOutcomeOf(error)?.scriptResult);
-      announcer?.announceError(
+      reportFailure(
         `gRPC call failed: ${error instanceof Error ? error.message : 'request failed'}`
       );
-
-      if (error instanceof GrpcClientError) {
-        toast.error(`gRPC Error: ${error.statusCode}`, { description: error.message });
-      } else {
-        const errorMessage = error instanceof Error ? error.message : 'gRPC request failed';
-        toast.error('Request failed', { description: errorMessage });
-      }
     } finally {
       grpcTabRuns.settle(runId);
       if (grpcRequest.methodType === 'unary') {
@@ -546,7 +545,6 @@ function GrpcRequestBuilder() {
           streamControl={streamControl}
           urlError={validation.url.error}
           isUrlValid={validation.url.valid}
-          onMethodTypeChange={handleMethodTypeChange}
           onUrlChange={handleUrlChange}
           onSend={handleSendRequest}
           onCancel={cancelInFlight}
@@ -559,31 +557,15 @@ function GrpcRequestBuilder() {
       {/* Request builder body — single column. The response panel is a
           resizable sibling supplied by the route (ResizableLayout), so this
           reads as request-left / response-right like HTTP / GraphQL. */}
-      <div className="flex-1 flex flex-col gap-pane min-h-0 min-w-0">
-        <GrpcMethodContext
-          methodName={grpcRequest.method}
-          methodType={grpcRequest.methodType}
-          selectedMethod={picker.selectedMethod}
-          showSchema={reflection.showSchema}
-          onToggleSchema={() => reflection.setShowSchema(!reflection.showSchema)}
-        >
-          <GrpcDeadlineField
-            key={activeTabId ?? 'no-active-tab'}
-            request={grpcRequest}
-            onChange={(timeout) => updateRequest({ timeout })}
-          />
-        </GrpcMethodContext>
-
-        <Floater
-          radius="panel"
-          elevation="float"
-          className="@container flex-1 flex flex-col min-h-0 overflow-hidden"
-        >
-          <SubTabBar<GrpcSubTab> tabs={subTabs} value={activeTab} onChange={setActiveTab} />
-
-          {/* Service/method picker: a dropdown with reflection, free text without.
-              Wraps in a narrow pane instead of clipping Discover / Upload. */}
-          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-sp-line">
+      <Floater
+        radius="panel"
+        elevation="float"
+        className="@container flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden"
+      >
+        {/* What is called: the picker is a dropdown with a schema, free text without.
+              Both rows keep their height when a schema loads. */}
+        <div className="flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-1.5">
+          <div className="flex items-start gap-1.5">
             <GrpcMethodSelector
               services={picker.services}
               selectedService={picker.selectedService}
@@ -597,22 +579,28 @@ function GrpcRequestBuilder() {
               onServiceTextChange={handleServiceChange}
               onMethodTextChange={handleMethodChange}
             />
+          </div>
+          <GrpcMethodContext
+            methodType={grpcRequest.methodType}
+            onMethodTypeChange={handleMethodTypeChange}
+            selectedMethod={picker.selectedMethod}
+            showSchema={reflection.showSchema}
+            onToggleSchema={() => reflection.setShowSchema(!reflection.showSchema)}
+          >
             <Button
               variant="ghost"
               size="sm"
               onClick={() => reflection.discover(false)}
               disabled={reflection.loading || !grpcRequest.url}
-              title="Discover services via gRPC reflection"
-              className="h-8 shrink-0 px-2 text-sp-12"
+              aria-busy={reflection.loading}
+              title="Load the services from the server with gRPC reflection"
             >
               {reflection.loading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="animate-spin" />
               ) : (
-                <Radio className="h-3.5 w-3.5" />
+                <RefreshCw className="hidden @max-[560px]:block" />
               )}
-              <span className="@max-[560px]:sr-only">
-                {reflection.loading ? 'Discovering…' : 'Discover'}
-              </span>
+              <span className="@max-[560px]:sr-only">Load services</span>
             </Button>
             <GrpcProtoUploader
               protoFileName={protoSnapshot?.fileName ?? uploaded?.fileName ?? null}
@@ -622,131 +610,129 @@ function GrpcRequestBuilder() {
               onMethodTypeChange={handleMethodTypeChange}
               onClear={() => schemaDrift.clearUpload(reflectionServices)}
             />
-          </div>
+          </GrpcMethodContext>
+        </div>
 
-          {/* An uploaded schema is used instead: reflection no longer matters. */}
-          {reflectionResult && !reflectionResult.success && !uploaded && !protoSnapshot && (
-            <GrpcReflectionErrorBanner error={reflectionResult.error} />
+        <SubTabBar<GrpcSubTab> tabs={subTabs} value={activeTab} onChange={setActiveTab} />
+
+        {/* An uploaded schema is used instead: reflection no longer matters. */}
+        {reflectionResult && !reflectionResult.success && !uploaded && !protoSnapshot && (
+          <GrpcReflectionErrorBanner error={reflectionResult.error} />
+        )}
+
+        <GrpcSchemaDriftBanner drift={schemaDrift} />
+
+        <SubTabPanel
+          tabKey={activeTab}
+          className={cn('flex-1 min-h-0 overflow-auto', showWebStream && 'hidden')}
+        >
+          {activeTab === 'message' && (
+            <div className="flex h-full min-h-48 flex-col">
+              <GrpcUnknownFieldsLint onMessageChange={handleMessageChange} />
+              <GrpcMessageEditor
+                value={grpcRequest.message}
+                onChange={handleMessageChange}
+                error={validation.message.error}
+                isValid={validation.message.valid}
+                {...(activeTabId ? { editorPath: `tab-${activeTabId}-grpc-message` } : {})}
+                {...(activeTabId ? { modelOwner: activeTabId } : {})}
+              />
+            </div>
           )}
 
-          <GrpcSchemaDriftBanner drift={schemaDrift} />
-
-          <SubTabPanel
-            tabKey={activeTab}
-            className={cn('flex-1 min-h-0 overflow-auto', showWebStream && 'hidden')}
-          >
-            {activeTab === 'message' && (
-              <div className="flex h-full min-h-48 flex-col p-2">
-                <GrpcUnknownFieldsLint onMessageChange={handleMessageChange} />
-                <GrpcMessageEditor
-                  value={grpcRequest.message}
-                  onChange={handleMessageChange}
-                  error={validation.message.error}
-                  isValid={validation.message.valid}
-                  {...(activeTabId ? { editorPath: `tab-${activeTabId}-grpc-message` } : {})}
-                  {...(activeTabId ? { modelOwner: activeTabId } : {})}
-                />
-              </div>
-            )}
-
-            {activeTab === 'metadata' && (
-              <div className="p-3 space-y-3">
-                <p className="text-sp-11 text-sp-muted font-mono">
-                  gRPC metadata (headers), e.g. authorization, x-request-id, trace-bin
-                </p>
-                <KeyValueTable
-                  key={activeTabId}
-                  items={grpcRequest.metadata}
-                  onChange={(metadata) => updateRequest({ metadata })}
-                  itemLabel="metadata"
-                  unsentReasonFor={unsentGrpcMetadataReason}
-                  addLabel="Add metadata"
-                  resolvesVariables="request"
-                />
-                {grpcRequest.auth.type !== 'none' && (
-                  <div className="p-3 rounded-sp-card bg-sp-surface-lo">
-                    <div className="sp-label mb-1">Auth metadata (auto-injected)</div>
-                    <pre className="text-sp-11 text-sp-muted whitespace-pre-wrap font-mono">
-                      {describeGrpcAuthMetadata(grpcRequest.auth)}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeTab === 'auth' && (
-              <AuthTab
-                request={grpcRequest}
-                onChange={handleAuthChange}
-                // Only metadata-applicable types; an imported or inherited type gRPC
-                // can't apply gets AuthTab's warning and a blocked send (#900, #894).
-                protocol="grpc"
-                ariaLabel="gRPC authentication type"
-                notices={
-                  <p className="text-sp-11 text-sp-muted font-mono">
-                    Authentication will be automatically converted to gRPC metadata.
-                  </p>
-                }
+          {activeTab === 'metadata' && (
+            <div className="p-3 space-y-3">
+              <KeyValueTable
+                key={activeTabId}
+                items={grpcRequest.metadata}
+                onChange={(metadata) => updateRequest({ metadata })}
+                itemLabel="metadata"
+                unsentReasonFor={unsentGrpcMetadataReason}
+                addLabel="Add metadata"
+                resolvesVariables="request"
               />
-            )}
-
-            {activeTab === 'settings' && (
-              <div className="p-3">
-                <GrpcSettingsPanel
-                  retryMaxAttempts={retryMaxAttempts}
-                  retryDelayMs={retryDelayMs}
-                  useCompression={useCompression}
-                  onRetryMaxAttemptsChange={setRetryMaxAttempts}
-                  onRetryDelayMsChange={setRetryDelayMs}
-                  onUseCompressionChange={setUseCompression}
-                  wireProtocol={grpcRequest.wireProtocol}
-                  onWireProtocolChange={(wireProtocol) => updateRequest({ wireProtocol })}
-                />
-              </div>
-            )}
-
-            {activeTab === 'scripts' && (
-              <ScriptsEditor
-                preRequestScript={grpcRequest.preRequestScript || ''}
-                testScript={grpcRequest.testScript || ''}
-                onPreRequestScriptChange={(script) => updateRequest({ preRequestScript: script })}
-                onTestScriptChange={(script) => updateRequest({ testScript: script })}
-              />
-            )}
-
-            {activeTab === 'streaming' &&
-              (streamingMessages.length > 0 || streamLog.dropped > 0) && (
-                <div className="p-3">
-                  <GrpcStreamingMessages
-                    messages={streamingMessages}
-                    dropped={streamLog.dropped}
-                    positions={streamLog.positions}
-                    exportName={`${grpcRequest.service}-${grpcRequest.method}-stream`}
-                    exportMeta={{
-                      protocol: 'grpc',
-                      method: `${grpcRequest.service}/${grpcRequest.method}`,
-                    }}
-                    onClear={() => activeTabId && streamLog.reset(activeTabId)}
-                  />
+              {grpcRequest.auth.type !== 'none' && (
+                <div className="p-3 rounded-sp-card bg-sp-surface-lo">
+                  <div className="sp-label mb-1">Added by the Auth tab</div>
+                  <pre className="text-sp-11 text-sp-muted whitespace-pre-wrap font-mono">
+                    {describeGrpcAuthMetadata(grpcRequest.auth)}
+                  </pre>
                 </div>
               )}
-          </SubTabPanel>
+            </div>
+          )}
 
-          {grpcRequest.methodType !== 'unary' && (
-            <GrpcWebStreamSlot
-              key={activeTabId ?? 'no-active-tab'}
-              hidden={!showWebStream}
+          {activeTab === 'auth' && (
+            <AuthTab
               request={grpcRequest}
-              runOptions={streamSchema}
-              descriptors={
-                streamSchema.descriptors ??
-                uploaded?.descriptors ??
-                reflection.selectedService?.descriptors
-              }
+              onChange={handleAuthChange}
+              // Only metadata-applicable types; an imported or inherited type gRPC
+              // can't apply gets AuthTab's warning and a blocked send (#900, #894).
+              protocol="grpc"
+              ariaLabel="gRPC authentication type"
             />
           )}
-        </Floater>
-      </div>
+
+          {activeTab === 'settings' && (
+            <div className="space-y-5 p-3">
+              <GrpcDeadlineField
+                key={activeTabId ?? 'no-active-tab'}
+                request={grpcRequest}
+                onChange={(timeout) => updateRequest({ timeout })}
+              />
+              <GrpcSettingsPanel
+                retryMaxAttempts={retryMaxAttempts}
+                retryDelayMs={retryDelayMs}
+                useCompression={useCompression}
+                onRetryMaxAttemptsChange={setRetryMaxAttempts}
+                onRetryDelayMsChange={setRetryDelayMs}
+                onUseCompressionChange={setUseCompression}
+                wireProtocol={grpcRequest.wireProtocol}
+                onWireProtocolChange={(wireProtocol) => updateRequest({ wireProtocol })}
+              />
+            </div>
+          )}
+
+          {activeTab === 'scripts' && (
+            <ScriptsEditor
+              preRequestScript={grpcRequest.preRequestScript || ''}
+              testScript={grpcRequest.testScript || ''}
+              onPreRequestScriptChange={(script) => updateRequest({ preRequestScript: script })}
+              onTestScriptChange={(script) => updateRequest({ testScript: script })}
+            />
+          )}
+
+          {activeTab === 'streaming' && (streamingMessages.length > 0 || streamLog.dropped > 0) && (
+            <div className="p-3">
+              <GrpcStreamingMessages
+                messages={streamingMessages}
+                dropped={streamLog.dropped}
+                positions={streamLog.positions}
+                exportName={`${grpcRequest.service}-${grpcRequest.method}-stream`}
+                exportMeta={{
+                  protocol: 'grpc',
+                  method: `${grpcRequest.service}/${grpcRequest.method}`,
+                }}
+                onClear={() => activeTabId && streamLog.reset(activeTabId)}
+              />
+            </div>
+          )}
+        </SubTabPanel>
+
+        {grpcRequest.methodType !== 'unary' && (
+          <GrpcWebStreamSlot
+            key={activeTabId ?? 'no-active-tab'}
+            hidden={!showWebStream}
+            request={grpcRequest}
+            runOptions={streamSchema}
+            descriptors={
+              streamSchema.descriptors ??
+              uploaded?.descriptors ??
+              reflection.selectedService?.descriptors
+            }
+          />
+        )}
+      </Floater>
       <GrpcCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={grpcRequest} />
     </div>
   );

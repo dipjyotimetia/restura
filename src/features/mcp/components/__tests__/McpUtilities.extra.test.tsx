@@ -11,7 +11,7 @@ describe('edge cases', () => {
   it('log picker falls back to a default error message', async () => {
     render(<McpLogLevelPicker onSetLevel={vi.fn().mockResolvedValue({ ok: false })} />);
     fireEvent.change(screen.getByLabelText('Log level'), { target: { value: 'info' } });
-    expect((await screen.findByRole('alert')).textContent).toBe('logging/setLevel failed');
+    expect((await screen.findByRole('alert')).textContent).toBe('The server refused the log level');
   });
 
   it('ping falls back to a default failure message', async () => {
@@ -56,7 +56,7 @@ describe('edge cases', () => {
           complete={complete}
         />
       );
-      fireEvent.focus(screen.getByPlaceholderText('string'));
+      fireEvent.focus(screen.getByRole('textbox', { name: 'q' }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(300);
       });
@@ -68,7 +68,7 @@ describe('edge cases', () => {
     }
   });
 
-  it('discovery panel marks selected entries and singular arg counts', () => {
+  it('discovery panel renders selected entries in every list', () => {
     const { rerender } = render(
       <McpDiscoveryPanel
         tools={[{ name: 't', inputSchema: { properties: { a: {} } } }, { name: 'u' }]}
@@ -83,13 +83,12 @@ describe('edge cases', () => {
         onPromptSelect={vi.fn()}
         onReadResource={vi.fn()}
         onClearLog={vi.fn()}
-        onHide={vi.fn()}
         tab="tools"
         onTabChange={vi.fn()}
       />
     );
-    expect(screen.getByText('1 arg')).toBeTruthy();
-    expect(screen.getByText('0 args')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 't' })).toHaveClass('bg-sp-active');
+    expect(screen.getByRole('button', { name: 'u' })).not.toHaveClass('bg-sp-active');
     for (const tab of ['prompts', 'templates'] as const) {
       rerender(
         <McpDiscoveryPanel
@@ -105,7 +104,6 @@ describe('edge cases', () => {
           onPromptSelect={vi.fn()}
           onReadResource={vi.fn()}
           onClearLog={vi.fn()}
-          onHide={vi.fn()}
           tab={tab}
           onTabChange={vi.fn()}
         />

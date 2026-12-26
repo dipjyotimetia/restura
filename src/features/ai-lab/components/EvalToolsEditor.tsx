@@ -15,9 +15,12 @@ import type { CollectionItem, HttpRequest } from '@/types';
 import { createResturaRequestTool } from '../lib/agentTools';
 import { parseToolsJson, upsertTool } from '../lib/evalTools';
 import type { AiToolDef } from '../types';
+import { FieldLabel } from './FieldLabel';
 
 interface EvalToolsEditorProps {
   tools: AiToolDef[];
+  /** A Tool call scorer is configured, which cannot pass without a tool. */
+  required: boolean;
   onChange: (tools: AiToolDef[]) => void;
 }
 
@@ -36,7 +39,7 @@ const noExecute = () => Promise.reject(new Error('eval tools are offered, never 
  * ever pass. Add from a saved HTTP request (same definition the Agent workbench
  * derives) or edit the raw JSON array of `{ name, description, inputSchema }`.
  */
-export function EvalToolsEditor({ tools, onChange }: EvalToolsEditorProps) {
+export function EvalToolsEditor({ tools, required, onChange }: EvalToolsEditorProps) {
   const collections = useCollectionStore((state) => state.collections);
   const requests = useMemo(
     () => collections.flatMap((collection) => collectHttpRequests(collection.items ?? [])),
@@ -60,7 +63,9 @@ export function EvalToolsEditor({ tools, onChange }: EvalToolsEditorProps) {
   return (
     <div className="space-y-1.5" data-testid="eval-tools-editor">
       <div className="flex items-center justify-between gap-2">
-        <span className="sp-label">Tools</span>
+        <FieldLabel help="Tools the model may call. They are offered and never run.">
+          Tools
+        </FieldLabel>
         <div className="flex items-center gap-1.5">
           {requests.length > 0 && (
             <Select
@@ -108,7 +113,7 @@ export function EvalToolsEditor({ tools, onChange }: EvalToolsEditorProps) {
             id="eval-tools-json"
             className="font-mono text-sp-13"
             rows={8}
-            placeholder='[{"name":"lookup","description":"...","inputSchema":{"type":"object"}}]'
+            placeholder='[{"name":"lookup","description":"…","inputSchema":{"type":"object"}}]'
             value={rawText ?? ''}
             onChange={(event) => setRawText(event.target.value)}
           />
@@ -117,25 +122,20 @@ export function EvalToolsEditor({ tools, onChange }: EvalToolsEditorProps) {
               {rawError}
             </p>
           )}
-          <Button size="sm" data-testid="eval-tools-apply" onClick={applyRaw}>
+          <Button variant="outline" size="sm" data-testid="eval-tools-apply" onClick={applyRaw}>
             Apply tools
           </Button>
         </div>
       ) : tools.length === 0 ? (
-        <p className="text-sp-11 text-sp-dim">
-          No tools. The Tool call scorer needs at least one to ever pass.
-        </p>
+        required && (
+          <p className="text-sp-12 text-warning">The Tool call scorer needs at least one tool.</p>
+        )
       ) : (
         <ul className="space-y-1">
           {tools.map((tool) => (
-            <li
-              key={tool.name}
-              className="flex items-center justify-between gap-2 text-sp-12 text-sp-text"
-            >
-              <span className="min-w-0 truncate">
-                <span className="font-mono">{tool.name}</span>
-                {tool.description && <span className="text-sp-muted"> — {tool.description}</span>}
-              </span>
+            <li key={tool.name} className="flex items-center gap-3 text-sp-12 text-sp-text">
+              <span className="shrink-0 font-mono">{tool.name}</span>
+              <span className="min-w-0 flex-1 truncate text-sp-muted">{tool.description}</span>
               <Button
                 variant="ghost"
                 size="icon-sm"

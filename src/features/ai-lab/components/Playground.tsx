@@ -1,12 +1,11 @@
 import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
 import type { ChatAttachment } from '@shared/protocol/ai/types';
-import { Check, Copy, Maximize2, Minimize2, Play, Save, Sparkles, Square } from 'lucide-react';
+import { Check, Copy, Maximize2, Minimize2, Play, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Floater, Stat } from '@/components/ui/spatial';
+import { Floater } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { formatLongTimestamp } from '@/lib/shared/console-format';
 import { isKeyPress } from '@/lib/shared/ime';
@@ -34,8 +33,9 @@ import { plural } from '../lib/plural';
 import { extractVars, renderTemplate } from '../lib/promptTemplate';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
-import { CompletionBadges } from './CompletionBadges';
+import { CompletionBadge } from './CompletionBadge';
 import { EmptyState } from './EmptyState';
+import { FieldLabel } from './FieldLabel';
 import { GenerationOptions } from './GenerationOptions';
 import { ModelChecklist } from './ModelChecklist';
 import {
@@ -45,6 +45,7 @@ import {
   SamplingAndTools,
   toolCallText,
 } from './PlaygroundExtras';
+import { SendUnredactedField } from './SendUnredactedField';
 import { StatusChip } from './StatusChip';
 
 /** The vars textarea: a JSON object whose values are the placeholder strings. */
@@ -225,12 +226,19 @@ export function Playground() {
   const answered = Object.entries(cells).filter(([key, c]) => c.status === 'done' && threads[key]);
   const toolCallers = answered.filter(([, c]) => (c.toolCalls?.length ?? 0) > 0).length;
 
-  const canRun =
-    selectedSet.size > 0 &&
-    activeCount === 0 &&
-    !responseSchema.error &&
-    !temperature.error &&
-    !tools.error;
+  const optionsError = !!(responseSchema.error || temperature.error || tools.error);
+  // Options set earlier must not hide behind a closed section; nor may an error.
+  const [optionsOpen, setOptionsOpen] = useState(
+    () =>
+      !!(
+        draft.maxTokensText ||
+        draft.effort ||
+        draft.responseSchemaText ||
+        draft.temperatureText ||
+        draft.toolsText
+      )
+  );
+  const canRun = selectedSet.size > 0 && activeCount === 0 && !optionsError;
 
   useCmdEnterRun(() => {
     if (canRun) run();
@@ -259,7 +267,7 @@ export function Playground() {
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="playground-system" className="sp-label">
-                System
+                System prompt
               </Label>
               <Textarea
                 id="playground-system"
@@ -295,81 +303,66 @@ export function Playground() {
                 />
                 {varsError && (
                   <p className="text-sp-11 text-destructive">
-                    Invalid JSON — placeholders will render empty: {varsError}
+                    Invalid JSON, so the placeholders stay empty: {varsError}
                   </p>
                 )}
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="playground-max-tokens" className="sp-label">
-                Max output tokens (optional)
-              </Label>
-              <Input
-                id="playground-max-tokens"
-                type="number"
-                min={1}
-                max={MAX_PER_CALL_OUTPUT_TOKENS}
-                className="w-40"
-                placeholder="provider default"
-                value={draft.maxTokensText}
-                onChange={(e) => patchDraft({ maxTokensText: e.target.value })}
-              />
-            </div>
-            <GenerationOptions
-              idPrefix="playground"
-              effort={draft.effort ?? ''}
-              onEffortChange={(effort) => patchDraft({ effort })}
-              schemaText={draft.responseSchemaText ?? ''}
-              onSchemaTextChange={(responseSchemaText) => patchDraft({ responseSchemaText })}
-              schemaError={responseSchema.error}
-            />
-            <SamplingAndTools
-              temperatureText={draft.temperatureText ?? ''}
-              onTemperatureText={(temperatureText) => patchDraft({ temperatureText })}
-              temperatureError={temperature.error}
-              toolsText={draft.toolsText ?? ''}
-              onToolsText={(toolsText) => patchDraft({ toolsText })}
-              toolsError={tools.error}
-            />
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="playground-send-unredacted"
-                className="mt-px"
-                data-testid="playground-send-unredacted"
-                checked={draft.sendUnredactedToCloud === true}
-                onCheckedChange={(checked) =>
-                  patchDraft({ sendUnredactedToCloud: checked === true })
-                }
-              />
-              <div className="space-y-0.5">
-                <Label
-                  htmlFor="playground-send-unredacted"
-                  className="block leading-4 text-sp-12 text-sp-text"
-                >
-                  Send unredacted to cloud providers
-                </Label>
-                <p className="text-sp-11 text-sp-dim">
-                  Off by default and not saved: calls are refused if the prompt contains a secret.
-                  Providers on this machine or your LAN are not checked; a local-kind provider at a
-                  public host is.
-                </p>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <span className="sp-label">Models</span>
+              <FieldLabel>Models</FieldLabel>
               <ModelChecklist
                 models={checklistEntries}
                 selected={selectedSet}
                 onToggle={toggle}
                 onChangeSelected={setSelected}
-                emptyText="No models are ready yet. Connect a provider to populate the catalog."
-                emptyAction={
-                  <Button variant="outline" size="sm" onClick={() => setTab('providers')}>
-                    Open Models
-                  </Button>
-                }
+                onOpenModels={() => setTab('providers')}
               />
             </div>
+            <details
+              open={optionsOpen || optionsError}
+              onToggle={(e) => setOptionsOpen(e.currentTarget.open)}
+            >
+              <summary className="sp-label cursor-pointer">Model options</summary>
+              <div className="mt-3 space-y-4">
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="playground-max-tokens">
+                    Max output tokens (optional)
+                  </FieldLabel>
+                  <Input
+                    id="playground-max-tokens"
+                    type="number"
+                    min={1}
+                    max={MAX_PER_CALL_OUTPUT_TOKENS}
+                    className="w-40"
+                    placeholder="Provider default"
+                    value={draft.maxTokensText}
+                    onChange={(e) => patchDraft({ maxTokensText: e.target.value })}
+                  />
+                </div>
+                <GenerationOptions
+                  idPrefix="playground"
+                  effort={draft.effort ?? ''}
+                  onEffortChange={(effort) => patchDraft({ effort })}
+                  schemaText={draft.responseSchemaText ?? ''}
+                  onSchemaTextChange={(responseSchemaText) => patchDraft({ responseSchemaText })}
+                  schemaError={responseSchema.error}
+                />
+                <SamplingAndTools
+                  temperatureText={draft.temperatureText ?? ''}
+                  onTemperatureText={(temperatureText) => patchDraft({ temperatureText })}
+                  temperatureError={temperature.error}
+                  toolsText={draft.toolsText ?? ''}
+                  onToolsText={(toolsText) => patchDraft({ toolsText })}
+                  toolsError={tools.error}
+                />
+              </div>
+            </details>
+            <SendUnredactedField
+              id="playground-send-unredacted"
+              checked={draft.sendUnredactedToCloud === true}
+              onChange={(sendUnredactedToCloud) => patchDraft({ sendUnredactedToCloud })}
+              scope="This choice is not saved."
+            />
             {activeCount > 0 ? (
               <Button variant="destructive" size="cta" onClick={stop} className="w-full">
                 <Square className="h-3.5 w-3.5" /> Stop
@@ -388,7 +381,7 @@ export function Playground() {
             )}
             {hasResults && activeCount === 0 && (
               <Button variant="outline" size="sm" onClick={openSaveDialog} className="w-full">
-                <Save className="h-3.5 w-3.5" /> Save outputs as dataset
+                Save outputs as dataset
               </Button>
             )}
           </div>
@@ -405,21 +398,17 @@ export function Playground() {
                     const cell = cells[m.key]!;
                     const isExpanded = expanded.has(m.key);
                     return (
-                      <Floater
+                      <article
                         key={m.key}
-                        radius="panel"
-                        elevation="float"
-                        className="flex flex-col p-3"
+                        aria-label={m.label}
+                        className="flex flex-col rounded-sp-card bg-sp-surface-lo p-3"
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="truncate text-sp-12 font-medium text-sp-text">
                             {m.label}
                           </span>
                           <span className="flex shrink-0 items-center gap-1">
-                            <CompletionBadges
-                              stopReason={cell.stopReason}
-                              cacheReadTokens={cell.cacheReadTokens}
-                            />
+                            <CompletionBadge stopReason={cell.stopReason} />
                             <StatusChip state={cell.status} />
                             <Button
                               variant="ghost"
@@ -469,24 +458,19 @@ export function Playground() {
                           ) : null}
                         </div>
                         {cell.completionTokens !== undefined && (
-                          <div className="mt-3 flex gap-6 border-t border-sp-line pt-2.5">
-                            <Stat
-                              label="Tokens"
-                              value={`${cell.promptTokens}+${cell.completionTokens}`}
-                            />
-                            <Stat
-                              label="Cost"
-                              value={
-                                cell.cost == null
-                                  ? 'unknown'
-                                  : cell.cost === 0
-                                    ? 'free'
-                                    : `$${cell.cost.toFixed(5)}`
-                              }
-                            />
+                          <div className="mt-3 flex flex-wrap gap-x-4 text-sp-11 text-sp-muted tabular-nums">
+                            <span>{cell.promptTokens} tokens in</span>
+                            <span>{cell.completionTokens} tokens out</span>
+                            <span>
+                              {cell.cost == null
+                                ? 'Cost unknown'
+                                : cell.cost === 0
+                                  ? 'Free'
+                                  : `$${cell.cost.toFixed(5)}`}
+                            </span>
                           </div>
                         )}
-                      </Floater>
+                      </article>
                     );
                   })}
               </div>
@@ -499,22 +483,17 @@ export function Playground() {
               )}
             </div>
           ) : (
-            <EmptyState
-              fill
-              icon={Sparkles}
-              message="Compose a prompt, pick one or more models, and run to compare their outputs side by side."
-            />
+            <EmptyState message="Run a prompt to compare the models' outputs." />
           )}
         </Floater>
       </ResizableLayout>
 
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader icon={Save}>
+          <DialogHeader>
             <DialogTitle>Save outputs as dataset</DialogTitle>
             <DialogDescription>
-              The current variables plus each finished model output become cases (output as the
-              reference) in a new dataset.
+              Each finished output becomes a case, with the output as its reference.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">

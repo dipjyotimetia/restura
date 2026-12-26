@@ -36,8 +36,8 @@ describe('McpResultPanel', () => {
     });
     render(<McpResultPanel />);
     expect(await screen.findByTestId('editor')).toHaveTextContent('"text": "hello"');
-    expect(screen.getByText('isError: false')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download result' })).toBeInTheDocument();
+    expect(screen.queryByText(/error|cancelled/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download response' })).toBeInTheDocument();
   });
 
   it('comes forward on a phone when a result arrives, not when the tab changes', () => {
@@ -92,7 +92,7 @@ describe('McpResultPanel', () => {
     expect(screen.queryByText(/Tool error/)).not.toBeInTheDocument();
   });
 
-  it('shows a red TOOL ERROR badge for a successful response with result.isError: true (#868)', async () => {
+  it('shows a Tool error badge for a successful response with result.isError: true (#868)', async () => {
     const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, {
@@ -102,9 +102,7 @@ describe('McpResultPanel', () => {
       });
     });
     render(<McpResultPanel />);
-    const badge = screen.getByText('Tool error · isError: true');
-    expect(badge.style.color).toBe('var(--color-danger)');
-    expect(screen.queryByText('isError: false')).not.toBeInTheDocument();
+    expect(screen.getByText('Tool error')).toHaveClass('text-danger');
     expect(screen.queryByText('Protocol error')).not.toBeInTheDocument();
     expect(await screen.findByTestId('editor')).toHaveTextContent('disk full');
   });
@@ -120,8 +118,8 @@ describe('McpResultPanel', () => {
     });
     const { unmount } = render(<McpResultPanel />);
     expect(screen.getByText(/KB$/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show structuredContent' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show full result' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Structured content' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Full result' }));
     expect(await screen.findByTestId('editor')).toHaveTextContent('"content"');
     unmount();
     act(() => {
@@ -154,10 +152,11 @@ describe('McpResultPanel', () => {
       render(<McpResultPanel />);
     }
 
-    it('confirms a conforming structuredContent and can show it on its own', async () => {
+    it('says nothing about a conforming structuredContent and can show it on its own', async () => {
       setup({ n: 3 });
-      expect(screen.getByTestId('mcp-output-schema-ok')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Show structuredContent' }));
+      expect(screen.queryByTestId('mcp-output-schema-issues')).toBeNull();
+      expect(screen.queryByTestId('mcp-output-schema-skipped')).toBeNull();
+      fireEvent.click(screen.getByRole('radio', { name: 'Structured content' }));
       expect(await screen.findByTestId('editor')).toHaveTextContent(/^\{\s*"n": 3\s*\}$/);
     });
 
@@ -223,7 +222,7 @@ describe('McpResultPanel', () => {
     });
     render(<McpResultPanel />);
     expect(await screen.findByTestId('editor')).toHaveTextContent('"cancelled": true');
-    expect(screen.getByText('cancelled')).toBeInTheDocument();
-    expect(screen.queryByText('isError: true')).toBeNull();
+    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByText(/error/i)).toBeNull();
   });
 });

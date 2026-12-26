@@ -6,10 +6,15 @@ const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   toastError: vi.fn(),
   connect: vi.fn(),
+  announceError: vi.fn(),
 }));
 
 vi.mock('@/features/registry/useRequestRunner', () => ({
   useRequestRunner: () => ({ run: mocks.run, abort: vi.fn() }),
+}));
+vi.mock('@/components/shared/AriaLiveAnnouncer', async (original) => ({
+  ...(await original<object>()),
+  useOptionalAnnouncer: () => ({ announceError: mocks.announceError }),
 }));
 vi.mock('@/components/shared/CodeEditor', () => ({ default: () => null }));
 vi.mock('../GraphQLBodyEditor', () => ({ default: () => <div data-testid="query-editor" /> }));
@@ -85,7 +90,7 @@ describe('GraphQLRequestBuilder error routing', () => {
     useGraphQLErrorStore.setState({ byTab: {}, focus: null });
   });
 
-  it('publishes errors for the sent query and points the toast at the Errors tab', async () => {
+  it('publishes errors for the sent query and announces them, as the pane shows them', async () => {
     setRequest('{ boom }');
     mocks.run.mockResolvedValueOnce({ response: response(errorBody) });
     render(<GraphQLRequestBuilder />);
@@ -96,9 +101,8 @@ describe('GraphQLRequestBuilder error routing', () => {
     const snapshot = useGraphQLErrorStore.getState().byTab['tab-1'];
     expect(snapshot?.query).toBe('{ boom }');
     expect(snapshot?.errors.map((e) => e.message)).toEqual(['first', 'second']);
-    expect(mocks.toastError).toHaveBeenCalledWith('GraphQL returned 2 errors', {
-      description: 'See the Errors tab in the response panel.',
-    });
+    expect(mocks.announceError).toHaveBeenCalledWith('GraphQL returned 2 errors');
+    expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
   it('records the substituted query the server saw, for location mapping', async () => {
@@ -152,34 +156,37 @@ describe('GraphQLRequestBuilder error routing', () => {
 
     const current = useRequestStore.getState().tabs[0]?.response;
     expect(current).toMatchObject({ status: 0, statusText: 'Error', body: 'Invalid URL' });
-    expect(mocks.toastError).toHaveBeenCalledWith('Request failed', {
-      description: 'Invalid URL',
-    });
-  });
-
-  it('leaves a failed connection to the response pane, unless another tab is open', async () => {
-    setRequest('{ ok }');
-    const refused = {
-      ...response('connect ECONNREFUSED 127.0.0.1:9'),
-      status: 0,
-      statusText: 'Error',
-    };
-    mocks.run.mockResolvedValueOnce({ response: refused });
-    render(<GraphQLRequestBuilder />);
-    fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
-    await screen.findByRole('button', { name: 'Send GraphQL query' });
-    expect(useRequestStore.getState().tabs[0]?.response).toMatchObject({ status: 0 });
+    expect(mocks.announceError).toHaveBeenCalledWith('Request failed: Invalid URL');
     expect(mocks.toastError).not.toHaveBeenCalled();
-
-    let answer: (value: unknown) => void = () => undefined;
-    mocks.run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
-    await act(async () => {
-      useRequestStore.setState({ activeTabId: 'elsewhere' });
-      answer({ response: refused });
-    });
-    expect(mocks.toastError).toHaveBeenCalledWith('Request failed: Connection refused');
   });
+
+  it.each([
+    [0, 'Error', 'connect ECONNREFUSED 127.0.0.1:9', 'Request failed: Connection refused'],
+    [400, 'Bad Request', errorBody, 'Request failed: 400 Bad Request'],
+    [200, 'OK', errorBody, 'GraphQL returned 2 errors'],
+  ])(
+    'leaves a %i failure to the response pane, unless another tab is open',
+    async (status, statusText, body, message) => {
+      setRequest('{ ok }');
+      const failed = { ...response(body), status, statusText };
+      mocks.run.mockResolvedValueOnce({ response: failed });
+      render(<GraphQLRequestBuilder />);
+      fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
+      await screen.findByRole('button', { name: 'Send GraphQL query' });
+      expect(useRequestStore.getState().tabs[0]?.response).toMatchObject({ status });
+      expect(mocks.announceError).toHaveBeenCalledWith(message);
+      expect(mocks.toastError).not.toHaveBeenCalled();
+
+      let answer: (value: unknown) => void = () => undefined;
+      mocks.run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
+      await act(async () => {
+        useRequestStore.setState({ activeTabId: 'elsewhere' });
+        answer({ response: failed });
+      });
+      expect(mocks.toastError).toHaveBeenCalledWith(message);
+    }
+  );
 
   it('publishes errors carried by subscription next payloads', () => {
     const query = 'subscription { tick }';

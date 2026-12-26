@@ -3,7 +3,7 @@ import { CLOUD_PROVIDERS, getProviderModule } from '@shared/protocol/ai/provider
 import { redactBody } from '@shared/protocol/ai/redaction';
 import type { ChatProvider, CloudProvider } from '@shared/protocol/ai/types';
 import { useId, useState } from 'react';
-import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import { AI_PROVIDER_LABELS, providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { type Conversation, useAiChatStore } from '@/features/ai/store';
 import { getElectronAPI } from '@/lib/shared/platform';
@@ -28,7 +29,7 @@ const CHAT_PROVIDERS: readonly ChatProvider[] = [...CLOUD_PROVIDERS, 'openai-com
 
 /**
  * Redact secret-shaped content from conversation message text before export.
- * The UI promises "Export wraps secrets as placeholders"; raw-mode messages can
+ * The UI promises that an export replaces recognized secrets; raw-mode messages can
  * carry unredacted secrets in their text (or an assistant reply that echoed one
  * back), so apply the same default-mode redaction the prompt builder uses. API
  * keys themselves are never in conversations — they live as handle refs in
@@ -68,7 +69,8 @@ export function ProviderSettings() {
     anthropic: '',
     openrouter: '',
   });
-  const [removingKey, setRemovingKey] = useState<CloudProvider | null>(null);
+  // The question on show: remove this provider's key, or delete every conversation.
+  const [confirming, setConfirming] = useState<CloudProvider | 'conversations' | null>(null);
   // Per-provider outcome of the last save / connection test, shown inline.
   const [keyStatus, setKeyStatus] = useState<Partial<Record<CloudProvider, KeyStatus>>>({});
   const setStatus = (provider: CloudProvider, status: KeyStatus | null) =>
@@ -78,29 +80,16 @@ export function ProviderSettings() {
       else delete next[provider];
       return next;
     });
-  const { confirm: confirmRemoveKey, DialogComponent: RemoveKeyDialog } = useConfirmDialog({
-    title: 'Remove API key',
-    description: removingKey
-      ? `Remove the ${PROVIDER_LABELS[removingKey]} API key? It will be deleted from the OS keychain and you'll need to re-enter it to use this provider again.`
-      : '',
-    confirmText: 'Remove',
-    variant: 'destructive',
-  });
-  const { confirm: confirmClearAll, DialogComponent: ClearAllDialog } = useConfirmDialog({
-    title: 'Delete all conversations',
-    description: 'This deletes every saved AI chat conversation. This cannot be undone.',
-    confirmText: 'Delete all',
-    variant: 'destructive',
-  });
-
   // Local (openai-compatible) provider draft: base URL + model id, no API key.
   const localCfg = providerConfigs['openai-compatible'];
   const [localBaseUrl, setLocalBaseUrl] = useState(localCfg?.baseUrlOverride ?? '');
   const [localModel, setLocalModel] = useState(localCfg?.defaultModel ?? '');
 
+  const url = localBaseUrl.trim();
+  const model = localModel.trim();
+  const localSaved = localCfg?.baseUrlOverride === url && localCfg.defaultModel === model;
+
   const saveLocal = () => {
-    const url = localBaseUrl.trim();
-    const model = localModel.trim();
     if (!url || !model) return;
     setProviderConfig('openai-compatible', {
       provider: 'openai-compatible',
@@ -183,7 +172,7 @@ export function ProviderSettings() {
         res.ok
           ? {
               kind: 'success',
-              message: `Connected — ${res.modelCount} model${res.modelCount === 1 ? '' : 's'} available.`,
+              message: `Connected. ${res.modelCount} model${res.modelCount === 1 ? '' : 's'} available.`,
             }
           : { kind: 'error', message: `Connection failed: ${res.error}` }
       );
@@ -203,11 +192,6 @@ export function ProviderSettings() {
     }
     setProviderConfig(provider, null);
     setStatus(provider, null);
-  };
-
-  const handleRemoveKeyClick = async (provider: CloudProvider) => {
-    setRemovingKey(provider);
-    if (await confirmRemoveKey()) await clearKey(provider);
   };
 
   const exportAll = () => {
@@ -235,17 +219,8 @@ export function ProviderSettings() {
     for (const id of Object.keys(conversations)) deleteConversation(id);
   };
 
-  const handleClearAllClick = async () => {
-    if (await confirmClearAll()) clearAll();
-  };
-
   return (
     <div className="space-y-6">
-      <p className="text-sp-11-5 text-muted-foreground">
-        Used by the AI assistant, unless it uses a provider set up in AI Lab › Models (any of nine
-        kinds, including Gemini, Bedrock, Azure and Ollama). The LLM judge (below) is configured
-        separately.
-      </p>
       <SharedProviderNotice />
       <div className="space-y-2">
         <Label htmlFor="ai-active-provider" className="text-sm">
@@ -265,6 +240,11 @@ export function ProviderSettings() {
         </Select>
       </div>
 
+      <p className="text-sp-12 text-muted-foreground">
+        API keys are stored encrypted in the OS keychain and never sent to Restura. Providers may
+        keep prompts for up to 30 days; see your provider&apos;s privacy policy.
+      </p>
+
       {CLOUD_PROVIDERS.map((provider) => {
         const cfg = providerConfigs[provider];
         const providerModule = getProviderModule(provider);
@@ -283,44 +263,44 @@ export function ProviderSettings() {
                   >
                     Test connection
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void handleRemoveKeyClick(provider)}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => setConfirming(provider)}>
                     Remove key
                   </Button>
                 </div>
               )}
             </div>
+            <InlineConfirm
+              open={confirming === provider}
+              onOpenChange={() => setConfirming(null)}
+              title={`Remove the ${PROVIDER_LABELS[provider]} API key?`}
+              description="It is deleted from the OS keychain. To use this provider again, enter the key again."
+              confirmText="Remove key"
+              variant="destructive"
+              onConfirm={() => void clearKey(provider)}
+            />
             {cfg ? (
-              <>
-                <div className="text-xs text-muted-foreground">
-                  API key configured (handle {cfg.apiKeyRef?.id.slice(0, 8)}…)
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor={`ai-model-${provider}`} className="text-xs">
-                    Default model
-                  </Label>
-                  <Select
-                    value={cfg.defaultModel}
-                    onValueChange={(model) =>
-                      setProviderConfig(provider, { ...cfg, defaultModel: model })
-                    }
-                  >
-                    <SelectTrigger id={`ai-model-${provider}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {providerModule.models.map((m) => (
-                        <SelectItem key={m.id} value={m.id}>
-                          {m.label} — ${m.inputUSDPerMTok}/MTok in · ${m.outputUSDPerMTok}/MTok out
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </>
+              <div className="space-y-1">
+                <Label htmlFor={`ai-model-${provider}`} className="text-xs">
+                  Default model
+                </Label>
+                <Select
+                  value={cfg.defaultModel}
+                  onValueChange={(model) =>
+                    setProviderConfig(provider, { ...cfg, defaultModel: model })
+                  }
+                >
+                  <SelectTrigger id={`ai-model-${provider}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {providerModule.models.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.label} (${m.inputUSDPerMTok} in, ${m.outputUSDPerMTok} out per 1M tokens)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             ) : (
               <div className="space-y-2">
                 <Label htmlFor={`ai-key-${provider}`} className="text-xs">
@@ -346,12 +326,9 @@ export function ProviderSettings() {
                     aria-label={`Save ${PROVIDER_LABELS[provider]} key`}
                     onClick={() => void saveKey(provider)}
                   >
-                    Save
+                    Save key
                   </Button>
                 </div>
-                <p className="text-sp-11 text-muted-foreground">
-                  Stored encrypted in the OS keychain. Never sent to Restura&apos;s servers.
-                </p>
               </div>
             )}
             {keyStatus[provider] && (
@@ -372,7 +349,7 @@ export function ProviderSettings() {
         );
       })}
 
-      {/* Local OpenAI-compatible provider — base URL + model, no API key. */}
+      {/* Local OpenAI-compatible provider: base URL and model, no API key. */}
       <div className="sp-floater space-y-3 rounded-sp-card p-3">
         <h3 className="text-sm font-medium">{PROVIDER_LABELS['openai-compatible']}</h3>
         <div className="space-y-1">
@@ -394,51 +371,48 @@ export function ProviderSettings() {
             id="ai-local-model"
             value={localModel}
             onChange={(e) => setLocalModel(e.target.value)}
-            placeholder="e.g. llama3.1 (local model id)"
+            placeholder="llama3.1"
           />
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="Save local provider"
-          onClick={saveLocal}
-          disabled={!localBaseUrl.trim() || !localModel.trim()}
-        >
-          Save local provider
-        </Button>
-        {localCfg && (
-          <p className="text-sp-11 text-muted-foreground">
-            Configured: {localCfg.baseUrlOverride} · {localCfg.defaultModel}
+        <div className="flex items-center gap-3">
+          <Button size="sm" variant="outline" onClick={saveLocal} disabled={!url || !model}>
+            Save local provider
+          </Button>
+          <p role="status" className="text-sp-11 text-muted-foreground">
+            {localSaved ? 'Saved' : ''}
           </p>
-        )}
-      </div>
-
-      <div className="border-t border-sp-line pt-4 space-y-3">
-        <div role="group" aria-labelledby={`${idBase}-history`}>
-          <h3 id={`${idBase}-history`} className="text-sm font-medium">
-            Conversation history
-          </h3>
-          <p className="text-sp-11 text-muted-foreground mb-2">
-            All chats are stored locally (encrypted). Export redacts recognizable secrets to
-            placeholders.
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={exportAll}>
-              Export all (JSON)
-            </Button>
-            <Button size="sm" variant="destructive" onClick={() => void handleClearAllClick()}>
-              Clear all
-            </Button>
-          </div>
         </div>
       </div>
 
-      <div className="text-sp-11 text-muted-foreground">
-        Note: providers may retain prompts up to 30 days. See your provider&apos;s privacy policy.
-      </div>
-
-      <RemoveKeyDialog />
-      <ClearAllDialog />
+      <section className="space-y-2" aria-labelledby={`${idBase}-history`}>
+        <h3 id={`${idBase}-history`} className="text-sm font-medium">
+          Conversation history
+        </h3>
+        <InlineConfirm
+          open={confirming === 'conversations'}
+          onOpenChange={() => setConfirming(null)}
+          title="Delete all AI assistant conversations?"
+          description="This cannot be undone."
+          confirmText="Delete conversations"
+          variant="destructive"
+          onConfirm={clearAll}
+        />
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={exportAll}>
+            Export conversations
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setConfirming('conversations')}>
+            Delete all conversations
+          </Button>
+          <HelpTip label="Conversation history">
+            Conversations are encrypted on this device. The export is a JSON file.
+          </HelpTip>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          The export removes only the secrets Restura recognizes. Check the file before you share
+          it.
+        </p>
+      </section>
     </div>
   );
 }
@@ -451,11 +425,11 @@ function SharedProviderNotice() {
   return (
     <div
       role="status"
-      className="flex items-center justify-between gap-3 rounded-sp-card border border-sp-line bg-sp-surface p-3 text-sp-12"
+      className="flex items-center justify-between gap-3 rounded-sp-card bg-sp-surface-lo p-3 text-sp-12"
     >
       <span>
-        The assistant uses <strong>{shared.label}</strong> · {shared.model} from AI Lab. The
-        settings below apply when you switch back.
+        The assistant uses {shared.label} ({shared.model}) from AI Lab. The settings below apply
+        when you switch back.
       </span>
       <Button size="sm" variant="outline" onClick={() => setSharedProvider(null)}>
         Use these settings

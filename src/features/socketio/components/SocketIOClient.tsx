@@ -1,41 +1,22 @@
-import { Filter, Plug, Search, Send, Trash2, X } from 'lucide-react';
+import { Plug } from 'lucide-react';
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
-import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
-import { LOG_CHUNK_INSET, LogEmpty, StreamStats } from '@/components/shared/messageLog/LogParts';
-import { LogRows } from '@/components/shared/messageLog/LogRows';
+import { ComposeBox, ComposeTextarea } from '@/components/shared/messageLog/ComposeBox';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
 import { MessageAssertionDetails } from '@/components/shared/messageLog/MessageAssertionControls';
-import {
-  DroppedNotice,
-  FreezeToggle,
-  JumpToLatestPill,
-  LogExportMenu,
-  useFrozenView,
-} from '@/components/shared/messageLog/MessageLogControls';
+import { LogToolbar, useFrozenView } from '@/components/shared/messageLog/MessageLogControls';
+import { StreamLog } from '@/components/shared/messageLog/StreamLog';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
+import { StreamPanes, StreamSplit } from '@/components/shared/StreamSplit';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  CodeEditorFrame,
   ConnectionStatusBadge,
   CountToggle,
   Floater,
-  Kbd,
   PrimaryAction,
-  ProtoChip,
-  Stat,
-  TextField,
-  ToggleField,
   VariableText,
 } from '@/components/ui/spatial';
 import {
@@ -51,7 +32,11 @@ import {
   formatArgs,
   SocketIOEventAssertionButton,
 } from '@/features/socketio/components/SocketIOEventParts';
-import { EVENT_GRID, SocketIOEventRow } from '@/features/socketio/components/SocketIOEventRow';
+import {
+  EVENT_COLUMNS,
+  EVENT_GRID,
+  SocketIOEventRow,
+} from '@/features/socketio/components/SocketIOEventRow';
 import { connectWithVariables } from '@/features/socketio/lib/connectWithVariables';
 import { type EmitInput, emitWithVariables } from '@/features/socketio/lib/emitWithVariables';
 import { startEventAssertionWatcher } from '@/features/socketio/lib/eventAssertions';
@@ -69,9 +54,8 @@ import {
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
-import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { formatClockTime } from '@/lib/shared/console-format';
-import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { setSocketIoComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
@@ -84,20 +68,16 @@ import {
   resolveStreamingText,
 } from '@/lib/shared/streaming/messageVariables';
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
-import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { cn, formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
+import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useActiveTabId } from '@/store/selectors';
 
-function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConnected: boolean }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!isConnected) return;
-    const id = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(id);
-  }, [isConnected]);
-  const duration = isConnected && connectedAt ? now - connectedAt : 0;
-  return <Stat inline label="Uptime" value={duration > 0 ? formatUptime(duration) : '—'} />;
-}
+const EVENT_FILTERS: ReadonlyArray<{ value: SocketIOEventFilter; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'sent', label: 'Sent' },
+  { value: 'received', label: 'Received' },
+  { value: 'system', label: 'System' },
+  { value: 'ack', label: 'Acks' },
+];
 
 function SocketIOClient() {
   const activeTabId = useActiveTabId();
@@ -147,7 +127,7 @@ function SocketIOClient() {
   const cleartextGuard = useCleartextCredentialsGuard();
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [frozen, setFrozen] = useState(false);
-  // null = auto (open only when something is configured); boolean = user override.
+  // null = auto (open while disconnected when something is set); boolean = user override.
   const [configOpenOverride, setConfigOpenOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -155,7 +135,6 @@ function SocketIOClient() {
     if (activeTabId) ensureConnectionForTab(activeTabId);
   }, [activeTabId, ensureConnectionForTab]);
 
-  const rawEventsLength = connection?.events.length ?? 0;
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredEvents = useMemo(
     () =>
@@ -163,43 +142,31 @@ function SocketIOClient() {
     [connection, eventFilter, deferredSearchQuery]
   );
 
-  const counts = useMemo(() => {
-    if (!connection) return { sent: 0, received: 0 };
-    let { sent, received } = connection.evicted ?? { sent: 0, received: 0 };
-    for (const e of connection.events) {
-      if (e.direction === 'sent') sent++;
-      else if (e.direction === 'received') received++;
-    }
-    return { sent, received };
-  }, [connection]);
-
-  // Suppresses per-row entry animation while events arrive faster than ~10/s.
-  const rapidStream = useRapidAppendFlag(rawEventsLength);
   const { visible: visibleEvents, newCount } = useFrozenView(filteredEvents, frozen);
 
-  // Follow new events only while at the bottom; otherwise show "Jump to latest".
-  const stick = useStickToBottom<HTMLDivElement>(
-    appendedVersion(visibleEvents.length, connection?.droppedCount),
-    80
-  );
   useConnectionStatusAnnouncements('Socket.IO', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
 
   if (!connection || !activeConnectionId) {
     return (
       <div className="flex flex-1 items-center justify-center bg-transparent p-8">
-        <p className="text-sp-12 text-sp-dim font-mono">Preparing Socket.IO connection…</p>
+        <p className="text-sp-12 text-sp-muted">Preparing Socket.IO connection…</p>
       </div>
     );
   }
 
   const isConnected = connection.status === 'connected';
   const isConnecting = connection.status === 'connecting' || connection.status === 'reconnecting';
+  const isLive = isConnected || isConnecting;
+  if (!isLive && connection.url) sendShortcut.current = () => void handleConnect();
   const configCount = countConfiguredOptions(connection);
-  const configOpen = configOpenOverride ?? configCount > 0;
+  const configOpen = configOpenOverride ?? (!isLive && configCount > 0);
 
   // Resolves {{var}} in the URL / JSON auth for the live connection only —
   // the stored template is never overwritten (SIO-2).
   const handleConnect = async () => {
+    setConfigOpenOverride(null); // the log takes the room once the session starts
     // Pinned before the awaited cleartext confirm: a tab switch while the dialog
     // is open must not resolve {{vars}} from another collection's scope.
     const scope = getActiveStreamingVariableScope();
@@ -255,33 +222,152 @@ function SocketIOClient() {
   const selectedEvent =
     (selectedEventId && connection.events.find((e) => e.id === selectedEventId)) || null;
 
-  const byteCount = new Blob([emitArgsText]).size;
-  const emitDisabled = !isConnected || !emitEventName.trim();
-
   // Unlimited reconnection (Infinity / 0) shows the attempt alone.
   const maxReconnectAttempts =
     connection.reconnectionAttempts > 0 && Number.isFinite(connection.reconnectionAttempts)
       ? connection.reconnectionAttempts
       : undefined;
 
-  const transportLabel =
-    connection.transports.length > 0 ? connection.transports.join('+') : 'auto';
+  const log = (
+    <StreamLog
+      label="Socket.IO events"
+      noun="event"
+      columns={EVENT_COLUMNS}
+      grid={EVENT_GRID}
+      items={visibleEvents}
+      total={connection.events.length}
+      droppedCount={connection.droppedCount}
+      newCount={newCount}
+      Row={SocketIOEventRow}
+      selectedId={selectedEventId}
+      onSelect={setSelectedEventId}
+      toolbar={
+        <LogToolbar
+          noun="event"
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          filter={eventFilter}
+          onFilterChange={setEventFilter}
+          filterOptions={EVENT_FILTERS}
+          frozen={frozen}
+          newCount={newCount}
+          onFrozenChange={setFrozen}
+          exportEntries={() => socketioToLogEntries(filteredEvents)}
+          exportName={socketioExportName(connection.url)}
+          exportMeta={{ protocol: 'socket.io', url: connection.url }}
+          exportDisabled={connection.events.length === 0}
+          onClear={handleClear}
+          hasEntries={connection.events.length > 0}
+        >
+          <SocketIOEventAssertionButton connection={connection} />
+        </LogToolbar>
+      }
+    />
+  );
+
+  const detail = selectedEvent && (
+    <LogDetail
+      label="Selected event"
+      onClose={() => setSelectedEventId(null)}
+      copyText={formatArgs(selectedEvent.args)}
+      meta={
+        <>
+          <span className="min-w-0 truncate font-mono text-sp-text">{selectedEvent.eventName}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(selectedEvent.timestamp)}</span>
+        </>
+      }
+      footer={
+        selectedEvent.serverAckId && (
+          <SocketIOAckReply
+            key={selectedEvent.id}
+            connectionId={activeConnectionId}
+            event={selectedEvent}
+            isConnected={isConnected}
+          />
+        )
+      }
+    >
+      <MessageAssertionDetails result={selectedEvent.assertion} />
+      <LogPayload>{formatArgs(selectedEvent.args) || '(no arguments)'}</LogPayload>
+    </LogDetail>
+  );
+
+  const compose = (
+    <ComposeBox
+      live={isConnected}
+      action="Emit"
+      onAction={handleEmit}
+      disabled={!isConnected || !emitEventName.trim()}
+      saved={
+        templatesOpen && (
+          <MessageTemplateList<SocketIOEmitTemplate>
+            templates={templates}
+            onChange={(next) => updateConnectionField(activeConnectionId, 'templates', next)}
+            onLoad={(t) => {
+              setEmitEventName(t.eventName);
+              setEmitArgsText(t.args);
+              setRequestAck(t.ack);
+            }}
+            onSend={(t) => emitInput({ eventName: t.eventName, args: t.args, ack: t.ack })}
+            createFromComposer={createTemplate}
+            canSend={isConnected}
+            describe={(t) => `${t.eventName} ${t.args}`}
+            noun="event"
+          />
+        )
+      }
+      options={
+        <>
+          <SocketIOEmitOptionsMenu
+            connectionId={activeConnectionId}
+            options={emitOptions}
+            requestAck={requestAck}
+            onRequestAckChange={setRequestAck}
+          />
+          <CountToggle
+            label="Saved"
+            count={templates.length}
+            expanded={templatesOpen}
+            onToggle={() => setTemplatesOpen(!templatesOpen)}
+          />
+          {emitError && (
+            <p role="alert" className="min-w-0 text-sp-12 text-danger">
+              JSON error: {emitError}
+            </p>
+          )}
+        </>
+      }
+    >
+      <input
+        value={emitEventName}
+        onChange={(e) => setEmitEventName(e.target.value)}
+        placeholder="Event name"
+        disabled={!isConnected}
+        aria-label="Event name"
+        className="h-9 shrink-0 bg-transparent px-3 font-mono text-sp-12 text-sp-text outline-none placeholder:text-sp-dim focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent disabled:opacity-50"
+      />
+      <ComposeTextarea
+        label="Emit arguments (JSON)"
+        value={emitArgsText}
+        onChange={setEmitArgsText}
+        onSend={handleEmit}
+        placeholder='JSON value or array, e.g. "hello" or [{"id":1},"text"]'
+        disabled={!isConnected}
+      />
+    </ComposeBox>
+  );
 
   return (
-    <div className="@container flex flex-1 flex-col gap-pane bg-transparent px-pane pb-pane pt-1 overflow-hidden short:overflow-y-auto">
+    <div className="flex flex-1 flex-col gap-pane bg-transparent px-pane pb-pane pt-1 overflow-hidden short:overflow-y-auto">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
       <Floater
         radius="pill"
         className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 h-11 shrink-0"
       >
-        <ProtoChip protocol="SOCKETIO" className="max-sm:hidden" />
-        <span className="text-sp-dim font-mono text-sp-13 select-none" aria-hidden="true">
-          ›
-        </span>
         <div className="sp-target-url flex-1 flex items-center gap-2 min-w-0">
-          {isConnected || isConnecting ? (
-            <span className="font-mono text-sp-13 text-sp-text truncate max-sm:px-1.5">
+          {isLive ? (
+            <span className="truncate px-1.5 font-mono text-sp-13 text-sp-text">
               <VariableText text={`${connection.url}${connection.namespace}`} />
             </span>
           ) : (
@@ -305,30 +391,31 @@ function SocketIOClient() {
                   updateConnectionField(activeConnectionId, 'namespace', e.target.value || '/')
                 }
                 placeholder="/"
-                className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
+                className="h-7 w-24 px-2 font-mono text-sp-12"
               />
             </>
           )}
         </div>
-        {!isConnected && !isConnecting && (
-          <CountToggle
-            label="Options"
-            count={configCount}
-            expanded={configOpen}
-            onToggle={() => setConfigOpenOverride(!configOpen)}
+        <CountToggle
+          label="Options"
+          count={configCount}
+          expanded={configOpen}
+          onToggle={() => setConfigOpenOverride(!configOpen)}
+        />
+        <SocketIOCodeButton connection={connection} eventName={emitEventName} args={emitArgsText} />
+        {connection.status === 'reconnecting' && (
+          <ConnectionStatusBadge
+            status={connection.status}
+            attempt={connection.reconnectAttemptCount}
+            {...(maxReconnectAttempts !== undefined ? { maxAttempts: maxReconnectAttempts } : {})}
+            data-testid="socketio-status"
           />
         )}
-        <SocketIOCodeButton connection={connection} eventName={emitEventName} args={emitArgsText} />
-        <ConnectionStatusBadge
-          status={connection.status}
-          attempt={connection.reconnectAttemptCount}
-          {...(maxReconnectAttempts !== undefined ? { maxAttempts: maxReconnectAttempts } : {})}
-          data-testid="socketio-status"
-        />
         <PrimaryAction
           state={isConnected ? 'live' : isConnecting ? 'busy' : 'idle'}
           label="Connect"
           icon={<Plug aria-hidden="true" />}
+          shortcut={modLabel('↵')}
           onAction={() => void handleConnect()}
           onCancel={handleDisconnect}
           onDisconnect={handleDisconnect}
@@ -337,317 +424,14 @@ function SocketIOClient() {
         />
       </Floater>
 
-      {/* Connection options (handshake auth, query, headers, path, transports,
-          reconnection, timeout) — only while disconnected, collapsed
-          behind the Options toggle when untouched so the events console stays
-          above the fold. */}
-      {configOpen && !isConnected && !isConnecting && (
-        <Floater
-          radius="panel"
-          className="flex flex-col px-3 py-3 shrink-0 max-h-[45vh] overflow-auto"
-        >
-          <SocketIOConnectionOptions key={connection.id} connection={connection} />
-        </Floater>
-      )}
-
-      {/* Stats row */}
-      <StreamStats>
-        <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
-        <Stat
-          inline
-          label="↑ Events"
-          value={<span style={{ color: 'var(--color-proto-ws)' }}>{counts.sent}</span>}
-        />
-        <Stat
-          inline
-          label="↓ Events"
-          value={<span style={{ color: 'var(--color-success)' }}>{counts.received}</span>}
-        />
-        <Stat inline label="Transport" value={transportLabel} />
-        <div className="flex-1" />
-        <div className="flex items-center gap-2">
-          <span className="sp-label">Auto-reconnect</span>
-          <ToggleField
-            checked={connection.autoReconnect}
-            onChange={(v) => updateConnectionField(activeConnectionId, 'autoReconnect', v)}
-            // Like WebSocket: the policy is read at connect time, so lock it while live.
-            disabled={connection.status !== 'disconnected'}
-            ariaLabel="Auto-reconnect"
-            size="sm"
-          />
-        </div>
-      </StreamStats>
-
-      {/* Two columns; below ~1100px of available width (a container query,
-          since the sidebar takes space) the log stacks above detail + compose. */}
-      <div className="flex flex-1 min-h-0 flex-col gap-pane short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
-        {/* Event log */}
-        <Floater
-          radius="panel"
-          className="relative flex flex-col min-h-0 overflow-hidden"
-          style={{ flex: 1.4 }}
-        >
-          <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
-            <span className="text-sp-13 font-medium text-sp-text">Events</span>
-            <span className="text-sp-11 text-sp-dim font-mono">({connection.events.length})</span>
-            <div className="flex-1" />
-            <TextField
-              size="sm"
-              mono
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search…"
-              leadingIcon={<Search className="h-3.5 w-3.5" />}
-              className="w-44 min-w-28 shrink"
-              aria-label="Search events"
-            />
-            <Select
-              value={eventFilter}
-              onValueChange={(v) => setEventFilter(v as SocketIOEventFilter)}
-            >
-              <SelectTrigger
-                aria-label="Filter events"
-                className="h-7 w-28 bg-sp-surface-lo border-sp-line text-sp-12 font-mono"
-              >
-                <Filter className="h-3 w-3 mr-1 text-sp-dim" />
-                <SelectValue placeholder="Filter" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="sent">Sent</SelectItem>
-                <SelectItem value="received">Received</SelectItem>
-                <SelectItem value="system">System</SelectItem>
-                <SelectItem value="ack">Acks</SelectItem>
-              </SelectContent>
-            </Select>
-            <FreezeToggle frozen={frozen} newCount={newCount} onChange={setFrozen} />
-            <SocketIOEventAssertionButton connection={connection} />
-            <LogExportMenu
-              entries={() => socketioToLogEntries(filteredEvents)}
-              name={socketioExportName(connection.url)}
-              meta={{ protocol: 'socket.io', url: connection.url }}
-              label="Download events"
-              disabled={connection.events.length === 0}
-            />
-            <button
-              type="button"
-              onClick={handleClear}
-              disabled={connection.events.length === 0}
-              aria-label="Clear events"
-              title="Clear events"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-sp-btn text-sp-muted hover:bg-sp-hover hover:text-sp-text disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div
-            className={cn(
-              'grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label',
-              EVENT_GRID
-            )}
-          >
-            <span>DIR</span>
-            <span className="max-sm:hidden">TIME</span>
-            <span>EVENT</span>
-            <span className="max-sm:hidden">SIZE</span>
-            <span>PREVIEW</span>
-          </div>
-
-          <DroppedNotice dropped={connection.droppedCount} />
-          <LogLiveSummary
-            count={appendedVersion(connection.events.length, connection.droppedCount)}
-            noun="event"
-          />
-          <div
-            ref={stick.ref}
-            onScroll={stick.onScroll}
-            role="log"
-            // Fast streams would flood screen readers; status changes are
-            // announced once by useConnectionStatusAnnouncements instead.
-            aria-live="off"
-            aria-label="Socket.IO events"
-            className="flex-1 min-h-0 overflow-auto font-mono"
-            data-stream-rapid={rapidStream || undefined}
-          >
-            {visibleEvents.length === 0 ? (
-              <LogEmpty>
-                {connection.events.length === 0
-                  ? 'No events yet. Connect to start sending and receiving events.'
-                  : filteredEmptyText('event', newCount)}
-              </LogEmpty>
-            ) : (
-              <LogRows
-                items={visibleEvents}
-                Row={SocketIOEventRow}
-                rowHeight={32}
-                className={LOG_CHUNK_INSET}
-                selectedId={selectedEventId}
-                onSelect={setSelectedEventId}
-              />
-            )}
-          </div>
-          <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />
-        </Floater>
-
-        {/* Right column */}
-        <div className="flex flex-col gap-pane min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
-          {/* Selected event */}
-          <Floater
-            radius="panel"
-            className={cn(
-              'flex flex-1 flex-col min-h-0 overflow-hidden',
-              // Beside compose it takes no room until something is selected. A phone has
-              // room for one card: details replace compose until closed.
-              !selectedEvent && '@max-[1099px]:hidden'
-            )}
-          >
-            <div className="flex items-center gap-2 px-3 h-9 border-b border-sp-line shrink-0">
-              <span className="text-sp-13 font-medium text-sp-text">Selected event</span>
-              {selectedEvent && (
-                <span className="text-sp-11 text-sp-dim font-mono">
-                  {selectedEvent.eventName} · {formatClockTime(selectedEvent.timestamp)}
-                </span>
-              )}
-              <div className="flex-1" />
-              {selectedEvent && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedEventId(null)}
-                  aria-label="Close selected event"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-sp-chip text-sp-muted hover:bg-sp-hover hover:text-sp-text"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="flex-1 min-h-0 overflow-hidden p-2">
-              {selectedEvent ? (
-                <CodeEditorFrame gutter={false} className="h-full">
-                  <MessageAssertionDetails result={selectedEvent.assertion} />
-                  <pre className="whitespace-pre-wrap break-words text-sp-12 text-sp-text">
-                    {formatArgs(selectedEvent.args) || '(no args)'}
-                  </pre>
-                </CodeEditorFrame>
-              ) : (
-                <LogEmpty>Select an event to inspect it.</LogEmpty>
-              )}
-            </div>
-            {selectedEvent?.serverAckId && (
-              <SocketIOAckReply
-                key={selectedEvent.id}
-                connectionId={activeConnectionId}
-                event={selectedEvent}
-                isConnected={isConnected}
-              />
-            )}
-          </Floater>
-
-          {/* Compose */}
-          <Floater
-            radius="panel"
-            className={cn(
-              'flex flex-1 flex-col min-h-0 overflow-hidden',
-              selectedEvent && 'max-sm:hidden'
-            )}
-          >
-            <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
-              <span className="text-sp-13 font-medium text-sp-text">Compose</span>
-              <CountToggle
-                label="Saved"
-                count={templates.length}
-                expanded={templatesOpen}
-                onToggle={() => setTemplatesOpen(!templatesOpen)}
-              />
-              <div className="flex-1" />
-              <SocketIOEmitOptionsMenu connectionId={activeConnectionId} options={emitOptions} />
-              <span className="text-sp-11 text-sp-muted">Ack</span>
-              <ToggleField
-                size="sm"
-                checked={requestAck}
-                onChange={setRequestAck}
-                ariaLabel="Request acknowledgement for emitted events"
-              />
-            </div>
-            {templatesOpen && (
-              <div className="shrink-0 border-b border-sp-line px-2 py-1.5">
-                <MessageTemplateList<SocketIOEmitTemplate>
-                  templates={templates}
-                  onChange={(next) => updateConnectionField(activeConnectionId, 'templates', next)}
-                  onLoad={(t) => {
-                    setEmitEventName(t.eventName);
-                    setEmitArgsText(t.args);
-                    setRequestAck(t.ack);
-                  }}
-                  onSend={(t) => emitInput({ eventName: t.eventName, args: t.args, ack: t.ack })}
-                  createFromComposer={createTemplate}
-                  canSend={isConnected}
-                  describe={(t) => `${t.eventName}${t.ack ? ' · ack' : ''} · ${t.args}`}
-                  noun="emit"
-                />
-              </div>
-            )}
-            {/* Beside the log-width compose card, name and arguments share a row. */}
-            <div className="flex min-h-0 flex-1 flex-col sm:@max-[1099px]:flex-row">
-              <div className="shrink-0 px-2 pt-2 sm:@max-[1099px]:w-56 sm:@max-[1099px]:pr-0">
-                <TextField
-                  size="sm"
-                  mono
-                  value={emitEventName}
-                  onChange={(e) => setEmitEventName(e.target.value)}
-                  placeholder="event name"
-                  disabled={!isConnected}
-                  aria-label="Event name"
-                  className="w-full"
-                />
-              </div>
-              <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
-                <CodeEditorFrame
-                  gutter={false}
-                  className="min-h-0 flex-1 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
-                >
-                  <textarea
-                    value={emitArgsText}
-                    onChange={(e) => setEmitArgsText(e.target.value)}
-                    placeholder='JSON value or array, e.g. "hello" or [{"id":1},"text"]'
-                    aria-label="Emit arguments (JSON)"
-                    disabled={!isConnected}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault();
-                        handleEmit();
-                      }
-                    }}
-                    className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 focus-visible:outline-none! placeholder:text-sp-dim disabled:opacity-50"
-                  />
-                </CodeEditorFrame>
-                {emitError && (
-                  <p
-                    className="mt-1 shrink-0 font-mono text-sp-11"
-                    style={{ color: 'var(--color-danger)' }}
-                  >
-                    JSON error: {emitError}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 px-3 h-9 border-t border-sp-line shrink-0">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleEmit}
-                disabled={emitDisabled}
-                className="h-7"
-              >
-                <Send className="h-3.5 w-3.5 mr-1" /> Emit
-              </Button>
-              <Kbd size="xs">{modLabel('↵')}</Kbd>
-              <div className="flex-1" />
-              <span className="text-sp-11 text-sp-dim font-mono tabular-nums">{byteCount} B</span>
-            </div>
-          </Floater>
-        </div>
-      </div>
+      <StreamSplit
+        config={
+          configOpen && (
+            <SocketIOConnectionOptions key={connection.id} connection={connection} live={isLive} />
+          )
+        }
+        log={<StreamPanes log={log} detail={detail} compose={compose} />}
+      />
     </div>
   );
 }
@@ -655,6 +439,6 @@ function SocketIOClient() {
 export default withErrorBoundary(
   SocketIOClient,
   <div className="flex flex-1 items-center justify-center bg-transparent p-8 text-sm text-sp-muted">
-    Something went wrong rendering the Socket.IO client.
+    The Socket.IO client stopped working. Close this tab and open it again.
   </div>
 );

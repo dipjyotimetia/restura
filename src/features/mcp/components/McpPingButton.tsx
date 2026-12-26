@@ -1,4 +1,3 @@
-import { Activity } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -27,14 +26,7 @@ export function McpPingButton({
 
   return (
     <span className="inline-flex items-center gap-1.5">
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={handlePing}
-        loading={busy}
-        className="h-6 px-2 text-sp-11 rounded-sp-btn"
-      >
-        <Activity className="h-3 w-3" />
+      <Button size="sm" variant="ghost" onClick={handlePing} loading={busy}>
         Ping
       </Button>
       {outcome && (

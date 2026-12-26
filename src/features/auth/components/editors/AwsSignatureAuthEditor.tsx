@@ -14,7 +14,7 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
     <div className="space-y-4">
       <div>
         <label htmlFor="auth-aws-access-key" className="text-sm font-medium mb-2 block">
-          Access Key
+          Access key
         </label>
         <Input
           id="auth-aws-access-key"
@@ -22,12 +22,11 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, awsSignature: { ...awsSignature, accessKey: event.target.value } })
           }
-          placeholder="Enter AWS access key"
         />
       </div>
       <div>
         <label htmlFor="auth-aws-secret-key" className="text-sm font-medium mb-2 block">
-          Secret Key
+          Secret key
         </label>
         <SecretInput
           id="auth-aws-secret-key"
@@ -35,13 +34,12 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(secretKey) =>
             onChange({ ...auth, awsSignature: { ...awsSignature, secretKey } })
           }
-          placeholder="Enter AWS secret key"
           storageLabel="awsSignature.secretKey"
         />
       </div>
       <div>
         <label htmlFor="auth-aws-session-token" className="text-sm font-medium mb-2 block">
-          Session Token (optional)
+          Session token (temporary credentials)
         </label>
         <SecretInput
           id="auth-aws-session-token"
@@ -49,7 +47,6 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(sessionToken) =>
             onChange({ ...auth, awsSignature: { ...awsSignature, sessionToken } })
           }
-          placeholder="Only for temporary credentials"
           storageLabel="awsSignature.sessionToken"
         />
       </div>
@@ -63,7 +60,7 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, awsSignature: { ...awsSignature, region: event.target.value } })
           }
-          placeholder="e.g., us-east-1"
+          placeholder="us-east-1"
         />
       </div>
       <div>
@@ -76,7 +73,7 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, awsSignature: { ...awsSignature, service: event.target.value } })
           }
-          placeholder="e.g., execute-api"
+          placeholder="execute-api"
         />
       </div>
     </div>

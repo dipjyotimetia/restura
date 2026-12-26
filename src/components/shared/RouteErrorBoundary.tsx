@@ -1,7 +1,6 @@
-import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { type ReactElement, useEffect } from 'react';
 import { isRouteErrorResponse, useLocation, useNavigate, useRouteError } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { ErrorPanel } from '@/components/shared/ErrorPanel';
 import { recordRuntimeError } from '@/lib/shared/bug-report';
 import { isElectron } from '@/lib/shared/platform';
 import { reportError } from '@/lib/shared/telemetry';
@@ -53,30 +52,5 @@ export function RouteErrorBoundary(): ReactElement {
       { replace: true }
     );
 
-  return (
-    <div role="alert" className="flex min-h-full flex-1 items-center justify-center p-4">
-      <div className="sp-floater w-full max-w-md space-y-5 rounded-sp-window p-8 text-center">
-        <div className="flex justify-center">
-          <div className="rounded-sp-panel bg-danger/10 p-3">
-            <AlertTriangle className="size-6 text-danger" aria-hidden />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <h2 className="text-sp-16 font-semibold">Something went wrong</h2>
-          <p className="text-sp-13 text-sp-muted">
-            An unexpected error occurred. Please try again or refresh the page.
-          </p>
-        </div>
-        <div className="flex justify-center gap-2">
-          <Button onClick={retry} variant="default">
-            <RefreshCw className="size-4" />
-            Try Again
-          </Button>
-          <Button onClick={() => window.location.reload()} variant="outline">
-            Reload Page
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
+  return <ErrorPanel onRetry={retry} />;
 }

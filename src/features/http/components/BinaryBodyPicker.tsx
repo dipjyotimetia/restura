@@ -1,4 +1,4 @@
-import { Paperclip, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -57,10 +57,7 @@ export default function BinaryBodyPicker({
 
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-      <div className="inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-hover text-sp-dim">
-        <Paperclip size={18} />
-      </div>
-      {base64 ? (
+      {base64 && (
         <div className="flex items-center gap-2">
           <span className="text-sp-13 text-sp-text font-mono">
             {fileName ? `${fileName} ` : ''}
@@ -71,16 +68,13 @@ export default function BinaryBodyPicker({
             size="icon"
             className="h-6 w-6"
             onClick={clear}
-            aria-label="Clear binary body"
+            aria-label="Remove file"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
-      ) : (
-        <p className="text-sp-11 text-sp-dim">Choose a file to send as the raw request body.</p>
       )}
       <Button variant="outline" size="sm" onClick={() => inputRef.current?.click()}>
-        <Paperclip className="mr-1.5 h-3.5 w-3.5" />
         {base64 ? 'Replace file' : 'Choose file'}
       </Button>
       <input

@@ -35,7 +35,7 @@ describe('SaveToCollectionDialog', () => {
     const tabId = useRequestStore.getState().createNewRequest('http');
     useRequestStore.getState().updateRequestForTab(tabId, { url: 'https://api.test/users' });
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    const name = screen.getByPlaceholderText('Request name');
+    const name = screen.getByLabelText('Request name');
     expect(name).toHaveValue('api.test/users');
     expect(name).toHaveFocus();
     await userEvent.keyboard('List users');
@@ -52,10 +52,10 @@ describe('SaveToCollectionDialog', () => {
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
 
     expect(screen.queryByRole('alert')).toBeNull();
-    await user.clear(screen.getByPlaceholderText('Request name'));
-    await user.type(screen.getByPlaceholderText('Request name'), 'Feed');
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Sockets');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.clear(screen.getByLabelText('Request name'));
+    await user.type(screen.getByLabelText('Request name'), 'Feed');
+    await user.type(screen.getByLabelText('New collection name'), 'Sockets');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     const saved = useCollectionStore.getState().collections[0]?.items[0];
     expect(saved).toMatchObject({
@@ -75,7 +75,7 @@ describe('SaveToCollectionDialog', () => {
     const onOpenChange = vi.fn();
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={onOpenChange} />);
 
-    const name = screen.getByPlaceholderText('Request name');
+    const name = screen.getByLabelText('Request name');
     expect(name).toHaveValue('api.dev/users');
     await user.type(name, '{Enter}');
     expect(useCollectionStore.getState().collections[0]?.items[0]?.name).toBe('api.dev/users');
@@ -86,8 +86,8 @@ describe('SaveToCollectionDialog', () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().openTabWithMode('socketio');
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Sockets');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'Sockets');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
     expect(useCollectionStore.getState().collections).toHaveLength(0);
   });
 
@@ -102,10 +102,10 @@ describe('SaveToCollectionDialog', () => {
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
 
     expect(screen.queryByRole('alert')).toBeNull();
-    await user.clear(screen.getByPlaceholderText('Request name'));
-    await user.type(screen.getByPlaceholderText('Request name'), 'Orders');
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Brokers');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.clear(screen.getByLabelText('Request name'));
+    await user.type(screen.getByLabelText('Request name'), 'Orders');
+    await user.type(screen.getByLabelText('New collection name'), 'Brokers');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     const saved = useCollectionStore.getState().collections[0]?.items[0];
     expect(saved).toMatchObject({
@@ -124,8 +124,8 @@ describe('SaveToCollectionDialog', () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().openTabWithMode('kafka');
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Brokers');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'Brokers');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
     expect(useCollectionStore.getState().collections).toHaveLength(0);
   });
 
@@ -135,8 +135,8 @@ describe('SaveToCollectionDialog', () => {
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
 
     expect(screen.queryByRole('alert')).toBeNull();
-    await user.type(screen.getByPlaceholderText('New collection name'), 'APIs');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'APIs');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
     expect(useCollectionStore.getState().collections[0]?.items).toHaveLength(1);
     expect(useRequestStore.getState().tabs[0]?.savedRequestId).toBeDefined();
   });
@@ -153,17 +153,47 @@ describe('SaveToCollectionDialog', () => {
     });
     const tabId = useRequestStore.getState().createNewRequest('http');
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    expect(screen.getByLabelText('Request name')).toHaveValue('New Request');
+    expect(screen.getByLabelText('Request name')).toHaveValue('New request');
     // The collection picker is a Radix Select trigger (role combobox).
     expect(screen.getByLabelText('Collection')).toHaveAttribute('role', 'combobox');
+  });
+
+  it('saves into no folder by default, and can go back to it', async () => {
+    Element.prototype.scrollIntoView ??= () => {}; // jsdom has no layout
+    const user = userEvent.setup();
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'APIs',
+          items: [{ id: 'f1', name: 'Users', type: 'folder', items: [] }],
+        },
+      ] as never,
+    });
+    const tabId = useRequestStore.getState().createNewRequest('http');
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
+    const folder = screen.getByRole('combobox', { name: 'Folder' });
+    expect(folder).toHaveTextContent('No folder');
+    const pick = async (name: string) => {
+      folder.focus();
+      await user.keyboard('{Enter}');
+      screen.getByRole('option', { name }).focus();
+      await user.keyboard('{Enter}');
+      expect(folder).toHaveTextContent(name);
+    };
+    await pick('Users');
+    await pick('No folder');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
+    const items = useCollectionStore.getState().collections[0]?.items ?? [];
+    expect(items.map((item) => item.type)).toEqual(['folder', 'request']);
   });
 
   it('labels the new-collection name input', async () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().createNewRequest('http');
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.type(screen.getByLabelText('Collection'), 'APIs');
-    expect(screen.getByLabelText('Collection')).toHaveValue('APIs');
+    await user.type(screen.getByLabelText('New collection name'), 'APIs');
+    expect(screen.getByLabelText('New collection name')).toHaveValue('APIs');
   });
 
   it('renames the open tab to the saved name, so the tab shows it instead of the URL', async () => {
@@ -176,8 +206,8 @@ describe('SaveToCollectionDialog', () => {
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
     await user.clear(screen.getByLabelText('Request name'));
     await user.type(screen.getByLabelText('Request name'), 'My Saved PUT');
-    await user.type(screen.getByPlaceholderText('New collection name'), 'APIs');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'APIs');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     const tab = useRequestStore.getState().tabs.find((t) => t.id === tabId);
     expect(tab?.request.name).toBe('My Saved PUT');
@@ -206,9 +236,9 @@ describe('SaveToCollectionDialog', () => {
     expect(inherited()).toBe('Work');
 
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.click(screen.getByRole('button', { name: 'New' }));
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Mine');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('radio', { name: 'New' }));
+    await user.type(screen.getByLabelText('New collection name'), 'Mine');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     const mine = useCollectionStore.getState().collections[1];
     const [copy] = mine?.items ?? [];
@@ -246,7 +276,7 @@ describe('SaveToCollectionDialog', () => {
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
     await user.clear(screen.getByLabelText('Request name'));
     await user.type(screen.getByLabelText('Request name'), 'Copy');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     const [work] = useCollectionStore.getState().collections;
     const copy = work?.items.find((entry) => entry.name === 'Copy');

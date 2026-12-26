@@ -119,7 +119,7 @@ describe('useWebSocketStore guards', () => {
 });
 
 describe('event totals', () => {
-  it('keeps counting sent events the log cap has dropped', () => {
+  it('counts the events the log cap has dropped', () => {
     const s = useSocketIOStore.getState();
     const id = s.ensureConnectionForTab('total-tab', 'https://x');
     s.addEvent(id, { direction: 'sent', eventName: 'go', args: [] });
@@ -129,10 +129,9 @@ describe('event totals', () => {
       args: [],
     }));
     s.addEvents(id, events);
-    expect(useSocketIOStore.getState().connections[id]!.evicted).toEqual({
-      sent: 1,
-      received: 200,
-    });
+    const conn = useSocketIOStore.getState().connections[id]!;
+    expect(conn.events).toHaveLength(1000);
+    expect(conn.droppedCount).toBe(201);
   });
 });
 

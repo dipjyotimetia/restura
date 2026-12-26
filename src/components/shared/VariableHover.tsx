@@ -49,17 +49,17 @@ export function useVariableHover(scope: VariableScope = 'request') {
     let body: React.ReactNode;
     if (isHelper) {
       body =
-        hover.name.slice(1) in HELPERS
-          ? 'Dynamic value, generated at send time'
-          : 'Unknown dynamic variable';
+        hover.name.slice(1) in HELPERS ? 'Generated when you send' : 'Unknown dynamic variable';
     } else if (!detail) {
-      body = 'Not defined in any active scope';
+      body = 'No value set';
     } else if (detail.value === undefined) {
-      body = detail.source === 'script' ? 'Set by the pre-request script' : 'Stored secret';
+      body = detail.source === 'script' ? 'Set by the pre-request script' : 'Saved secret';
     } else {
       body = (
         <span className="font-mono text-sp-text break-all">
-          {detail.secret ? '••••••••' : detail.value || <em className="text-sp-dim">empty</em>}
+          {detail.secret
+            ? '••••••••'
+            : detail.value || <span className="font-sans text-sp-dim">Empty</span>}
         </span>
       );
     }

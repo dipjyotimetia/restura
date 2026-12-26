@@ -6,7 +6,5 @@ import { buildSampleCollection } from './sampleCollection';
 export function addSampleCollection(): void {
   const collection = buildSampleCollection();
   useCollectionStore.getState().addCollection(collection);
-  toast.success('Sample collection added', {
-    description: 'Open a request in the sidebar and press Send.',
-  });
+  toast.success('Sample collection added');
 }

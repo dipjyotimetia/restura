@@ -3,7 +3,6 @@
  * sidebar itself only renders two components (ADR 0047 phase 3).
  */
 import type { Collection } from '@shared/types';
-import { Share2 } from 'lucide-react';
 import { type ComponentProps, useEffect, useState } from 'react';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
@@ -37,7 +36,6 @@ export function ShareCollectionMenuItem({ collectionId }: { collectionId: string
       }
       className="text-xs"
     >
-      <Share2 className="mr-2 h-3.5 w-3.5" />
       Share link…
     </DropdownMenuItem>
   );

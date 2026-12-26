@@ -44,7 +44,7 @@ describe('ScriptsDrawer', () => {
     expect(onPre).toHaveBeenCalledWith(expect.any(String));
   });
 
-  it("shows the active tab's last test results, with a pass count on the badge", () => {
+  it("shows the active tab's last test results, with the failures on the badge", () => {
     const tabId = useRequestStore.getState().activeTabId!;
     useRequestStore.getState().setScriptResultForTab(tabId, {
       test: {
@@ -59,8 +59,8 @@ describe('ScriptsDrawer', () => {
       },
     });
     renderDrawer();
-    fireEvent.click(screen.getByRole('button', { name: '1/2 passed' }));
-    expect(screen.getByText('1 passed, 1 failed · 2 total')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 failed' }));
+    expect(screen.getByText('1 of 2 failed')).toBeInTheDocument();
     expect(screen.getByText('expected 1 to equal 2')).toBeInTheDocument();
   });
 

@@ -59,7 +59,7 @@ const AlertDialogTitle = ({
   <AlertDialogPrimitive.Title
     className={cn(
       // A very long name scrolls here, so the buttons below stay on screen.
-      'max-h-[30dvh] overflow-y-auto text-lg font-semibold text-sp-text [overflow-wrap:anywhere]',
+      'max-h-[30dvh] overflow-y-auto text-sp-16 font-semibold text-sp-text [overflow-wrap:anywhere]',
       className
     )}
     {...props}
@@ -71,7 +71,7 @@ const AlertDialogDescription = ({
   ...props
 }: ComponentProps<typeof AlertDialogPrimitive.Description>) => (
   <AlertDialogPrimitive.Description
-    className={cn('text-sp-13 text-sp-muted [overflow-wrap:anywhere]', className)}
+    className={cn('text-sp-12-5 text-sp-muted [overflow-wrap:anywhere]', className)}
     {...props}
   />
 );

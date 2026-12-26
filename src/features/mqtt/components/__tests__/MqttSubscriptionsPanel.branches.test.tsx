@@ -35,12 +35,12 @@ function setup(
 }
 
 describe('MqttSubscriptionsPanel branches', () => {
-  it('disables Subscribe when disconnected or the topic is blank and shows empty state', () => {
+  it('disables Subscribe when disconnected or the topic is blank, and lists nothing', () => {
     setup({ isConnected: false });
     expect((screen.getByRole('button', { name: 'Subscribe' }) as HTMLButtonElement).disabled).toBe(
       true
     );
-    expect(screen.getByText('No subscriptions.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Subscriptions' })).toBeNull();
   });
 
   it('disables Subscribe for a blank topic and forwards topic and qos edits', () => {
@@ -66,9 +66,11 @@ describe('MqttSubscriptionsPanel branches', () => {
       },
       { topicFilter: 'b', requestedQos: 0, status: 'subscribing' },
     ]);
-    expect(screen.getByText('subscribed · id 4 · no local')).toBeTruthy();
-    expect(screen.getByText('subscribing')).toBeTruthy();
-    expect(screen.getByText('Q1')).toBeTruthy();
+    const [first, second] = screen.getAllByRole('listitem');
+    for (const text of ['Subscribed', 'ID 4', 'No local', 'QoS 1']) {
+      expect(first).toHaveTextContent(text);
+    }
+    expect(second).toHaveTextContent('Subscribing');
     fireEvent.click(screen.getByLabelText('Unsubscribe b'));
     expect(handlers.onUnsubscribe).toHaveBeenCalledWith('b');
   });
@@ -84,9 +86,9 @@ describe('MqttSubscriptionsPanel branches', () => {
       subIdentifier: 3,
     });
     const last = () => onSubOptionsChange.mock.calls.at(-1)?.[0];
-    fireEvent.click(screen.getByLabelText('No Local'));
+    fireEvent.click(screen.getByLabelText('No local'));
     expect(last().noLocal).toBeUndefined();
-    fireEvent.click(screen.getByLabelText('Retain as Published'));
+    fireEvent.click(screen.getByLabelText('Retain as published'));
     expect(last().retainAsPublished).toBeUndefined();
     const combos = screen.getAllByRole('combobox');
     fireEvent.change(combos[combos.length - 1] as HTMLElement, { target: { value: '2' } });
@@ -103,15 +105,15 @@ describe('MqttSubscriptionsPanel branches', () => {
   it('v5 options default off, and a missing callback is tolerated', () => {
     const onSubOptionsChange = vi.fn();
     setup({ isV5: true, onSubOptionsChange });
-    fireEvent.click(screen.getByLabelText('No Local'));
+    fireEvent.click(screen.getByLabelText('No local'));
     expect(onSubOptionsChange).toHaveBeenLastCalledWith({ noLocal: true });
-    fireEvent.click(screen.getByLabelText('Retain as Published'));
+    fireEvent.click(screen.getByLabelText('Retain as published'));
     expect(onSubOptionsChange).toHaveBeenLastCalledWith({ retainAsPublished: true });
-    fireEvent.change(screen.getByPlaceholderText('optional'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Subscription ID'), { target: { value: '5' } });
   });
 
   it('hides v5 options without a change handler', () => {
     setup({ isV5: true });
-    expect(screen.queryByLabelText('No Local')).toBeNull();
+    expect(screen.queryByLabelText('No local')).toBeNull();
   });
 });

@@ -170,7 +170,7 @@ describe('GrpcStreamingPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /cancel stream/i }));
     open(handle);
     await waitFor(() => expect(handle.cancel).toHaveBeenCalled());
-    expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start stream' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -200,7 +200,7 @@ describe('GrpcStreamingPanel', () => {
     await waitFor(() =>
       expect(useConsoleStore.getState().frames.map((f) => f.payload)).toContain('stream cancelled')
     );
-    expect(screen.getByText('Streaming')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel stream' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -221,7 +221,7 @@ describe('GrpcStreamingPanel', () => {
     render(<GrpcStreamingPanel request={mockRequest} />);
     fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('NOT_FOUND (5): user 42 missing');
-    expect(screen.getByText('Error')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start stream' })).toBeInTheDocument();
   });
 
   it('shows how many frames the 500-message cap dropped', async () => {
@@ -314,7 +314,7 @@ describe('GrpcStreamingPanel', () => {
     expect(cancel).toHaveBeenCalled();
   });
 
-  it('G-7: CANCELLED reached after user cancel (messages end) stays Closed', async () => {
+  it('G-7: CANCELLED reached after user cancel (messages end) stays closed', async () => {
     const { handle, endMessages } = makeControlledHandle();
     let resolveDone!: (v: { headers: object; trailers: object; status: number }) => void;
     handle.done = new Promise((r) => {
@@ -329,7 +329,7 @@ describe('GrpcStreamingPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
     fireEvent.click(await screen.findByRole('button', { name: /cancel stream/i }));
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start stream' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -401,7 +401,7 @@ describe('GrpcStreamingPanel', () => {
     });
   });
 
-  it('client-streaming: End button calls closeSend and surfaces "Awaiting response" status', async () => {
+  it('client-streaming: Finish sending calls closeSend and says the response is awaited', async () => {
     const { handle, pushMsg } = makeControlledHandle();
     vi.mocked(streamingModule.startGrpcStream).mockResolvedValue(handle as never);
 
@@ -420,18 +420,18 @@ describe('GrpcStreamingPanel', () => {
     });
 
     // Click "Done sending" (the End button's label changes for client-streaming).
-    fireEvent.click(screen.getByRole('button', { name: /end outbound stream/i }));
+    fireEvent.click(screen.getByRole('button', { name: /finish sending/i }));
     expect(handle.closeSend).toHaveBeenCalled();
 
     // Status switches to "Awaiting response" until the server replies.
     await waitFor(() => {
-      expect(screen.getByText(/awaiting response/i)).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent("Waiting for the server's response");
     });
 
     // Server sends single summary reply — status should close.
     pushMsg({ summary: { count: 2 } });
     await waitFor(() => {
-      expect(screen.getByText(/closed/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Start stream' })).toBeInTheDocument();
       const inFrames = screen.getAllByTestId('grpc-frame-in');
       expect(inFrames).toHaveLength(1);
     });

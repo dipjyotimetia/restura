@@ -27,7 +27,6 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, wsse: { ...base(), username: event.target.value } })
           }
-          placeholder="Enter username"
         />
       </div>
       <div>
@@ -38,13 +37,12 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-wsse-password"
           value={wsse?.password}
           onChange={(password) => onChange({ ...auth, wsse: { ...base(), password } })}
-          placeholder="Enter password"
           storageLabel="wsse.password"
         />
       </div>
       <div>
         <label htmlFor="auth-wsse-password-type" className="text-sm font-medium mb-2 block">
-          Password Type
+          Password type
         </label>
         <Select
           value={passwordType}
@@ -59,8 +57,8 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="PasswordDigest">PasswordDigest (recommended)</SelectItem>
-            <SelectItem value="PasswordText">PasswordText (clear)</SelectItem>
+            <SelectItem value="PasswordDigest">PasswordDigest</SelectItem>
+            <SelectItem value="PasswordText">PasswordText</SelectItem>
           </SelectContent>
         </Select>
         {passwordType === 'PasswordText' && (
@@ -68,8 +66,8 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
             className="text-xs text-warning flex items-center gap-1 mt-2"
             data-testid="wsse-password-text-warning"
           >
-            <AlertTriangle className="h-3 w-3" />
-            PasswordText sends the password in the clear over the wire. Prefer PasswordDigest.
+            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+            PasswordText sends the password unencrypted.
           </p>
         )}
       </div>

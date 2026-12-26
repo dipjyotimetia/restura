@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { KafkaConnection } from '../../store/useKafkaStore';
 import KafkaClient from '../KafkaClient';
@@ -33,6 +34,8 @@ const connection: KafkaConnection = {
 vi.mock('../../hooks/useKafkaConnection', () => ({
   useKafkaConnection: () => ({
     isDesktop: true,
+    activeTabId: 'tab-1',
+    ensureConnectionForTab: vi.fn(),
     activeConnectionId: connection.id,
     connection,
     removeConnection: vi.fn(),
@@ -54,20 +57,21 @@ vi.mock('../KafkaConsumerPanel', () => ({
   KafkaConsumerPanel: () => null,
 }));
 vi.mock('../KafkaMessagesPanel', () => ({
-  KafkaMessagesPanel: () => null,
+  KafkaMessagesPanel: ({ compose }: { compose: ReactNode }) => compose,
 }));
 vi.mock('../KafkaAdminPanel', () => ({
   KafkaAdminPanel: () => null,
 }));
 
 describe('KafkaClient shell', () => {
-  it('keeps connection-wide status in the header without consumer or view controls', () => {
+  it('shows the brokers and Disconnect in the target bar, with no status badge', () => {
     render(<KafkaClient />);
 
-    expect(screen.getByTestId('kafka-status')).toHaveTextContent('Connected');
-    expect(screen.getByTestId('kafka-status')).toBeVisible();
+    expect(screen.getByText('localhost:9092')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Consume start position')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /freeze/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /updates/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Subscribed')).not.toBeInTheDocument();
   });
 });

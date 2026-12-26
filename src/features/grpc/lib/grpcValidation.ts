@@ -57,7 +57,7 @@ export function validateGrpcUrl(
   if (isGrpcScheme && !isElectron()) {
     return {
       valid: false,
-      error: 'grpc:// and grpcs:// URLs need the desktop app — use http:// or https:// on the web',
+      error: 'grpc:// and grpcs:// URLs need the desktop app. Use http:// or https:// on the web',
     };
   }
   if (!isHttp && !isGrpcScheme) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/shared/utils';
 import type { FileSyncUiState } from '@/store/useFileCollectionStore';
@@ -14,32 +14,30 @@ interface FileStatusBadgeProps {
 
 const stateConfig: Record<
   FileSyncUiState,
-  { icon: React.ElementType; color: string; label: string }
+  { icon?: React.ElementType; color?: string; label: string }
 > = {
   synced: {
-    icon: Check,
-    color: 'text-success',
-    label: 'Synced with files',
+    label: 'Saved in a folder',
   },
   modified: {
     icon: RefreshCw,
     color: 'text-warning',
-    label: 'Changes pending sync',
+    label: 'Changes not in the folder yet',
   },
   conflict: {
     icon: AlertCircle,
     color: 'text-danger',
-    label: 'Conflict detected',
+    label: 'Files changed on disk',
   },
   loading: {
     icon: Loader2,
     color: 'text-muted-foreground animate-spin',
-    label: 'Syncing...',
+    label: 'Saving to the folder…',
   },
   error: {
     icon: AlertCircle,
     color: 'text-danger',
-    label: 'Sync error',
+    label: 'Could not save to the folder',
   },
 };
 
@@ -60,7 +58,7 @@ export function FileStatusBadge({
   const badge = (
     <div className={cn('flex items-center gap-1', className)}>
       <FolderOpen className="h-3 w-3 text-muted-foreground" />
-      <Icon className={cn('h-3 w-3', config.color)} />
+      {Icon && <Icon className={cn('h-3 w-3', config.color)} />}
     </div>
   );
 

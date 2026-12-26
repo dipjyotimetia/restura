@@ -157,7 +157,7 @@ describe('desktop (IPC bridge)', () => {
     expect(lastMessage()).toBe('Ping sent (payload: hi)');
 
     emit(`ws:pong:${connectionId}`, { data: 'hi', rttMs: 17 });
-    expect(lastMessage()).toBe('Pong received · RTT 17 ms (payload: hi)');
+    expect(lastMessage()).toBe('Pong received in 17 ms (payload: hi)');
     expect(conn().lastPingRttMs).toBe(17);
 
     emit(`ws:pong:${connectionId}`, { data: '' });

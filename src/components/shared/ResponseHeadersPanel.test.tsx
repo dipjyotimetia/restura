@@ -24,7 +24,7 @@ describe('ResponseHeadersPanel', () => {
 
   it('filters by value and copies only the visible headers', async () => {
     const { user, writeText } = setup();
-    await user.type(screen.getByLabelText('Filter response headers'), 'b=2');
+    await user.type(screen.getByLabelText('Filter headers'), 'b=2');
     expect(screen.queryByText('content-type')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy 1' }));
     expect(writeText).toHaveBeenCalledWith('set-cookie: a=1\nset-cookie: b=2');
@@ -42,7 +42,7 @@ describe('ResponseHeadersPanel', () => {
 
   it('says so when nothing matches', async () => {
     const { user } = setup();
-    await user.type(screen.getByLabelText('Filter response headers'), 'zzz');
+    await user.type(screen.getByLabelText('Filter headers'), 'zzz');
     expect(screen.getByText(/No headers match/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy 0' })).toBeDisabled();
   });

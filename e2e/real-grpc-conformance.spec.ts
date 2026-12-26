@@ -93,7 +93,6 @@ async function prepare(
 
   if (call.metadata) {
     await page.getByRole('tab', { name: /^Metadata/ }).click();
-    await page.getByRole('button', { name: 'Add metadata' }).click();
     await page.getByLabel(/key$/i).last().fill(call.metadata[0]);
     await page
       .getByLabel(/value$/i)
@@ -106,15 +105,15 @@ async function prepare(
     const picker = page.getByRole('group', { name: 'gRPC authentication type' });
     if (call.auth.kind === 'bearer') {
       await picker.getByRole('button', { name: 'Bearer', exact: true }).click();
-      await page.getByPlaceholder('Enter bearer token').fill(call.auth.token);
+      await page.getByLabel('Token', { exact: true }).fill(call.auth.token);
     } else if (call.auth.kind === 'basic') {
       await picker.getByRole('button', { name: 'Basic', exact: true }).click();
-      await page.getByPlaceholder('Enter username').fill(call.auth.username);
-      await page.getByPlaceholder('Enter password').fill(call.auth.password);
+      await page.getByLabel('Username', { exact: true }).fill(call.auth.username);
+      await page.getByLabel('Password', { exact: true }).fill(call.auth.password);
     } else {
       await picker.getByRole('button', { name: 'API Key', exact: true }).click();
-      await page.getByPlaceholder('e.g., X-API-Key').fill(call.auth.key);
-      await page.getByPlaceholder('Enter API key value').fill(call.auth.value);
+      await page.getByLabel('Key', { exact: true }).fill(call.auth.key);
+      await page.getByLabel('Value', { exact: true }).fill(call.auth.value);
     }
   }
 

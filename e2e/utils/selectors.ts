@@ -49,6 +49,14 @@ export function settingsTab(page: Page): Locator {
   return page.getByRole('tab', { name: /^Settings(\s|$)/ });
 }
 
+/** Type a param or header in the open table's blank row; Enter adds it. */
+export async function addRow(page: Page, key: string, value: string): Promise<void> {
+  await page.getByLabel('New entry key').fill(key);
+  const field = page.getByLabel('New entry value');
+  await field.fill(value);
+  await field.press('Enter');
+}
+
 export async function setUrl(page: Page, url: string): Promise<void> {
   const field = page.getByRole('textbox', { name: 'Request URL' });
   await field.click();

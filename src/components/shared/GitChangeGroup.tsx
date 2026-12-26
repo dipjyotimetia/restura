@@ -35,7 +35,7 @@ export function GitChangeGroup({
   const canAct = !(merging && staged);
   return (
     <div className="rounded-sp-btn border border-sp-line divide-y divide-sp-line">
-      <div className="flex items-center justify-between px-2.5 py-1 text-sp-11-5 text-sp-dim font-mono">
+      <div className="flex items-center justify-between px-2.5 py-1 text-sp-12 text-sp-muted">
         {title}
         {files.length > 1 && canAct && (
           <Button
@@ -48,7 +48,7 @@ export function GitChangeGroup({
                 files.map((file) => file.path)
               )
             }
-            className="h-6 px-2 text-sp-11-5 text-sp-accent"
+            className="h-6 px-2 text-sp-12 text-sp-accent"
           >
             {staged ? 'Unstage all' : 'Stage all'}
           </Button>
@@ -70,7 +70,7 @@ export function GitChangeGroup({
               size="sm"
               disabled={busy}
               onClick={() => void onAction(staged ? 'unstage' : 'stage', [file.path])}
-              className="h-6 px-2 text-sp-11-5 text-sp-accent"
+              className="h-6 px-2 text-sp-12 text-sp-accent"
             >
               {staged ? 'Unstage' : 'Stage'}
             </Button>
@@ -81,7 +81,7 @@ export function GitChangeGroup({
               size="sm"
               disabled={busy}
               onClick={() => onDiscard(file.path)}
-              className="h-6 px-2 text-sp-11-5 text-danger hover:text-danger"
+              className="h-6 px-2 text-sp-12 text-danger hover:text-danger"
             >
               Discard
             </Button>

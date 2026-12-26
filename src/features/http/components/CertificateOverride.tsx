@@ -1,5 +1,5 @@
 import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -36,15 +36,12 @@ export function CertificateOverride(props: CertificateOverrideProps) {
 
 function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOverrideProps) {
   return (
-    <div
-      role="note"
-      className="mt-2 flex items-start gap-2 rounded-sp-card border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
-    >
+    <div role="note" className="flex items-start gap-2 text-xs text-muted-foreground">
       <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="space-y-2">
         <p>
-          Client certificates only work in the Restura desktop app. Browsers can't present one, so
-          the web app doesn't accept or store a private key, .pfx bundle or passphrase.
+          Client certificates need the desktop app. The web app doesn't accept or store private
+          keys, .pfx files or passphrases.
         </p>
         {clientCert && (
           <Button type="button" variant="outline" size="sm" onClick={() => onCertChange(undefined)}>
@@ -89,7 +86,7 @@ function CertificateOverrideEditor({
     const base64 = await readFileAsBase64(file);
     if (generation !== clearGeneration.current) return;
     if (!base64) {
-      toast.error('That file appears to be empty — choose a valid .p12 / .pfx bundle.');
+      toast.error('That file is empty. Choose a valid .p12 / .pfx bundle.');
       return;
     }
     setPfxFileName(file.name);
@@ -171,11 +168,11 @@ function CertificateOverrideEditor({
   };
 
   return (
-    <div className="space-y-4 mt-2">
+    <div className="space-y-4">
       {/* Format selector */}
       <Segmented<'pfx' | 'pem'>
         options={[
-          { value: 'pfx', label: 'PFX / P12' },
+          { value: 'pfx', label: 'PFX or P12' },
           { value: 'pem', label: 'PEM' },
         ]}
         value={certFormat}
@@ -187,7 +184,7 @@ function CertificateOverrideEditor({
       {certFormat === 'pfx' ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-certificate-file-p12-pfx`} className="text-xs font-mono">
+            <Label htmlFor={`${uid}-certificate-file-p12-pfx`} className="text-xs">
               Certificate file (.p12 / .pfx)
             </Label>
             <div className="flex items-center gap-2">
@@ -204,24 +201,22 @@ function CertificateOverrideEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="font-mono text-xs"
                 onClick={() => pfxRef.current?.click()}
               >
-                Choose File
+                Choose file
               </Button>
-              <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+              <span className="text-xs text-muted-foreground min-w-0 truncate">
                 {pfxFileName || (clientCert?.pfx ? '(loaded)' : 'No file chosen')}
               </span>
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-req-pfx-passphrase`} className="text-xs font-mono">
+            <Label htmlFor={`${uid}-req-pfx-passphrase`} className="text-xs">
               Passphrase (optional)
             </Label>
             <SecretInput
               value={clientCert?.passphrase}
               onChange={handlePassphraseChange}
-              placeholder="Certificate passphrase"
               storageLabel="Client certificate passphrase"
             />
           </div>
@@ -229,7 +224,7 @@ function CertificateOverrideEditor({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-certificate-pem-crt`} className="text-xs font-mono">
+            <Label htmlFor={`${uid}-certificate-pem-crt`} className="text-xs">
               Certificate (.pem / .crt)
             </Label>
             <div className="flex items-center gap-2">
@@ -246,18 +241,17 @@ function CertificateOverrideEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="font-mono text-xs"
                 onClick={() => pemCertRef.current?.click()}
               >
-                Choose File
+                Choose file
               </Button>
-              <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+              <span className="text-xs text-muted-foreground min-w-0 truncate">
                 {pemCertFileName || (clientCert?.cert ? '(loaded)' : 'No file chosen')}
               </span>
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-private-key-pem-key`} className="text-xs font-mono">
+            <Label htmlFor={`${uid}-private-key-pem-key`} className="text-xs">
               Private key (.pem / .key)
             </Label>
             <div className="flex items-center gap-2">
@@ -274,24 +268,22 @@ function CertificateOverrideEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="font-mono text-xs"
                 onClick={() => pemKeyRef.current?.click()}
               >
-                Choose File
+                Choose file
               </Button>
-              <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+              <span className="text-xs text-muted-foreground min-w-0 truncate">
                 {pemKeyFileName || (clientCert?.key ? '(loaded)' : 'No file chosen')}
               </span>
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${uid}-req-pem-passphrase`} className="text-xs font-mono">
+            <Label htmlFor={`${uid}-req-pem-passphrase`} className="text-xs">
               Passphrase (optional)
             </Label>
             <SecretInput
               value={clientCert?.passphrase}
               onChange={handlePassphraseChange}
-              placeholder="Key passphrase"
               storageLabel="Client certificate passphrase"
             />
           </div>
@@ -302,8 +294,8 @@ function CertificateOverrideEditor({
         <p className="text-xs text-warning flex items-start gap-1.5">
           <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" aria-hidden />
           <span>
-            mTLS needs both a certificate and its private key. Until both are provided, this
-            certificate won&rsquo;t be applied to requests.
+            Add both the certificate and its private key. Until then this certificate isn&rsquo;t
+            sent.
           </span>
         </p>
       )}
@@ -312,11 +304,10 @@ function CertificateOverrideEditor({
         type="button"
         variant="outline"
         size="sm"
-        className="font-mono text-xs gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10"
+        className="text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
         onClick={() => resetCert(undefined)}
       >
-        <X className="h-3 w-3" />
-        Clear Certificate
+        Clear certificate
       </Button>
     </div>
   );

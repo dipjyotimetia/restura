@@ -79,7 +79,7 @@ describe('StreamingResponseViewer', () => {
     render(<StreamingResponseViewer events={gated()} />);
     await waitFor(() => expect(screen.getByText('first')).toBeInTheDocument());
 
-    const pauseBtn = screen.getByRole('button', { name: 'Freeze message view' });
+    const pauseBtn = screen.getByRole('button', { name: 'Pause updates' });
     await user.click(pauseBtn);
 
     // Release the blocker so the iterable produces 'second'
@@ -93,7 +93,7 @@ describe('StreamingResponseViewer', () => {
     expect(screen.queryByText('second')).toBeNull();
 
     // Resume should drain
-    const resumeBtn = screen.getByRole('button', { name: 'Resume live messages' });
+    const resumeBtn = screen.getByRole('button', { name: 'Resume updates' });
     await user.click(resumeBtn);
     await waitFor(() => expect(screen.getByText('second')).toBeInTheDocument());
   });
@@ -109,7 +109,7 @@ describe('StreamingResponseViewer', () => {
     }
     const live = render(<StreamingResponseViewer events={slow()} />);
     await waitFor(() => expect(screen.getByText('live')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Freeze message view' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause updates' })).toBeInTheDocument();
     live.unmount();
     const { container } = render(<StreamingResponseViewer events={makeIterable(events)} />);
     await waitFor(() => expect(screen.getByText(/boom/)).toBeInTheDocument());
@@ -237,7 +237,7 @@ describe('StreamingResponseViewer', () => {
     render(<StreamingResponseViewer events={gated()} />);
     await screen.findByText('before-pause');
 
-    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    await user.click(screen.getByRole('button', { name: 'Pause updates' }));
     release();
     await waitFor(() => expect(screen.getByText('Ended')).toBeInTheDocument());
 
@@ -245,7 +245,7 @@ describe('StreamingResponseViewer', () => {
     expect(screen.queryByText('while-paused')).toBeNull();
     expect(screen.queryByText(/stream ended/i)).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    await user.click(screen.getByRole('button', { name: 'Resume updates' }));
     const rows = await screen.findAllByText(/while-paused|stream ended/i);
     expect(rows.map((r) => r.textContent?.includes('ended'))).toEqual([false, true]);
   });
@@ -263,11 +263,11 @@ describe('StreamingResponseViewer', () => {
     }
     render(<StreamingResponseViewer events={gated()} maxRetained={5} />);
     await screen.findByText('first');
-    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    await user.click(screen.getByRole('button', { name: 'Pause updates' }));
     release();
     await waitFor(() => expect(screen.getByText(/31 events/i)).toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    await user.click(screen.getByRole('button', { name: 'Resume updates' }));
 
     await waitFor(() => expect(screen.getByText('p29')).toBeInTheDocument());
     expect(screen.queryByText('p0')).toBeNull();

@@ -1,4 +1,5 @@
 import { forgetDeletedCollectionSync } from '@/features/sync/forgetDeletedCollection';
+import { plural } from '@/lib/shared/plural';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -16,16 +17,14 @@ export function collectItemIds(items: CollectionItem[], ids = new Set<string>())
   return ids;
 }
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
-
 /**
- * Confirm-dialog copy for deleting a collection: names it and spells out
+ * The body of the "Delete collection?" question: names it and spells out
  * everything `deleteCollectionWithCleanup` takes with it (requests, linked
  * workflows, collection-scoped environments) and what it leaves behind (open tabs, files on disk).
  */
 export function describeCollectionDeletion(collectionId: string): string {
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
-  if (!collection) return 'Delete this collection? This action cannot be undone.';
+  if (!collection) return "You can't undo this.";
   const workflowCount = useWorkflowStore
     .getState()
     .workflows.filter((workflow) => workflow.collectionId === collectionId).length;
@@ -33,18 +32,16 @@ export function describeCollectionDeletion(collectionId: string): string {
     .getState()
     .environments.filter((environment) => environment.collectionId === collectionId).length;
   const fileInfo = useFileCollectionStore.getState().getFileInfo(collectionId);
-  const extras = [
-    ...(workflowCount > 0 ? [`its ${plural(workflowCount, 'linked workflow')}`] : []),
-    ...(environmentCount > 0 ? [`its ${plural(environmentCount, 'environment')}`] : []),
+  const taken = [
+    plural(countRequests(collection.items), 'request'),
+    ...(workflowCount > 0 ? [plural(workflowCount, 'linked workflow')] : []),
+    ...(environmentCount > 0 ? [plural(environmentCount, 'environment')] : []),
   ];
-  const requests = plural(countRequests(collection.items), 'request');
-  const taken =
-    extras.length === 0
-      ? requests
-      : `${[requests, ...extras.slice(0, -1)].join(', ')} and ${extras.at(-1)}`;
-  let text = `Delete "${collection.name}" with ${taken}? Open tabs stay open as unsaved copies.`;
+  const last = taken.pop();
+  const list = taken.length > 0 ? `${taken.join(', ')} and ${last}` : last;
+  let text = `"${collection.name}" will be deleted with its ${list}. Open tabs stay open as unsaved copies.`;
   if (fileInfo) {
-    text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. This cannot be undone.`;
+    text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. You can't undo this.`;
   }
   return text;
 }

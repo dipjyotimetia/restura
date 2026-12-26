@@ -7,6 +7,7 @@ import type * as Monaco from 'monaco-editor';
 import { useTheme } from 'next-themes';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
 import { registerGraphQLLanguage } from '@/features/graphql/lib/monacoGraphql';
 import { jsonDefaults } from '@/lib/shared/monaco-setup';
@@ -352,11 +353,7 @@ export default function CodeEditor({
         height={height}
         language={language}
         value={value}
-        loading={
-          <div className="flex h-full w-full items-center justify-center">
-            <span className="text-sp-12 font-mono text-sp-dim animate-pulse">Loading editor…</span>
-          </div>
-        }
+        loading={<CodeEditorSkeleton />}
         theme={resolvedTheme === 'dark' ? 'restura-dark' : 'restura-light'}
         beforeMount={handleBeforeEditorMount}
         onChange={handleChange}

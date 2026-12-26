@@ -35,30 +35,20 @@ beforeEach(() => {
 });
 
 describe('EnvironmentManager empty state', () => {
-  it('creates an environment from a scaffold and selects it', async () => {
+  it('creates an environment, opens it for renaming, selects it and activates it', async () => {
     const user = userEvent.setup();
     renderManager();
     expect(screen.getByRole('heading', { name: 'No environments yet' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /staging/i }));
-    expect(names()).toEqual(['Staging']);
-    expect(within(rail()).getByRole('button', { name: /^Staging/ })).toHaveAttribute(
-      'aria-current',
-      'true'
-    );
-    // A scaffold already has a real name: no rename prompt, and it is not activated.
-    expect(screen.getByTitle('Click to rename')).toHaveTextContent('Staging');
-    expect(useEnvironmentStore.getState().activeEnvironmentId).toBeNull();
-  });
-
-  it('creates a blank environment, opens it for renaming and activates it', async () => {
-    const user = userEvent.setup();
-    renderManager();
-    await user.click(screen.getByRole('button', { name: /create blank environment/i }));
+    await user.click(screen.getByRole('button', { name: 'New environment' }));
     expect(names()).toEqual(['New environment']);
     const nameInput = screen.getByRole('textbox', { name: 'Environment name' });
     expect(nameInput).toHaveFocus();
     await user.keyboard('Dev{Enter}');
     expect(names()).toEqual(['Dev']);
+    expect(within(rail()).getByRole('button', { name: /^Dev/ })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
     // Nothing was active, so the first environment made becomes the active one.
     const created = useEnvironmentStore.getState().environments[0];
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(created?.id);
@@ -68,12 +58,12 @@ describe('EnvironmentManager empty state', () => {
     const user = userEvent.setup();
     renderManager();
     await user.click(screen.getByRole('button', { name: 'Edit globals' }));
-    expect(screen.getByText('No globals yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add global' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^globals/i })).toHaveAttribute(
       'aria-current',
       'true'
     );
-    // No footer while there are no environments.
+    // Nothing to activate while there are no environments.
     expect(screen.queryByRole('button', { name: /set as active/i })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /variables in scope/i }));
@@ -99,7 +89,7 @@ describe('EnvironmentManager selection sync', () => {
 });
 
 describe('EnvironmentManager rail', () => {
-  it('shows host hints, variable/secret counts, sub-environments and the active badge', () => {
+  it('shows host hints, sub-environments and which environment is active', () => {
     seed(
       [
         {
@@ -128,21 +118,21 @@ describe('EnvironmentManager rail', () => {
     );
     renderManager();
     const rows = [
-      within(rail()).getByRole('button', { name: /^APIActive/ }),
+      within(rail()).getByRole('button', { name: /^API\s?api\.example\.com/ }),
       within(rail()).getByRole('button', { name: /^API EU/ }),
       within(rail()).getByRole('button', { name: /^One/ }),
     ];
     // Sub-environments render directly under their base.
     expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/^APIActiveapi\.example\.com/),
-      expect.stringMatching(/^API EUsub2 variables · 1 secret/),
-      expect.stringMatching(/^One1 variable$/),
+      'APIapi.example.comActive',
+      'API EU (sub-environment)',
+      'One',
     ]);
     // Initial selection is the active environment.
     expect(rows[0]).toHaveAttribute('aria-current', 'true');
-    // Header: counts + host; active pill; footer button reflects active.
-    expect(screen.getByText('1 variable · api.example.com')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Active' })).toBeDisabled();
+    // The list says so once; there is nothing left to activate.
+    expect(screen.getAllByText('Active')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Set as active' })).toBeNull();
   });
 
   it('selects rows by click and keyboard, and sets the selection active', async () => {
@@ -164,7 +154,9 @@ describe('EnvironmentManager rail', () => {
     await user.click(beta);
     await user.click(screen.getByRole('button', { name: /set as active/i }));
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('b');
-    expect(screen.getByRole('button', { name: 'Active' })).toBeDisabled();
+    expect(within(beta).getByText('Active')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set as active' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Environment actions' })).toHaveFocus();
   });
 
   it('searches once there are four or more environments', async () => {
@@ -236,8 +228,6 @@ describe('EnvironmentManager rail', () => {
       },
     ]);
     renderManager();
-    // Rail row and detail header both summarise the singular counts.
-    expect(screen.getAllByText('1 variable · 1 secret')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: /new sub-environment/i }));
     const sub = useEnvironmentStore.getState().environments.find((e) => e.parentId === 'base');
     expect(sub?.name).toBe('Base sub-environment');
@@ -249,7 +239,7 @@ describe('EnvironmentManager rail', () => {
     seed([{ id: 'a', name: 'Alpha', variables: [] }]);
     renderManager();
     await user.click(screen.getByRole('button', { name: /^globals/i }));
-    expect(screen.getByText('No globals yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add global' })).toBeInTheDocument();
     // The footer's "Set as active" only applies to the env view.
     expect(screen.queryByRole('button', { name: /set as active/i })).toBeNull();
     await user.click(screen.getByRole('button', { name: /variables in scope/i }));
@@ -273,9 +263,83 @@ describe('EnvironmentManager detail pane', () => {
     ]);
   });
 
-  it('pluralises secrets in the header and the rail row', () => {
+  it('says how secret variables are stored, only while there is one', () => {
     renderManager();
-    expect(screen.getAllByText('2 variables · 2 secrets')).toHaveLength(2);
+    expect(screen.getByText(/stored as plain text and scripts can read them/)).toBeInTheDocument();
+    act(() => seed([{ id: 'a', name: 'Alpha', variables: [] }]));
+    expect(screen.queryByText(/stored as plain text/)).toBeNull();
+  });
+
+  it('explains which variable wins behind the help button', async () => {
+    renderManager();
+    fireEvent.focus(screen.getByRole('button', { name: 'About Variables' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /folder variable wins over a collection variable, then the active environment, then globals/
+    );
+  });
+
+  it('asks about secrets in place before it exports them', async () => {
+    const user = userEvent.setup();
+    renderManager();
+    await user.click(screen.getByRole('button', { name: 'Environment actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
+    expect(
+      await screen.findByRole('group', { name: 'The export of "Alpha" contains secrets' })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+  });
+
+  it.each([
+    ['another environment is selected', /^Beta/],
+    ['Globals is opened', 'Globals'],
+  ])('drops the export question when %s', async (_case, target) => {
+    const user = userEvent.setup();
+    seed([
+      {
+        id: 'a',
+        name: 'Alpha',
+        variables: [{ id: 's1', key: 'k1', value: 'v', enabled: true, secret: true }],
+      },
+      { id: 'b', name: 'Beta', variables: [] },
+    ]);
+    renderManager();
+    await user.click(screen.getByRole('button', { name: 'Environment actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
+    expect(await screen.findByRole('button', { name: 'Export with secrets' })).toBeInTheDocument();
+    await user.click(within(rail()).getByRole('button', { name: target }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+    await user.click(within(rail()).getByRole('button', { name: /^Alpha/ }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+  });
+
+  it('drops the export question when the dialog closes', async () => {
+    const user = userEvent.setup();
+    const view = renderManager();
+    await user.click(screen.getByRole('button', { name: 'Environment actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
+    expect(await screen.findByRole('button', { name: 'Export with secrets' })).toBeInTheDocument();
+    view.rerender(<EnvironmentManager open={false} onOpenChange={() => {}} />);
+    view.rerender(<EnvironmentManager open onOpenChange={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Environment actions' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+  });
+
+  it('drops the delete question when another environment is opened', async () => {
+    const user = userEvent.setup();
+    seed([
+      { id: 'a', name: 'Alpha', variables: [] },
+      { id: 'b', name: 'Beta', variables: [] },
+    ]);
+    renderManager();
+    await user.click(screen.getByRole('button', { name: 'Delete Beta' }));
+    // It selects the environment it asks about.
+    expect(screen.getByTitle('Click to rename')).toHaveTextContent('Beta');
+    await user.click(within(rail()).getByRole('button', { name: /^Alpha/ }));
+    await user.click(within(rail()).getByRole('button', { name: /^Beta/ }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(names()).toEqual(['Alpha', 'Beta']);
   });
 
   it('renames on Enter and on blur, ignores blank/unchanged names, and cancels on Escape', async () => {
@@ -332,7 +396,7 @@ describe('EnvironmentManager detail pane', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('"Alpha (copy)"');
-    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Delete environment' }));
     expect(names()).toEqual(['Alpha']);
     // Selection falls back to the remaining environment.
     expect(screen.getByTitle('Click to rename')).toHaveTextContent('Alpha');
@@ -355,7 +419,7 @@ describe('EnvironmentManager detail pane', () => {
     renderManager();
     await user.click(screen.getByRole('button', { name: 'Delete Alpha' }));
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete environment' })
     );
     expect(refuse).toHaveBeenCalledWith('a');
     expect(toastMock.error).toHaveBeenCalledWith('Remove its sub-environments first.');
@@ -369,7 +433,9 @@ describe('EnvironmentManager detail pane', () => {
     expect(useEnvironmentStore.getState().environments[0]!.variables[0]!.key).toBe('k1X');
     await user.click(screen.getAllByRole('button', { name: 'Delete variable' })[1]!);
     await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete variable',
+      })
     );
     expect(useEnvironmentStore.getState().environments[0]!.variables.map((v) => v.id)).toEqual([
       's1',

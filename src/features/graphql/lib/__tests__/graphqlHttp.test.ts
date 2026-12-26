@@ -480,7 +480,7 @@ describe('stoppedSnapshotResponse', () => {
     const cancelled = stoppedSnapshotResponse(live, 'cancelled');
     expect(cancelled.partial).toBe(false);
     expect(cancelled.body).toBe(live.body);
-    expect(cancelled.bodyNotice).toMatch(/cancelled .*partial result/);
+    expect(cancelled.bodyNotice).toMatch(/cancelled\. .*partial result/);
     expect(stoppedSnapshotResponse(live, 'failed').bodyNotice).toMatch(/failed/);
   });
 });

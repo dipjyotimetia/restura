@@ -51,7 +51,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'toggle-console',
-    label: 'Toggle network console',
+    label: 'Toggle console',
     group: 'General',
     desktop: 'mod+shift+c',
     // Ctrl/Cmd+Shift+C is the browser's DevTools element picker.
@@ -66,7 +66,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'send',
-    label: 'Send request (cancels while one is in flight)',
+    label: 'Send or cancel request',
     group: 'Request',
     desktop: 'mod+enter',
     web: 'mod+enter',
@@ -80,7 +80,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'sub-tab',
-    label: 'Switch request section (Params … Settings)',
+    label: 'Switch request section',
     group: 'Request',
     desktop: 'alt+digit1',
     web: 'alt+digit1',
@@ -166,7 +166,10 @@ export function formatCombo(combo: string, mac: boolean, range?: string): string
   return keys;
 }
 
-/** Shortcut-sheet rows for the current platform, grouped, skipping unavailable ones. */
+/**
+ * Shortcut-sheet rows for the current platform, grouped, skipping unavailable
+ * ones and the one that opens the sheet itself.
+ */
 export function shortcutSheet(
   electron: boolean,
   mac: boolean
@@ -174,7 +177,7 @@ export function shortcutSheet(
   const groups: ShortcutGroup[] = ['General', 'Request', 'Tabs'];
   return groups.map((title) => ({
     title,
-    shortcuts: SHORTCUTS.filter((s) => s.group === title).flatMap((s) => {
+    shortcuts: SHORTCUTS.filter((s) => s.group === title && s.id !== 'shortcuts').flatMap((s) => {
       const combo = electron ? s.desktop : s.web;
       return combo ? [{ keys: formatCombo(combo, mac, s.range), description: s.label }] : [];
     }),

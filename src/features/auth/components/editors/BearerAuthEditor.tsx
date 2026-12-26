@@ -12,7 +12,6 @@ export function BearerAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-bearer-token"
           value={auth.bearer?.token}
           onChange={(token) => onChange({ ...auth, bearer: { token } })}
-          placeholder="Enter bearer token"
           storageLabel="bearer.token"
         />
       </div>

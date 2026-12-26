@@ -1,15 +1,14 @@
 import type { ModelCapabilities } from '@shared/agent-lab';
-import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { cn } from '@/lib/shared/utils';
 import {
   capabilitiesForDesktopModel,
   normalizeDesktopCapabilities,
 } from '../lib/agentModelCapabilities';
 import type { AiLabProviderConfig } from '../types';
+import { FieldLabel } from './FieldLabel';
+import { ShowMore, useShowMore } from './ShowMore';
 
 const BOOLEAN_CAPABILITIES: Array<{
   key: keyof Pick<ModelCapabilities, 'toolCalling' | 'parallelToolCalls'>;
@@ -35,6 +34,7 @@ export function CapabilityOverrides({
   const [capabilityEditing, setCapabilityEditing] = useState<CapabilityEdit | null>(null);
   const [costAssertionConfirmed, setCostAssertionConfirmed] = useState(false);
   const [costEditing, setCostEditing] = useState(false);
+  const models = useShowMore(config.models, 10);
 
   const startCapabilityEdit = (model: string) => {
     const resolved = capabilitiesForDesktopModel(config, model).capabilities;
@@ -86,130 +86,113 @@ export function CapabilityOverrides({
       };
     });
 
+  const free = config.costPolicy === 'local-zero';
+  if (!config.isLocal && config.models.length === 0) return null;
   return (
-    <>
-      {config.isLocal && (
-        <div className="mt-2 space-y-2 border-t border-sp-line pt-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
-              <SlidersHorizontal className="h-3 w-3" /> Advanced cost classification
-              {config.costPolicy === 'local-zero' && (
-                <Badge variant="warning" className="whitespace-nowrap">
-                  local zero asserted
-                </Badge>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Configure cost classification"
-              onClick={() => {
-                setCostEditing((current) => !current);
-                setCostAssertionConfirmed(false);
-              }}
-            >
-              Configure
-            </Button>
-          </div>
-          {costEditing && (
-            <div className="space-y-2 rounded-sp-btn bg-sp-surface-lo p-2">
-              <p className="text-sp-11 text-sp-muted">
-                Cost stays unknown unless you explicitly confirm this endpoint runs locally without
-                usage charges.
-              </p>
-              <label
-                htmlFor={`cost-${config.id}-local-zero`}
-                className="flex items-start gap-2 text-sp-11 text-sp-text"
+    <details className="mt-2">
+      <summary className="cursor-pointer px-2.5 py-1 text-sp-muted">Cost and capabilities</summary>
+      <div className="mt-2 space-y-4 px-2.5">
+        {config.isLocal && (
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="sp-label">Cost</span>
+              <span className="mr-auto text-sp-text">{free ? 'Free' : 'Unknown'}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Change cost"
+                aria-expanded={costEditing}
+                onClick={() => {
+                  setCostEditing((current) => !current);
+                  setCostAssertionConfirmed(false);
+                }}
               >
-                <Checkbox
-                  id={`cost-${config.id}-local-zero`}
-                  aria-label="I assert this provider runs locally at zero cost"
-                  checked={costAssertionConfirmed}
-                  onCheckedChange={(checked) => setCostAssertionConfirmed(checked === true)}
-                />
-                <span>I assert this provider runs locally at zero cost</span>
-              </label>
-              <div className="flex flex-wrap gap-1">
-                <Button
-                  size="sm"
-                  aria-label="Assert local zero cost"
-                  disabled={!costAssertionConfirmed}
-                  onClick={() => {
-                    onUpdateProvider(config.id, { costPolicy: 'local-zero' });
-                    setCostEditing(false);
-                  }}
+                Change
+              </Button>
+            </div>
+            {costEditing && (
+              <div className="mt-1 space-y-2">
+                <label
+                  htmlFor={`cost-${config.id}-local-zero`}
+                  className="flex items-start gap-2 text-sp-text"
                 >
-                  Assert local zero
-                </Button>
-                {config.costPolicy === 'local-zero' && (
+                  <Checkbox
+                    id={`cost-${config.id}-local-zero`}
+                    checked={costAssertionConfirmed}
+                    onCheckedChange={(checked) => setCostAssertionConfirmed(checked === true)}
+                  />
+                  I confirm this provider runs locally and charges nothing
+                </label>
+                <div className="flex flex-wrap gap-1">
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={!costAssertionConfirmed}
                     onClick={() => {
-                      onUpdateProvider(config.id, { costPolicy: 'unknown' });
+                      onUpdateProvider(config.id, { costPolicy: 'local-zero' });
                       setCostEditing(false);
                     }}
                   >
-                    Reset cost to unknown
+                    Mark as free
                   </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => setCostEditing(false)}>
-                  Close
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {config.models.length > 0 && (
-        <div className="mt-2 space-y-1.5 border-t border-sp-line pt-2">
-          <div className="flex items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
-            <SlidersHorizontal className="h-3 w-3" /> Advanced model capabilities
-          </div>
-          {config.models.map((model) => {
-            const asserted = config.capabilityOverrides?.[model] !== undefined;
-            const editorOpen = capabilityEditing?.model === model;
-            return (
-              <div key={model} className={cn(editorOpen && 'rounded-sp-btn bg-sp-surface-lo p-2')}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-sp-11 text-sp-text" title={model}>
-                    {config.modelDetails?.[model]?.label ?? model}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {asserted && <Badge variant="warning">user asserted</Badge>}
+                  {free && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Configure ${model} capabilities`}
+                      onClick={() => {
+                        onUpdateProvider(config.id, { costPolicy: 'unknown' });
+                        setCostEditing(false);
+                      }}
+                    >
+                      Reset to unknown
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setCostEditing(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {config.models.length > 0 && (
+          <div>
+            <FieldLabel help="Restura uses only what the provider reports about a model. Change it when you know the model can do more.">
+              Model capabilities
+            </FieldLabel>
+            {models.shown.map((model) => {
+              const changed = config.capabilityOverrides?.[model] !== undefined;
+              const editorOpen = capabilityEditing?.model === model;
+              return (
+                <div key={model}>
+                  <div className="flex items-center gap-2">
+                    <span className="mr-auto min-w-0 truncate text-sp-text" title={model}>
+                      {config.modelDetails?.[model]?.label ?? model}
+                    </span>
+                    {changed && <span className="shrink-0 text-sp-muted">Changed</span>}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Change ${model} capabilities`}
+                      aria-expanded={editorOpen}
                       onClick={() =>
                         editorOpen ? setCapabilityEditing(null) : startCapabilityEdit(model)
                       }
                     >
-                      Configure
+                      Change
                     </Button>
                   </div>
-                </div>
 
-                {editorOpen && capabilityEditing && (
-                  <div className="mt-2 space-y-3 border-t border-sp-line pt-2">
-                    <p className="text-sp-11 text-sp-muted">
-                      Starts from discovered metadata, or the conservative text-only default when
-                      discovery did not verify a feature.
-                    </p>
-                    <p className="text-sp-11 text-sp-muted">
-                      The desktop transport currently supports text and tool calling only. Media
-                      input/output, structured output, reasoning controls, continuation, and server
-                      tools cannot be asserted here.
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                  {editorOpen && capabilityEditing && (
+                    <div className="mt-1 mb-3 space-y-3">
                       {BOOLEAN_CAPABILITIES.map(({ key, label }) => {
                         const id = `cap-${config.id}-${model}-${key}`;
                         return (
                           <label
                             key={key}
                             htmlFor={id}
-                            className="flex items-center gap-2 text-sp-11 text-sp-text"
+                            className="flex items-center gap-2 text-sp-text"
                           >
                             <Checkbox
                               id={id}
@@ -223,57 +206,58 @@ export function CapabilityOverrides({
                           </label>
                         );
                       })}
-                    </div>
-                    <label
-                      htmlFor={`cap-${config.id}-${model}-assertion`}
-                      className="flex items-start gap-2 text-sp-11 text-sp-text"
-                    >
-                      <Checkbox
-                        id={`cap-${config.id}-${model}-assertion`}
-                        aria-label="I am asserting this model supports these features"
-                        checked={capabilityEditing.assertionConfirmed}
-                        onCheckedChange={(checked) =>
-                          setCapabilityEditing((current) =>
-                            current ? { ...current, assertionConfirmed: checked === true } : current
-                          )
-                        }
-                      />
-                      <span>I am asserting this model supports these features</span>
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        size="sm"
-                        aria-label="Save capability override"
-                        disabled={!capabilityEditing.assertionConfirmed}
-                        onClick={saveCapabilityOverride}
+                      <label
+                        htmlFor={`cap-${config.id}-${model}-assertion`}
+                        className="flex items-start gap-2 text-sp-text"
                       >
-                        Save override
-                      </Button>
-                      {asserted && (
+                        <Checkbox
+                          id={`cap-${config.id}-${model}-assertion`}
+                          checked={capabilityEditing.assertionConfirmed}
+                          onCheckedChange={(checked) =>
+                            setCapabilityEditing((current) =>
+                              current
+                                ? { ...current, assertionConfirmed: checked === true }
+                                : current
+                            )
+                          }
+                        />
+                        I confirm this model supports these capabilities
+                      </label>
+                      <div className="flex flex-wrap gap-1">
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => resetCapabilityOverride(model)}
+                          disabled={!capabilityEditing.assertionConfirmed}
+                          onClick={saveCapabilityOverride}
                         >
-                          Reset to discovered defaults
+                          Save capabilities
                         </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Close capability editor"
-                        onClick={() => setCapabilityEditing(null)}
-                      >
-                        Close
-                      </Button>
+                        {changed && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => resetCapabilityOverride(model)}
+                          >
+                            Reset to reported
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setCapabilityEditing(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </>
+                  )}
+                </div>
+              );
+            })}
+            <ShowMore hidden={models.hidden} onClick={models.showMore} />
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

@@ -3,10 +3,9 @@ import { cn } from '@/lib/shared/utils';
 
 /**
  * Shared connection/health status badge used by every stateful protocol client
- * (WebSocket, Socket.IO, SSE, Kafka, MQTT, MCP, …). A dot + label pill whose
- * tint comes from the semantic status tokens in globals.css (@theme). Extracted
- * so the per-client badges stay in lockstep instead of drifting (see the
- * StatusPill sibling, which is the numeric HTTP-status variant).
+ * (WebSocket, Socket.IO, SSE, Kafka, MQTT, MCP, …). A dot and a label
+ * in the semantic status colour, with no fill: being connected or not is the
+ * ordinary state, not an exception. (StatusPill is the numeric HTTP-status one.)
  *
  * Prefer `ConnectionStatusBadge` (status-driven, canonical sentence-case labels)
  * over hand-picking `tone` + `label`.
@@ -17,24 +16,11 @@ import { cn } from '@/lib/shared/utils';
  */
 export type ConnectionTone = 'success' | 'warning' | 'danger' | 'neutral';
 
-// Flat tint, no halo: the dot and label carry the state.
-const TONE: Record<ConnectionTone, { color: string; bg: string }> = {
-  success: {
-    color: 'var(--color-success)',
-    bg: 'color-mix(in srgb, var(--color-success) 12%, transparent)',
-  },
-  warning: {
-    color: 'var(--color-warning)',
-    bg: 'color-mix(in srgb, var(--color-warning) 12%, transparent)',
-  },
-  danger: {
-    color: 'var(--color-danger)',
-    bg: 'color-mix(in srgb, var(--color-danger) 12%, transparent)',
-  },
-  neutral: {
-    color: 'var(--color-neutral)',
-    bg: 'color-mix(in srgb, var(--color-neutral) 12%, transparent)',
-  },
+const TONE: Record<ConnectionTone, string> = {
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  neutral: 'text-sp-muted',
 };
 
 export interface ConnectionBadgeProps
@@ -43,15 +29,14 @@ export interface ConnectionBadgeProps
   label: string;
 }
 
-export function ConnectionBadge({ tone, label, className, style, ...props }: ConnectionBadgeProps) {
-  const t = TONE[tone];
+export function ConnectionBadge({ tone, label, className, ...props }: ConnectionBadgeProps) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 h-control-sm px-2 font-sans font-medium text-sp-12 rounded-sp-btn whitespace-nowrap',
+        'inline-flex items-center gap-1.5 h-control-sm px-1 font-sans font-medium text-sp-12 whitespace-nowrap',
+        TONE[tone],
         className
       )}
-      style={{ color: t.color, background: t.bg, ...style }}
       {...props}
     >
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />

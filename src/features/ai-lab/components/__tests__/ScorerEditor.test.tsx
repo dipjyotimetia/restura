@@ -39,14 +39,14 @@ const judge = (id: string): ScorerConfig => ({
 describe('ScorerEditor', () => {
   it('a label acts on its own scorer when two of a kind are configured', () => {
     render(<Harness initial={[pairwise('one'), pairwise('two'), judge('three'), judge('four')]} />);
-    fireEvent.click(screen.getAllByText('Swap positions (cancel bias)')[1]!);
+    fireEvent.click(screen.getAllByText('Judge in both orders')[1]!);
     expect(current.map((s) => (s.kind === 'pairwise' ? s.swapPositions : null))).toEqual([
       true,
       false,
       null,
       null,
     ]);
-    fireEvent.click(screen.getAllByText('gate')[1]!);
+    fireEvent.click(screen.getAllByText('Must pass')[1]!);
     expect(current[2]).toMatchObject({ criteria: [{ weight: 1 }] });
     expect(current[2]).not.toMatchObject({ criteria: [{ gate: true }] });
     expect(current[3]).toMatchObject({ criteria: [{ gate: true }] });
@@ -64,7 +64,7 @@ describe('ScorerEditor', () => {
     fireEvent.blur(weight);
     expect(weight).toHaveValue(0.5);
 
-    const samples = screen.getByLabelText('samples');
+    const samples = screen.getByRole('spinbutton', { name: 'Judge runs per result' });
     fireEvent.change(samples, { target: { value: '9' } });
     expect(current[0]).toMatchObject({ samples: 5 });
     fireEvent.change(samples, { target: { value: '3' } });

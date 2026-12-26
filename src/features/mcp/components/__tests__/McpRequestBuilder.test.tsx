@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import type { McpRequest, McpServerCapabilities, McpToolDescriptor } from '@/types';
@@ -68,34 +69,27 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
     connection,
     onConnect,
     onDisconnect,
-    onRefresh,
-    onToggleCatalog,
     onUrlChange,
     onTransportChange,
     onHeadersChange,
+    roots,
   }: {
     connection: McpConnection;
+    roots?: { editor: ReactNode };
     onConnect: () => Promise<void>;
     onDisconnect: () => Promise<void>;
-    onRefresh: () => Promise<void>;
-    onToggleCatalog: () => void;
     onUrlChange: (value: string) => void;
     onTransportChange: (value: McpConnection['transport']) => void;
     onHeadersChange: (headers: McpConnection['headers']) => void;
   }) => (
     <div>
       <span>{`${connection.id}:${connection.status}`}</span>
+      {roots?.editor}
       <button type="button" onClick={() => void onConnect()}>
         Connect
       </button>
-      <button type="button" onClick={() => void onRefresh()}>
-        Refresh
-      </button>
       <button type="button" onClick={() => void onDisconnect()}>
         Disconnect
-      </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse tools
       </button>
       <button type="button" onClick={() => onUrlChange('https://changed.example/mcp')}>
         Change URL
@@ -123,7 +117,10 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
     onPromptSelect,
     onReadResource,
     onClearLog,
-    onHide,
+    listOpen,
+    onListOpenChange,
+    actions,
+    children,
     onTabChange,
   }: {
     tools: McpToolDescriptor[];
@@ -132,20 +129,30 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
     onPromptSelect: (name: string) => void;
     onReadResource: (uri: string) => Promise<void>;
     onClearLog: () => void;
-    onHide: () => void;
+    listOpen: boolean;
+    onListOpenChange: (open: boolean) => void;
+    actions: ReactNode;
+    children: ReactNode;
     onTabChange: (tab: 'tools' | 'resources' | 'prompts' | 'log') => void;
   }) => (
     <div>
-      <button
-        type="button"
-        disabled={!tools[0]}
-        onClick={() => {
-          const tool = tools[0];
-          if (tool) onToolSelect(tool.name);
-        }}
-      >
-        Choose first tool
+      {actions}
+      <button type="button" onClick={() => onListOpenChange(false)}>
+        Hide list
       </button>
+      {children}
+      {listOpen && (
+        <button
+          type="button"
+          disabled={!tools[0]}
+          onClick={() => {
+            const tool = tools[0];
+            if (tool) onToolSelect(tool.name);
+          }}
+        >
+          Choose first tool
+        </button>
+      )}
       <button
         type="button"
         disabled={!prompts[0]}
@@ -164,9 +171,6 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
       </button>
       <button type="button" onClick={onClearLog}>
         Clear log
-      </button>
-      <button type="button" onClick={onHide}>
-        Hide catalog
       </button>
       <button type="button" onClick={() => onTabChange('prompts')}>
         Show prompts
@@ -314,13 +318,10 @@ describe('McpRequestBuilder client ownership', () => {
     vi.stubGlobal('electron', { isElectron: true });
     try {
       render(<McpRequestBuilder />);
-      fireEvent.click(screen.getByRole('button', { name: 'Roots' }));
       fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
       expect(screen.getByLabelText('Root 1 URI')).toBeInTheDocument();
 
       openSecondTab();
-      const roots = screen.getByRole('button', { name: 'Roots' });
-      if (roots.getAttribute('aria-expanded') === 'false') fireEvent.click(roots);
       expect(screen.queryByLabelText('Root 1 URI')).toBeNull();
       expect(screen.getByRole('button', { name: 'Save roots' })).toBeDisabled();
     } finally {
@@ -339,7 +340,6 @@ describe('McpRequestBuilder client ownership', () => {
     await waitFor(() => {
       expect(useMcpStore.getState().connections.first?.status).toBe('connected');
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
     expect(screen.getByRole('button', { name: 'Invoke current tool' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
@@ -357,7 +357,6 @@ describe('McpRequestBuilder client ownership', () => {
     expect(clientMocks.instances[0]?.disconnect).toHaveBeenCalledTimes(1);
 
     render(<McpRequestBuilder />);
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     expect(screen.getByRole('button', { name: 'Choose first tool' })).toBeDisabled();
     const invoke = screen.getByRole('button', { name: 'Invoke current tool' });
     expect(invoke).toBeDisabled();
@@ -384,7 +383,7 @@ describe('McpRequestBuilder client ownership', () => {
     clientMocks.connectResults.push(Promise.resolve({ ok: false, error: 'connection refused' }));
     render(<McpRequestBuilder />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(screen.queryByRole('button', { name: 'Reload tools' })).toBeNull();
     expect(clientMocks.instances).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
@@ -424,7 +423,7 @@ describe('McpRequestBuilder client ownership', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload tools' }));
     await waitFor(() =>
       expect(useMcpStore.getState().connections.first).toMatchObject({
         status: 'error',
@@ -443,12 +442,11 @@ describe('McpRequestBuilder client ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload tools' }));
     await waitFor(() =>
       expect(clientMocks.instances[0]?.discoverCapabilities).toHaveBeenCalledTimes(2)
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
     fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
     // A request holds ONE operation: choosing a prompt replaces the tool.
@@ -470,7 +468,7 @@ describe('McpRequestBuilder client ownership', () => {
     expect(clientMocks.instances[0]?.readResource).toHaveBeenCalledWith('resource://first');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear log' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hide catalog' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide list' }));
     expect(useMcpStore.getState().connections.first?.log).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Choose first tool' })).toBeNull();
   });
@@ -487,7 +485,6 @@ describe('McpRequestBuilder client ownership', () => {
     await waitFor(() => {
       expect(useMcpStore.getState().connections.first?.status).toBe('connected');
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
     fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
 
@@ -643,7 +640,6 @@ describe('McpRequestBuilder connect scope', () => {
     render(<McpRequestBuilder />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Read templated resource' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.log).toHaveLength(1));
     expect(clientMocks.instances[0]?.readResource).toHaveBeenCalledWith(
@@ -663,7 +659,6 @@ describe('McpRequestBuilder connect scope', () => {
     render(<McpRequestBuilder />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
-    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
     fireEvent.click(screen.getByRole('button', { name: 'Invoke with resolved arguments' }));
     await waitFor(() => expect(useMcpStore.getState().connections.first?.log).toHaveLength(1));

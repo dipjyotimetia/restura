@@ -244,17 +244,17 @@ describe('GrpcRequestBuilder — persisted schema snapshot + timeout', () => {
     // Saved snapshot is untouched; the banner reports the breaking change.
     expect(activeRequest().schema).toEqual(saved);
     expect(screen.getByRole('status', { name: 'gRPC schema drift' }).textContent).toMatch(
-      /Schema changed since saved — 1 breaking/
+      /The server's schema changed: 1 breaking/
     );
     fireEvent.click(screen.getByRole('button', { name: /Details/ }));
-    expect(screen.getByText('FIELD_NO_DELETE')).toBeTruthy();
+    expect(screen.getByText('Breaking')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update snapshot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use new schema' }));
     expect(activeRequest().schema).toMatchObject({ kind: 'descriptors', descriptors: next });
     expect(screen.queryByRole('status', { name: 'gRPC schema drift' })).toBeNull();
   });
 
-  it('"Keep saved" dismisses the drift notice without touching the snapshot', () => {
+  it('"Keep saved schema" dismisses the drift notice without touching the snapshot', () => {
     const saved = { kind: 'descriptors' as const, descriptors: descriptorsOf(PROTO_V1) };
     seed({ schema: saved });
     render(<GrpcRequestBuilder />);
@@ -262,7 +262,7 @@ describe('GrpcRequestBuilder — persisted schema snapshot + timeout', () => {
     act(() =>
       mocks.reflectionOptions?.onServiceSelected?.({ ...reflectedService, descriptors: next })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Keep saved' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep saved schema' }));
     expect(screen.queryByRole('status', { name: 'gRPC schema drift' })).toBeNull();
     expect(activeRequest().schema).toEqual(saved);
   });

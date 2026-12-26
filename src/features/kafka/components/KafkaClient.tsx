@@ -5,19 +5,13 @@ import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import {
   ConnectErrorBanner,
-  DesktopAppDownloadLink,
+  DesktopOnlyPanel,
   useConnectAttemptError,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
-import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
+import { StreamSplit } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
-import {
-  ConnectionStatusBadge,
-  Floater,
-  PrimaryAction,
-  ProtoChip,
-  VariableText,
-} from '@/components/ui/spatial';
+import { CountToggle, Floater, PrimaryAction, VariableText } from '@/components/ui/spatial';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { startKafkaAssertionWatcher } from '@/features/kafka/lib/kafkaAssertions';
 import { isValidManualOffset } from '@/features/kafka/lib/kafkaConsumerValidation';
@@ -34,7 +28,8 @@ import {
   warnUnresolved,
 } from '@/features/kafka/lib/kafkaVariables';
 import { setKafkaConsumerPaused } from '@/features/kafka/lib/partitionControl';
-import { appendedVersion } from '@/hooks/useStickToBottom';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageTemplates';
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
@@ -44,8 +39,12 @@ import { KafkaCodeButton } from './KafkaCodeDialog';
 import { KafkaConnectionForm } from './KafkaConnectionForm';
 import { type ConsumeMode, KafkaConsumerPanel } from './KafkaConsumerPanel';
 import { KafkaMessagesPanel } from './KafkaMessagesPanel';
-import { KafkaProducerPanel, type ProducePayloadMode } from './KafkaProducerPanel';
-import { KAFKA_BROKER_FIELD_ID, KAFKA_PINK } from './shared';
+import {
+  KafkaProducerPanel,
+  type ProducePayloadMode,
+  type ProducerMode,
+} from './KafkaProducerPanel';
+import { KAFKA_BROKER_FIELD_ID, kafkaOptionsCount } from './shared';
 
 interface ProduceDraft {
   key: string;
@@ -57,32 +56,21 @@ interface ProduceDraft {
   partition: string;
 }
 
-function DesktopOnlyPanel() {
-  return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <Floater radius="panel" className="max-w-md p-6 text-center space-y-3">
-        <h2 className="text-lg font-semibold text-sp-text">Kafka is a desktop-only feature</h2>
-        <p className="text-sm text-sp-muted">
-          The Kafka client opens raw TCP sockets to your brokers, which the browser cannot do.
-          Download the Restura desktop app to publish and consume from Kafka.
-        </p>
-        <DesktopAppDownloadLink />
-      </Floater>
-    </div>
-  );
-}
-
 export function KafkaClient() {
   const kafkaConnection = useKafkaConnection();
   const {
     isDesktop,
+    activeTabId,
     activeConnectionId,
     connection,
+    ensureConnectionForTab,
     removeConnection,
     updateConnection,
     updateConsumer,
   } = kafkaConnection;
-  const [activeTab, setActiveTab] = useState('messages');
+  const [activeTab, setActiveTab] = useState<'produce' | 'consume'>('produce');
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [consumeMode, setConsumeMode] = useState<ConsumeMode>('committed');
   const [topicDraft, setTopicDraft] = useState('');
@@ -104,8 +92,13 @@ export function KafkaClient() {
     null
   );
   const [produceKeySubject, setProduceKeySubject] = useState<KafkaSubjectSelection | null>(null);
+  // Held here with the draft above: opening Admin takes the produce panel away.
+  const [producerMode, setProducerMode] = useState<ProducerMode>('single');
+  const [recordsJson, setRecordsJson] = useState('[]');
   const [produceError, setProduceError] = useState<string | null>(null);
   useConnectionStatusAnnouncements('Kafka cluster', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
   // App-wide, idempotent: record assertions keep running for background tabs (#936).
   useEffect(() => {
     startKafkaAssertionWatcher();
@@ -119,15 +112,16 @@ export function KafkaClient() {
     title: 'Delete Kafka connection?',
     description:
       'This disconnects from the cluster and removes the connection with its settings and message log.',
-    confirmText: 'Delete',
+    confirmText: 'Delete connection',
     variant: 'destructive',
   });
-  /** The target bar is read-only: clicking it opens the broker field. */
-  const editTarget = (): void => {
-    setActiveTab('connection');
+  /** Brokers are a list, so the target bar opens their field in Options. */
+  const editBrokers = (): void => {
+    setOptionsOpen(true);
     requestAnimationFrame(() => document.getElementById(KAFKA_BROKER_FIELD_ID)?.focus());
   };
   const handleConnect = (): void => {
+    setOptionsOpen(false); // the log takes the room once the session starts
     connectError.markAttempt();
     void kafkaConnection.connect();
   };
@@ -209,7 +203,7 @@ export function KafkaClient() {
     );
   }, [connectionId, consumerMode]);
 
-  if (!isDesktop) return <DesktopOnlyPanel />;
+  if (!isDesktop) return <DesktopOnlyPanel protocol="Kafka" />;
 
   const produceDraft = async (d: ProduceDraft): Promise<void> => {
     if (!connection?.defaultTopic) return;
@@ -300,7 +294,7 @@ export function KafkaClient() {
     connection
       ? {
           id: newTemplateId(),
-          name: nextTemplateName(templates, 'Produce'),
+          name: nextTemplateName(templates, 'Message'),
           key: produceKey,
           keyEncoding: produceKeyEncoding,
           value: produceValue,
@@ -388,178 +382,202 @@ export function KafkaClient() {
   const timestampInvalid =
     consumeMode === 'from-timestamp' && Number.isNaN(new Date(timestampDraft).getTime());
 
-  return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-pane px-pane pb-pane pt-1">
-      <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
-        <ProtoChip protocol="KAFKA" />
-        <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
-        {connection && (
-          <button
-            type="button"
-            onClick={editTarget}
-            title="Edit brokers"
-            aria-label={`Edit brokers: ${connection.bootstrapBrokers.join(', ') || 'no broker'}`}
-            className="font-mono text-sp-13 text-sp-text truncate max-w-[200px] rounded-sp-btn px-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-          >
-            <VariableText text={connection.bootstrapBrokers[0] ?? 'no broker'} />
-          </button>
+  if (!connection) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8">
+        <p className="text-sp-13 text-sp-muted">This tab has no Kafka connection.</p>
+        {activeTabId && (
+          <Button size="sm" onClick={() => ensureConnectionForTab(activeTabId)}>
+            Create connection
+          </Button>
         )}
-        {connection?.defaultTopic && (
-          <>
-            <span className="text-sp-dim font-mono text-sp-12 select-none">/</span>
-            <span
-              className="font-mono text-sp-12 font-medium truncate max-w-[180px]"
-              style={{ color: KAFKA_PINK }}
-              title={connection.defaultTopic}
-            >
-              {connection.defaultTopic}
-            </span>
-          </>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {connection && (
-            <KafkaCodeButton
-              connection={connection}
-              sample={{
-                key: produceKey,
-                value: produceValue,
-                tombstone: produceTombstone,
-                headers: produceHeaders,
-              }}
-            />
-          )}
-          {connection && (
-            <ConnectionStatusBadge status={connection.status} data-testid="kafka-status" />
-          )}
-          {connection && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void handleDelete()}
-              title="Delete connection"
-              aria-label="Delete connection"
-              className="h-7 w-7 p-0 rounded-sp-btn"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          )}
-          {connection && (
-            <PrimaryAction
-              state={
-                connection.status === 'connected'
-                  ? 'live'
-                  : connection.status === 'connecting'
-                    ? 'busy'
-                    : 'idle'
-              }
-              label="Connect"
-              icon={<Plug aria-hidden="true" />}
-              onAction={handleConnect}
-              onDisconnect={() => void kafkaConnection.disconnect()}
-              busyLabel="Connecting…"
-            />
-          )}
-        </div>
-      </Floater>
-      <ConnectErrorBanner error={connectError.error} />
-      <DeleteDialog />
-      {!connection ? (
-        <div className="flex flex-1 min-h-0">
-          <ResponseEmptyState
-            icon={<Plug className="h-4 w-4" aria-hidden="true" />}
-            message="No Kafka connection. Open a new Kafka tab to start sending and receiving messages."
-          />
-        </div>
-      ) : (
-        <Tabs
-          value={activeTab}
-          onValueChange={setActiveTab}
-          className="flex min-h-0 flex-1 flex-col gap-pane"
-        >
-          <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
-            <TabsList className="bg-transparent">
-              <TabsTrigger value="messages">
-                Messages ({appendedVersion(connection.messages.length, connection.droppedCount)})
-              </TabsTrigger>
-              <TabsTrigger value="produce">Produce</TabsTrigger>
-              <TabsTrigger value="consume">Consume</TabsTrigger>
-              <TabsTrigger value="admin">Admin</TabsTrigger>
-              <TabsTrigger value="connection">Connection</TabsTrigger>
-            </TabsList>
-          </Floater>
-          <KafkaMessagesPanel connection={connection} paused={paused} onPausedChange={setPaused} />
-          <KafkaConnectionForm connection={connection} controller={kafkaConnection} />
-          <KafkaProducerPanel
-            connection={connection}
-            updateConnection={updateConnection}
-            produceKey={produceKey}
-            setProduceKey={setProduceKey}
-            produceKeyEncoding={produceKeyEncoding}
-            setProduceKeyEncoding={setProduceKeyEncoding}
-            produceValue={produceValue}
-            setProduceValue={setProduceValue}
-            produceValueEncoding={produceValueEncoding}
-            setProduceValueEncoding={setProduceValueEncoding}
-            produceHeaders={produceHeaders}
-            setProduceHeaders={setProduceHeaders}
-            producePartition={producePartition}
-            setProducePartition={setProducePartition}
-            produceSchemaId={produceSchemaId}
-            setProduceSchemaId={setProduceSchemaId}
-            produceKeySchemaId={produceKeySchemaId}
-            setProduceKeySchemaId={setProduceKeySchemaId}
-            produceValueSubject={produceValueSubject}
-            setProduceValueSubject={setProduceValueSubject}
-            produceKeySubject={produceKeySubject}
-            setProduceKeySubject={setProduceKeySubject}
-            produceError={produceError}
-            produceTombstone={produceTombstone}
-            setProduceTombstone={setProduceTombstone}
-            onPublish={() => void handleProduce()}
-            templatesSlot={
+        <DeleteDialog />
+      </div>
+    );
+  }
+
+  const isConnected = connection.status === 'connected';
+  const isLive = connection.status !== 'disconnected';
+  if (!isLive) sendShortcut.current = handleConnect;
+  const brokers = connection.bootstrapBrokers.join(', ');
+
+  const compose = (
+    <Floater radius="panel" className="flex h-full flex-col overflow-hidden">
+      <Tabs
+        value={activeTab}
+        onValueChange={(tab) => setActiveTab(tab === 'consume' ? 'consume' : 'produce')}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <TabsList aria-label="Produce or consume" className="mx-3 mt-2 shrink-0 self-start">
+          <TabsTrigger value="produce">Produce</TabsTrigger>
+          <TabsTrigger value="consume">Consume</TabsTrigger>
+        </TabsList>
+        <KafkaProducerPanel
+          mode={producerMode}
+          onModeChange={setProducerMode}
+          recordsJson={recordsJson}
+          onRecordsJsonChange={setRecordsJson}
+          connection={connection}
+          updateConnection={updateConnection}
+          produceKey={produceKey}
+          setProduceKey={setProduceKey}
+          produceKeyEncoding={produceKeyEncoding}
+          setProduceKeyEncoding={setProduceKeyEncoding}
+          produceValue={produceValue}
+          setProduceValue={setProduceValue}
+          produceValueEncoding={produceValueEncoding}
+          setProduceValueEncoding={setProduceValueEncoding}
+          produceHeaders={produceHeaders}
+          setProduceHeaders={setProduceHeaders}
+          producePartition={producePartition}
+          setProducePartition={setProducePartition}
+          produceSchemaId={produceSchemaId}
+          setProduceSchemaId={setProduceSchemaId}
+          produceKeySchemaId={produceKeySchemaId}
+          setProduceKeySchemaId={setProduceKeySchemaId}
+          produceValueSubject={produceValueSubject}
+          setProduceValueSubject={setProduceValueSubject}
+          produceKeySubject={produceKeySubject}
+          setProduceKeySubject={setProduceKeySubject}
+          produceError={produceError}
+          produceTombstone={produceTombstone}
+          setProduceTombstone={setProduceTombstone}
+          onProduce={() => void handleProduce()}
+          saved={{
+            count: templates.length,
+            list: (
               <MessageTemplateList<KafkaProduceTemplate>
                 templates={templates}
                 onChange={(next) => updateConnection(connection.id, { templates: next })}
                 onLoad={loadTemplate}
                 onSend={(t) => void sendTemplate(t)}
                 createFromComposer={createTemplate}
-                canSend={connection.status === 'connected' && Boolean(connection.defaultTopic)}
-                describe={(t) =>
-                  `${t.tombstone ? 'tombstone' : t.valueEncoding}${t.key ? ` · key ${t.key}` : ''}${
-                    t.partition ? ` · P${t.partition}` : ''
-                  }`
-                }
-                noun="produce"
-                plural="produces"
+                canSend={isConnected && Boolean(connection.defaultTopic)}
+                describe={(t) => (t.tombstone ? '<tombstone>' : t.value)}
               />
-            }
-          />
-          <KafkaConsumerPanel
-            connection={connection}
-            updateConsumer={updateConsumer}
-            topicDraft={topicDraft}
-            setTopicDraft={setTopicDraft}
-            consumeMode={consumeMode}
-            onConsumeModeChange={handleConsumeModeChange}
-            offsetPartition={offsetPartition}
-            setOffsetPartition={setOffsetPartition}
-            offsetValue={offsetValue}
-            setOffsetValue={setOffsetValue}
-            timestampDraft={timestampDraft}
-            setTimestampDraft={setTimestampDraft}
-            offsetSpecInvalid={offsetSpecInvalid}
-            timestampInvalid={timestampInvalid}
-            onAddTopic={handleAddTopic}
-            onRemoveTopic={handleRemoveTopic}
-            onSubscribe={handleSubscribe}
-            onUnsubscribe={() => void kafkaManager.unsubscribe(connection.id)}
-            onPause={() => void setKafkaConsumerPaused(connection.id, true)}
-            onResume={() => void setKafkaConsumerPaused(connection.id, false)}
-            consumerPaused={connection.consumer.paused === true}
-          />
-          <KafkaAdminPanel key={connection.id} connection={connection} />
-        </Tabs>
-      )}
+            ),
+          }}
+        />
+        <KafkaConsumerPanel
+          connection={connection}
+          updateConsumer={updateConsumer}
+          topicDraft={topicDraft}
+          setTopicDraft={setTopicDraft}
+          consumeMode={consumeMode}
+          onConsumeModeChange={handleConsumeModeChange}
+          offsetPartition={offsetPartition}
+          setOffsetPartition={setOffsetPartition}
+          offsetValue={offsetValue}
+          setOffsetValue={setOffsetValue}
+          timestampDraft={timestampDraft}
+          setTimestampDraft={setTimestampDraft}
+          offsetSpecInvalid={offsetSpecInvalid}
+          timestampInvalid={timestampInvalid}
+          onAddTopic={handleAddTopic}
+          onRemoveTopic={handleRemoveTopic}
+          onSubscribe={handleSubscribe}
+          onUnsubscribe={() => void kafkaManager.unsubscribe(connection.id)}
+          onPause={() => void setKafkaConsumerPaused(connection.id, true)}
+          onResume={() => void setKafkaConsumerPaused(connection.id, false)}
+          consumerPaused={connection.consumer.paused === true}
+        />
+      </Tabs>
+    </Floater>
+  );
+
+  return (
+    <div className="flex flex-1 flex-col gap-pane overflow-hidden px-pane pb-pane pt-1 short:overflow-y-auto">
+      <Floater
+        radius="pill"
+        className="sp-target-bar sp-target-bar-dense flex h-11 shrink-0 items-center gap-2 px-2"
+      >
+        <div className="sp-target-url flex min-w-0 flex-1 items-center">
+          {isLive ? (
+            <span className="truncate px-1.5 font-mono text-sp-13 text-sp-text">
+              <VariableText text={brokers} />
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={editBrokers}
+              aria-label={`Edit brokers: ${brokers || 'none'}`}
+              className="h-7 min-w-0 flex-1 truncate rounded-sp-btn px-1.5 text-left font-mono text-sp-13 text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            >
+              {brokers ? (
+                <VariableText text={brokers} />
+              ) : (
+                <span className="font-sans text-sp-muted">Add a broker</span>
+              )}
+            </button>
+          )}
+        </div>
+        <CountToggle
+          label="Options"
+          count={kafkaOptionsCount(connection)}
+          expanded={optionsOpen}
+          onToggle={() => setOptionsOpen(!optionsOpen)}
+        />
+        <CountToggle
+          label="Admin"
+          count={0}
+          expanded={adminOpen}
+          onToggle={() => setAdminOpen(!adminOpen)}
+        />
+        <KafkaCodeButton
+          connection={connection}
+          sample={{
+            key: produceKey,
+            value: produceValue,
+            tombstone: produceTombstone,
+            headers: produceHeaders,
+          }}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void handleDelete()}
+          title="Delete connection"
+          aria-label="Delete connection"
+          className="h-7 w-7 rounded-sp-btn p-0"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+        <PrimaryAction
+          state={isConnected ? 'live' : isLive ? 'busy' : 'idle'}
+          label="Connect"
+          icon={<Plug aria-hidden="true" />}
+          shortcut={modLabel('↵')}
+          onAction={handleConnect}
+          onDisconnect={() => void kafkaConnection.disconnect()}
+          busyLabel="Connecting…"
+        />
+      </Floater>
+      <ConnectErrorBanner error={connectError.error} />
+      <DeleteDialog />
+      <StreamSplit
+        config={
+          optionsOpen && (
+            <KafkaConnectionForm
+              connection={connection}
+              live={isLive}
+              controller={kafkaConnection}
+            />
+          )
+        }
+        log={
+          // Both stay mounted, so a listed topic or a selected message is still there.
+          <>
+            <KafkaMessagesPanel
+              hidden={adminOpen}
+              connection={connection}
+              paused={paused}
+              onPausedChange={setPaused}
+              compose={compose}
+            />
+            <KafkaAdminPanel key={connection.id} hidden={!adminOpen} connection={connection} />
+          </>
+        }
+      />
     </div>
   );
 }

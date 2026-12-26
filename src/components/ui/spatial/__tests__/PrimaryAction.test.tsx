@@ -48,6 +48,33 @@ describe('PrimaryAction', () => {
     fireEvent.click(btn);
     expect(onDisconnect).toHaveBeenCalledOnce();
   });
+
+  it('reserves the same width when idle and busy, without adding text', () => {
+    // Every state draws the same hidden copies, and the widest one sets the width.
+    const reserved = (state: 'idle' | 'busy') => {
+      const { container, unmount } = render(
+        <PrimaryAction
+          state={state}
+          label="Send"
+          shortcut="⌘↵"
+          onAction={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+      const texts = [...container.querySelectorAll('[data-text]')].map((n) =>
+        n.getAttribute('data-text')
+      );
+      const shown = container.textContent;
+      unmount();
+      return { texts, shown };
+    };
+    const idle = reserved('idle');
+    const busy = reserved('busy');
+    expect(idle.texts).toEqual(['Send', '⌘↵', 'Cancel']);
+    expect(busy.texts).toEqual(idle.texts);
+    expect(idle.shown).toBe('Send⌘↵');
+    expect(busy.shown).toBe('Cancel');
+  });
 });
 
 describe('connectionStatusPresentation', () => {

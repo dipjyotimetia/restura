@@ -1,20 +1,4 @@
-import {
-  Bug,
-  Check,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Code2,
-  Cookie,
-  Download,
-  FlaskConical,
-  Keyboard,
-  type LucideIcon,
-  Maximize2,
-  Minimize2,
-  Server,
-  Sparkles,
-  Wifi,
-} from 'lucide-react';
+import { Check } from 'lucide-react';
 import { memo } from 'react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
@@ -35,9 +19,9 @@ import type {
   RequestTab,
   UiDensity,
 } from '@/types';
+import { DESKTOP_RELEASES_URL } from './DesktopOnlyBadge';
 import { sourceUrlOf } from './lib/openAs';
 import { tabDisplayName } from './TabBar';
-import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 /** Row model, grouping and rendering for the command palette. */
 
@@ -54,10 +38,8 @@ export interface PaletteItem {
   method?: string;
   /** When kind === 'new', or kind === 'request' for non-HTTP protocols */
   proto?: string;
-  /** When kind === 'action' | 'setting' */
-  icon?: LucideIcon;
-  /** When kind === 'request' — flagged as recent */
-  recent?: boolean;
+  /** An open tab with unsaved changes. */
+  unsaved?: boolean;
   /** When kind === 'environment' — currently-active marker. */
   activeMarker?: boolean;
   shortcut?: string;
@@ -115,7 +97,7 @@ export function groupItems(matches: readonly PaletteItem[]): {
 export const LISTBOX_ID = 'command-palette-listbox';
 
 /**
- * App-shell actions (AI chat, AI Lab, bug report, desktop download). AI
+ * App-shell actions (AI assistant, AI Lab, bug report, desktop download). AI
  * surfaces run in the desktop app; on web they stay listed (disabled) so the
  * palette says where they went instead of hiding them.
  */
@@ -135,15 +117,13 @@ export function shellActionItems({
       group: 'Actions',
       name: 'Manage cookies',
       keywords: 'cookie jar session',
-      icon: Cookie,
       onSelect: openCookieManager,
     },
     {
       id: 'toggle-ai',
       kind: 'action',
       group: 'Actions',
-      name: 'Toggle AI chat',
-      icon: Sparkles,
+      name: 'Toggle AI assistant',
       ...desktopOnly('ai.basic'),
       onSelect: () => onToggleAi?.(),
     },
@@ -152,7 +132,6 @@ export function shellActionItems({
       kind: 'action',
       group: 'Actions',
       name: 'Open AI Lab',
-      icon: FlaskConical,
       ...desktopOnly('aiLab.basic'),
       onSelect: () => {
         window.location.hash = '#/ai-lab';
@@ -165,23 +144,23 @@ export function shellActionItems({
       kind: 'action',
       group: 'Actions',
       name: 'Report a bug',
-      icon: Bug,
       onSelect: onOpenBugReport,
     });
   }
   if (!isElectron()) {
-    // Permanent route to the download once the web banner is dismissed.
     items.push({
       id: 'get-desktop-app',
       kind: 'action',
       group: 'Actions',
-      name: 'Get the desktop app',
-      icon: Download,
+      name: 'Download desktop app',
       onSelect: () => void openExternalUrl(DESKTOP_RELEASES_URL),
     });
   }
   return items;
 }
+/** An id reference is split at spaces, so "Open tabs" cannot go in as it is. */
+export const groupLabelId = (group: string) => `cmd-group-${group.replaceAll(' ', '-')}`;
+
 export const optionId = (itemId: string) => `cmd-option-${itemId}`;
 
 /** Shortcut label for a palette row, from the shared registry for this platform. */
@@ -197,16 +176,6 @@ interface PaletteRowProps {
   onRun: (item: PaletteItem) => void;
 }
 
-const PROTO_ICON: Record<string, LucideIcon> = {
-  WS: Wifi,
-  SOCKETIO: Wifi,
-  GRPC: Server,
-  MCP: Server,
-  SSE: Wifi,
-  HTTP: Code2,
-  GQL: Code2,
-};
-
 /** Memoized: moving the highlight redraws two rows, not the whole list. */
 export const PaletteRow = memo(function PaletteRow({
   item,
@@ -215,9 +184,6 @@ export const PaletteRow = memo(function PaletteRow({
   onHighlight,
   onRun,
 }: PaletteRowProps) {
-  const Icon =
-    item.icon ?? (item.kind === 'new' && item.proto ? PROTO_ICON[item.proto] : undefined);
-
   return (
     <div
       id={optionId(item.id)}
@@ -240,27 +206,23 @@ export const PaletteRow = memo(function PaletteRow({
         'text-sp-13 text-sp-text',
         active ? 'bg-sp-active' : 'hover:bg-sp-hover'
       )}
-      style={active ? { boxShadow: 'inset 2px 0 0 0 var(--sp-accent)' } : undefined}
     >
-      {/* Leading visual */}
-      <div className="shrink-0 inline-flex items-center justify-center">
-        {/* proto exists only on 'request' (non-HTTP) and 'new' items; method
-            only on HTTP 'request' items — so a flat chain covers all kinds. */}
-        {item.proto ? (
-          <ProtoChip protocol={item.proto} size="sm" />
-        ) : item.method ? (
-          <MethodChip method={item.method} size="sm" />
-        ) : Icon ? (
-          <Icon size={15} className="text-sp-muted" />
-        ) : null}
-      </div>
+      {/* proto exists only on 'request' (non-HTTP) and 'new' items; method
+          only on HTTP 'request' items. */}
+      {item.proto ? (
+        <ProtoChip protocol={item.proto} size="sm" className="shrink-0" />
+      ) : item.method ? (
+        <MethodChip method={item.method} size="sm" className="shrink-0" />
+      ) : null}
 
-      {/* Name + path */}
-      <div className="flex-1 min-w-0 flex items-baseline gap-2">
-        <span className="truncate whitespace-nowrap text-sp-text font-medium">{item.name}</span>
-        {item.path && (
-          <span className="truncate text-sp-dim text-sp-11 font-mono">{item.path}</span>
+      <div className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate">{item.name}</span>
+        {item.unsaved && (
+          <span className="size-[5px] shrink-0 self-center rounded-full bg-sp-accent-fill">
+            <span className="sr-only">unsaved changes</span>
+          </span>
         )}
+        {item.path && <span className="truncate text-sp-11 text-sp-dim">{item.path}</span>}
       </div>
 
       {/* Trailing */}
@@ -269,24 +231,7 @@ export const PaletteRow = memo(function PaletteRow({
           <span className="text-sp-11 text-sp-dim whitespace-nowrap">{item.disabledReason}</span>
         )}
         {item.activeMarker && <Check size={13} className="text-sp-accent" />}
-        {item.recent && (
-          <span
-            className="font-mono rounded-sp-chip px-1.5 py-0.5"
-            style={{
-              fontSize: 9,
-              fontWeight: 700,
-              letterSpacing: '0.06em',
-              background: 'var(--sp-accent-glow-15)',
-              color: 'var(--sp-accent)',
-            }}
-          >
-            RECENT
-          </span>
-        )}
         {item.shortcut && <Kbd size="xs">{item.shortcut}</Kbd>}
-        {item.kind === 'action' && !item.shortcut && active && (
-          <Keyboard size={12} className="text-sp-dim" />
-        )}
       </div>
     </div>
   );
@@ -311,10 +256,7 @@ export function chipForRequest(req: {
 }
 
 /** One row per saved request, with the folder path it sits in. */
-export function collectionRequestItems(
-  collections: readonly Collection[],
-  recentRequestIds: ReadonlySet<string>
-): PaletteItem[] {
+export function collectionRequestItems(collections: readonly Collection[]): PaletteItem[] {
   const out: PaletteItem[] = [];
   const walk = (items: readonly CollectionItem[] | undefined, path: string) => {
     for (const item of items ?? []) {
@@ -328,7 +270,6 @@ export function collectionRequestItems(
           name: item.name,
           path,
           ...chipForRequest(item.request),
-          recent: recentRequestIds.has(item.id),
           onSelect: () => openCollectionItem(item),
         });
       }
@@ -340,19 +281,28 @@ export function collectionRequestItems(
 
 const RECENT_LIMIT = 5;
 
+/** What makes a history entry the same request as an open tab. */
+const sameRequestKey = (request: HistoryItem['request'] | RequestTab['request']) =>
+  `${request.id} ${'url' in request ? request.url : ''}`;
+
 /**
- * Quick reopen of the last few executed requests. Distinct from the RECENT badge
- * in Requests: these come straight from history and open the exact request that
- * ran (even if not saved to a collection). A request that was never named shows
- * its URL instead of "New Request".
+ * Quick reopen of the last few executed requests: straight from history, so they
+ * open the exact request that ran (even if not saved to a collection). One that
+ * is still open in a tab is left to "Open tabs". A request that was never named
+ * shows its URL instead of "New Request".
  */
-export function recentItems(history: readonly HistoryItem[]): PaletteItem[] {
+export function recentItems(
+  history: readonly HistoryItem[],
+  tabs: readonly RequestTab[]
+): PaletteItem[] {
+  const open = new Set(tabs.map((tab) => sameRequestKey(tab.request)));
   const seen = new Set<string>();
   const items: PaletteItem[] = [];
   for (const entry of history) {
     const { request } = entry;
     if (seen.has(request.id)) continue;
     seen.add(request.id);
+    if (open.has(sameRequestKey(request))) continue;
     const chip = chipForRequest(request);
     const target = historyTarget(entry);
     const named = request.name && !DEFAULT_REQUEST_NAMES.has(request.name);
@@ -381,14 +331,14 @@ export function openTabItems(
     .map((tab) => {
       // Connection-mode tabs keep their URL in their own store (WebSocket,
       // Socket.IO); tab.request only holds the HTTP placeholder.
-      const url = sourceUrlOf(tab)?.trim() ?? '';
-      const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
+      const path = sourceUrlOf(tab)?.trim() ?? '';
       return {
         id: `tab-${tab.id}`,
         kind: 'request',
         group: 'Open tabs',
         name: tabDisplayName(tab),
         ...(path && { path }),
+        ...(tab.isDirty && { unsaved: true }),
         ...(tab.modeOverride ? { proto: tab.modeOverride } : chipForRequest(tab.request)),
         onSelect: () => switchTab(tab.id),
       };
@@ -403,7 +353,6 @@ export function treeActionItems(): PaletteItem[] {
       kind: 'action',
       group: 'Actions',
       name: 'Collapse all folders',
-      icon: ChevronsDownUp,
       onSelect: collapseAllTree,
     },
     {
@@ -411,7 +360,6 @@ export function treeActionItems(): PaletteItem[] {
       kind: 'action',
       group: 'Actions',
       name: 'Expand all folders',
-      icon: ChevronsUpDown,
       onSelect: expandAllTree,
     },
   ];
@@ -428,7 +376,6 @@ export function densityToggleItem(
     kind: 'setting',
     group: 'Settings',
     name: compact ? 'Switch to comfortable density' : 'Switch to compact density',
-    icon: compact ? Maximize2 : Minimize2,
     onSelect: () => update({ density: compact ? 'comfortable' : 'compact' }),
   };
 }

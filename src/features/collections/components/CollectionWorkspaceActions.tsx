@@ -31,7 +31,7 @@ export function CollectionWorkspaceActions({
         <TooltipTrigger asChild>
           <Button
             onClick={onClone}
-            aria-label="Clone workspace"
+            aria-label="Clone from Git"
             variant="ghost"
             size="icon"
             className="h-7 w-7 text-muted-foreground hover:text-foreground"
@@ -40,7 +40,7 @@ export function CollectionWorkspaceActions({
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          <p>Clone workspace</p>
+          <p>Clone from Git</p>
         </TooltipContent>
       </Tooltip>
     </>

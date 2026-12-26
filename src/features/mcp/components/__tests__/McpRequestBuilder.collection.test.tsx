@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import type { McpRequest, McpServerCapabilities } from '@/types';
@@ -50,14 +51,12 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
   McpConnectionPanel: ({
     connection,
     onConnect,
-    onToggleCatalog,
     onUrlChange,
     onTransportChange,
     onHeadersChange,
   }: {
     connection: McpConnection;
     onConnect: () => Promise<void>;
-    onToggleCatalog: () => void;
     onUrlChange: (value: string) => void;
     onTransportChange: (value: McpConnection['transport']) => void;
     onHeadersChange: (headers: McpConnection['headers']) => void;
@@ -83,9 +82,6 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
       <button type="button" onClick={() => void onConnect()}>
         Connect
       </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse
-      </button>
     </div>
   ),
 }));
@@ -96,13 +92,16 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
     onPromptSelect,
     onReadResource,
     onTabChange,
+    children,
   }: {
     onToolSelect: (name: string) => void;
     onPromptSelect: (name: string) => void;
     onReadResource: (uri: string) => Promise<void>;
     onTabChange: (tab: 'tools' | 'resources' | 'prompts' | 'log') => void;
+    children: ReactNode;
   }) => (
     <div>
+      {children}
       <button type="button" onClick={() => onToolSelect('search')}>
         Pick search
       </button>
@@ -136,8 +135,8 @@ function savedRequest(): McpRequest {
 
 async function saveActiveTab(user: ReturnType<typeof userEvent.setup>, tabId: string) {
   render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-  await user.type(screen.getByPlaceholderText('New collection name'), 'MCP');
-  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await user.type(screen.getByLabelText('New collection name'), 'MCP');
+  await user.click(screen.getByRole('button', { name: 'Save request' }));
 }
 
 describe('McpRequestBuilder ↔ collections', () => {
@@ -169,10 +168,11 @@ describe('McpRequestBuilder ↔ collections', () => {
       transport: 'http-sse',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Browse' }));
     await user.click(screen.getByRole('button', { name: 'Pick search' }));
-    fireEvent.change(screen.getByPlaceholderText('string'), { target: { value: 'restura' } });
-    fireEvent.change(screen.getByPlaceholderText('number'), { target: { value: '5' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'query' }), {
+      target: { value: 'restura' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), { target: { value: '5' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'filters' }), {
       target: { value: '{"lang":"ts"}' },
     });
@@ -203,7 +203,6 @@ describe('McpRequestBuilder ↔ collections', () => {
     await waitFor(() =>
       expect(Object.values(useMcpStore.getState().connections)[0]?.status).toBe('connected')
     );
-    await user.click(screen.getByRole('button', { name: 'Browse' }));
 
     await user.click(screen.getByRole('button', { name: 'Pick greet' }));
     const promptArgument = screen.getAllByRole('textbox').at(-1)!;
@@ -241,14 +240,16 @@ describe('McpRequestBuilder ↔ collections', () => {
       'https://saved.example.com/mcp'
     );
     await user.click(screen.getByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(screen.getByPlaceholderText('string')).toHaveValue('saved'));
-    expect(screen.getByPlaceholderText('number')).toHaveValue('7');
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'query' })).toHaveValue('saved')
+    );
+    expect(screen.getByRole('textbox', { name: 'limit' })).toHaveValue('7');
     expect(client.options[0]).toMatchObject({
       url: 'https://saved.example.com/mcp',
       headers: { 'X-Key': 'k' },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Invoke' }));
+    await user.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(client.callTool).toHaveBeenCalledWith(
       'search',
       { query: 'saved', limit: 7 },
@@ -282,8 +283,8 @@ describe('McpRequestBuilder ↔ collections', () => {
     render(<McpRequestBuilder />);
 
     await user.click(await screen.findByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(screen.getByPlaceholderText('number')).toHaveValue('7'));
-    expect(screen.getByPlaceholderText('string')).toHaveValue('');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'limit' })).toHaveValue('7'));
+    expect(screen.getByRole('textbox', { name: 'query' })).toHaveValue('');
 
     const tab = useRequestStore.getState().tabs[0];
     expect(tab?.isDirty).toBe(false);
@@ -292,7 +293,7 @@ describe('McpRequestBuilder ↔ collections', () => {
 
     // A real edit is merged onto the saved arguments: unknown keys and
     // untouched values (incl. the empty string) survive.
-    fireEvent.change(screen.getByPlaceholderText('number'), { target: { value: '9' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), { target: { value: '9' } });
     const edited = useRequestStore.getState().tabs[0];
     expect(edited?.isDirty).toBe(true);
     expect(JSON.parse((edited?.request as McpRequest).defaultParams ?? '')).toEqual({
@@ -301,7 +302,7 @@ describe('McpRequestBuilder ↔ collections', () => {
     });
 
     // Clearing an edited field removes it; everything else is still kept.
-    fireEvent.change(screen.getByPlaceholderText('number'), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), { target: { value: '' } });
     expect(
       JSON.parse((useRequestStore.getState().tabs[0]?.request as McpRequest).defaultParams ?? '')
     ).toEqual({ name: 'search', arguments: { query: '', extra: { keep: true } } });

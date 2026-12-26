@@ -60,7 +60,7 @@ describe('resolveDesktopGrounding', () => {
     await expect(
       resolveDesktopGrounding({ sourceIds: ['not-a-source'], maxBytes: 1_000 })
     ).rejects.toThrow(
-      'unknown grounding source: not-a-source. If it was an MCP connection, open that MCP tab and choose it again.'
+      'Context source not found: not-a-source. If it was an MCP connection, open that MCP tab and choose it again.'
     );
   });
 
@@ -145,7 +145,7 @@ describe('resolveDesktopGrounding', () => {
     });
     await expect(
       resolveDesktopGrounding({ sourceIds: ['orders'], maxBytes: 10_000 })
-    ).rejects.toThrow('ambiguous grounding source');
+    ).rejects.toThrow('Two context sources share the id');
   });
 
   it('ignores incomplete collection items and MCP tool descriptions that are absent', async () => {

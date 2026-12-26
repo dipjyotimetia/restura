@@ -14,14 +14,7 @@ export function McpTemplatesPanel({
   onSelect: (uriTemplate: string) => void;
 }) {
   if (templates.length === 0) {
-    return (
-      <LogEmpty>
-        No templates
-        <span className="mt-1 block text-sp-11-5 text-sp-dim">
-          The server exposes no resource templates.
-        </span>
-      </LogEmpty>
-    );
+    return <LogEmpty>This server has no resource templates</LogEmpty>;
   }
   return (
     <ScrollArea fitWidth className="h-full">

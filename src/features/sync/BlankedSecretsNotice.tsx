@@ -33,7 +33,7 @@ export function BlankedSecretsNotice() {
           <div
             key={collectionId}
             role="status"
-            className="grid gap-1 rounded-sp-btn border border-warning/40 bg-warning/10 p-2 text-xs"
+            className="grid gap-1 rounded-sp-btn bg-warning/10 p-2 text-xs"
           >
             <div className="font-medium">
               Re-enter secrets in {collection?.name ?? 'a synced collection'}

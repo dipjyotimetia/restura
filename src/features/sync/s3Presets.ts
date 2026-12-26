@@ -27,7 +27,7 @@ export const S3_PRESETS: readonly S3Preset[] = [
     defaultRegion: 'auto',
     addressing: 'path',
     endpoint: (account) => `https://${account || '<account-id>'}.r2.cloudflarestorage.com`,
-    hint: 'Region is "auto"; replace <account-id> with your Cloudflare account id.',
+    hint: 'Replace <account-id> with your Cloudflare account ID.',
   },
   {
     id: 'minio',

@@ -64,7 +64,7 @@ describe('Bruno request parts', () => {
       expect.stringContaining('multi-line expression'),
     ]);
     expect(messages([{ ...row, scope: 'collection', description: 'why' }])).toEqual([
-      expect.stringContaining('environment / collection scope'),
+      expect.stringContaining('environment or collection scope'),
       'response variable descriptions',
     ]);
   });

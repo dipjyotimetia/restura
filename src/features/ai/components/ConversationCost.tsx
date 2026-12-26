@@ -1,6 +1,6 @@
 import { conversationCost } from '@/features/ai/lib/priorTurns';
 
-/** Running cost under the chat title; nothing until a message has a known or unknown price. */
+/** Running cost beside the panel title; nothing until a message has a known or unknown price. */
 export function ConversationCost({
   messages,
 }: {
@@ -9,9 +9,9 @@ export function ConversationCost({
   const { total, unknown } = conversationCost(messages);
   if (total <= 0 && !unknown) return null;
   return (
-    <span className="text-sp-11 text-muted-foreground">
-      Conversation cost: {unknown ? '≥ ' : ''}${total.toFixed(4)}
-      {unknown ? ' (some unknown)' : ''}
+    <span className="truncate text-sp-11 text-muted-foreground" title="Cost of this conversation">
+      {/* "At least": some replies came from a model with no known price. */}
+      {total <= 0 ? 'Cost unknown' : `${unknown ? 'At least ' : ''}$${total.toFixed(4)}`}
     </span>
   );
 }

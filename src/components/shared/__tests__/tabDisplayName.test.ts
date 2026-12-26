@@ -18,17 +18,24 @@ describe('tabDisplayName of an unnamed request', () => {
   ])('shows %s as %s', (url, name) => expect(nameFor(url)).toBe(name));
 });
 
+it.each(['http', 'grpc', 'sse', 'mcp'] as const)(
+  'a new %s tab reads "New request": the chip says the protocol',
+  (type) => {
+    expect(tabDisplayName({ id: 't', request: defaultRequestForType(type) })).toBe('New request');
+  }
+);
+
 describe('tabDisplayName of a socket tab', () => {
   const socket = (id: string, modeOverride: 'websocket' | 'socketio') =>
     tabDisplayName({ id, modeOverride, request: defaultRequestForType('http') });
 
   it('is the address once it is not the example any more', () => {
-    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    expect(socket('ws', 'websocket')).toBe('New request');
     seedUrl('ws', 'websocket', ECHO_URLS.websocket);
-    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    expect(socket('ws', 'websocket')).toBe('New request');
     seedUrl('ws2', 'websocket', 'wss://feed.test/prices?token=t');
     expect(socket('ws2', 'websocket')).toBe('feed.test/prices');
-    expect(socket('sio', 'socketio')).toBe('New Socket.IO Request');
+    expect(socket('sio', 'socketio')).toBe('New request');
     seedUrl('sio', 'socketio', 'https://chat.test');
     expect(socket('sio', 'socketio')).toBe('chat.test');
   });

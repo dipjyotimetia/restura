@@ -18,7 +18,7 @@ import { McpImportDialog } from '@/features/mcp/components/McpImportDialog';
 import { draftToMcpRequest } from '@/features/mcp/lib/mcpImport';
 import { useCollectionStore } from '@/store/useCollectionStore';
 
-const openDialog = () => fireEvent.click(screen.getByRole('button', { name: /^import$/i }));
+const openDialog = () => fireEvent.click(screen.getByRole('button', { name: 'Import servers' }));
 
 beforeEach(() => {
   platform.electron = false;
@@ -37,8 +37,8 @@ describe('McpImportDialog more states', () => {
           '{"mcpServers":{"a":{"url":"https://a.test/mcp"},"b":{"url":"https://b.test/sse","type":"sse"}}}',
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Import 2 selected/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 2 servers' }));
     await waitFor(() =>
       expect(toastMock.success).toHaveBeenCalledWith(
         expect.stringContaining('Imported 2 MCP servers')
@@ -54,12 +54,26 @@ describe('McpImportDialog more states', () => {
     fireEvent.change(await screen.findByLabelText('MCP config JSON'), {
       target: { value: '{"servers":{"a":{"url":"https://a.test"}}}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
     await screen.findByLabelText('Import a');
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByLabelText('Import a')).toBeNull());
     openDialog();
     expect(await screen.findByLabelText('MCP config JSON')).toHaveProperty('value', '');
+  });
+
+  it('steps aside for a server prompt and keeps what was scanned', async () => {
+    const { rerender } = render(<McpImportDialog />);
+    openDialog();
+    fireEvent.change(await screen.findByLabelText('MCP config JSON'), {
+      target: { value: '{"servers":{"a":{"url":"https://a.test"}}}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
+    await screen.findByLabelText('Import a');
+    rerender(<McpImportDialog hidden />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    rerender(<McpImportDialog />);
+    expect(await screen.findByLabelText('Import a')).toBeInTheDocument();
   });
 
   it('describes entries that are missing optional preview fields', async () => {
@@ -86,7 +100,7 @@ describe('McpImportDialog more states', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Detect installed apps/ }));
     expect(await screen.findByText('run')).toBeTruthy();
     expect(screen.getByText('Unsupported entry')).toBeTruthy();
-    expect(screen.getByText(/http ·/)).toBeTruthy();
+    expect(screen.getByText('http')).toBeTruthy();
   });
 });
 

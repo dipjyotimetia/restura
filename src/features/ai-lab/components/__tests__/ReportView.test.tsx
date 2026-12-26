@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAgentRunLiveStore } from '../../run-engine/agentRunService';
 import type { AiLabReportEnvelope } from '../../run-engine/reportEnvelope';
@@ -183,21 +184,27 @@ describe('ReportView agent reports', () => {
   it('renders the full persisted agent result and offers JSON export', () => {
     render(<ReportView />);
 
-    expect(screen.getByText('95% confidence')).toBeInTheDocument();
+    expect(screen.getAllByText('95% range 0%–79%')).toHaveLength(2);
     expect(screen.getByText('Buy one book')).toBeInTheDocument();
     expect(screen.getByText('Order confirmed')).toBeInTheDocument();
     expect(screen.getByText(/insufficient judge quorum/i)).toBeInTheDocument();
     expect(screen.getByText(/judge-2.*timeout/i)).toBeInTheDocument();
-    expect(screen.getByText(/12 in · 4 out/i)).toBeInTheDocument();
-    expect(screen.getByText(/\$0\.003000/)).toBeInTheDocument();
-    expect(screen.getAllByText(/partially known/i).length).toBeGreaterThan(0);
+    expect(screen.getByText('12 tokens in, 4 out (partly known)')).toBeInTheDocument();
+    expect(screen.getByText('$0.003000 (partly known)')).toBeInTheDocument();
     expect(screen.getByText(/trial execution failed/i)).toBeInTheDocument();
     expect(screen.getByText(/incorrect outcome/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 total.*1 failed.*0 errors.*0 cancelled/i)).toBeInTheDocument();
-    expect(screen.getAllByText('pass@1 0% · pass^1 0%').length).toBeGreaterThan(0);
+    expect(screen.getByText('0% passed')).toBeInTheDocument();
+    expect(screen.getByText('0 of 1 trials')).toBeInTheDocument();
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    expect(screen.queryByText(/0 errors|0 stopped/)).not.toBeInTheDocument();
     expect(screen.getByText(/model\.completed/)).toBeInTheDocument();
-    expect(screen.getByText(/user asserted.*tools enabled/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'JSON' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Export JSON' }));
+    expect(downloadBlob).toHaveBeenLastCalledWith(
+      expect.stringContaining('Order confirmed'),
+      expect.stringMatching(/\.json$/),
+      'application/json'
+    );
+    downloadBlob.mockClear();
   });
 
   it('a deleted report does not come back from the run that just finished', async () => {
@@ -211,8 +218,8 @@ describe('ReportView agent reports', () => {
       },
     });
     render(<ReportView />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete report' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete report' }));
     await waitFor(() => expect(screen.getByText(/No reports yet/)).toBeInTheDocument());
     expect(useAgentRunLiveStore.getState().completedReport).toBeNull();
   });
@@ -244,8 +251,9 @@ describe('ReportView agent reports', () => {
 
     render(<ReportView />);
 
-    expect(screen.getAllByText('unknown')).toHaveLength(2);
-    expect(screen.queryByText('$0.000000')).not.toBeInTheDocument();
+    expect(screen.getByText('Cost unknown')).toBeInTheDocument();
+    expect(screen.getByText('Tokens unknown')).toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.000000/)).not.toBeInTheDocument();
   });
 
   it('counts failed and calibration judge attempts as unknown resource coverage', () => {
@@ -259,11 +267,11 @@ describe('ReportView agent reports', () => {
 
     render(<ReportView />);
 
-    expect(screen.getByText(/21 in · 7 out · partially known/i)).toBeInTheDocument();
-    expect(screen.getByText(/\$0\.004000 · partially known/i)).toBeInTheDocument();
+    expect(screen.getByText('21 tokens in, 7 out (partly known)')).toBeInTheDocument();
+    expect(screen.getByText('$0.004000 (partly known)')).toBeInTheDocument();
   });
 
-  it('renders, drills into, compares, and exports a feature-rich eval report', () => {
+  it('renders, drills into, compares, and exports a feature-rich eval report', async () => {
     const previous: EvalRun = {
       id: 'eval-prev',
       evalConfigId: 'eval-config',
@@ -384,21 +392,22 @@ describe('ReportView agent reports', () => {
     render(<ReportView />);
 
     expect(screen.getAllByText('Alpha label').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Avg variance/i)).toBeInTheDocument();
-    expect(screen.getByText(/Δ compares against the previous run/i)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Since last run' })).toBeInTheDocument();
     expect(screen.getAllByText(/100% \(1\/1\)/i).length).toBeGreaterThan(0);
-    expect(screen.getByText('free')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText(/Case 1 — prompt=A very descriptive/));
+    fireEvent.click(screen.getByRole('button', { name: /^Case 1.*prompt=A very descriptive/ }));
     expect(screen.getByText('model failed')).toBeInTheDocument();
-    expect(screen.getByText(/HTTP 200 · 10ms/i)).toBeInTheDocument();
+    expect(screen.getByText('HTTP 200')).toBeInTheDocument();
     expect(screen.getByText('strong')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear case selection' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Case 1/ }));
+    expect(screen.queryByText('strong')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Export CSV'));
-    fireEvent.click(screen.getByTitle('Export JSON'));
-    fireEvent.click(screen.getByTitle('Export Markdown'));
+    for (const format of ['CSV', 'JSON', 'Markdown']) {
+      await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: format }));
+    }
     expect(downloadBlob).toHaveBeenCalledTimes(3);
     expect(downloadBlob.mock.calls.map((call) => call[1])).toEqual([
       'Regression_suite.csv',
@@ -414,7 +423,7 @@ describe('ReportView agent reports', () => {
 
     render(<ReportView />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure an eval' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set up an eval' }));
     expect(useAiLabUiStore.getState().tab).toBe('evals');
   });
 });

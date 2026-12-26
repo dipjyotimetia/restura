@@ -1,10 +1,16 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumeAutoSend, queueAutoSend } from '@/features/http/lib/autoSend';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from '../FirstRunWelcome';
 
+const platform = vi.hoisted(() => ({ electron: false }));
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  isElectron: () => platform.electron,
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 
 function renderWelcome() {
@@ -12,7 +18,6 @@ function renderWelcome() {
     onRunDemo: vi.fn(),
     onNewRequest: vi.fn(),
     onOpenImport: vi.fn(),
-    onTakeTour: vi.fn(),
     onDismiss: vi.fn(),
   };
   render(<FirstRunWelcome {...props} />);
@@ -22,6 +27,7 @@ function renderWelcome() {
 describe('FirstRunWelcome', () => {
   beforeEach(() => useCollectionStore.setState({ collections: [] }));
   afterEach(() => {
+    platform.electron = false;
     act(() => {
       useSettingsStore.getState().updateSettings({ telemetry: { errorsEnabled: true } });
     });
@@ -30,7 +36,7 @@ describe('FirstRunWelcome', () => {
   it('shows the demo request and runs it on click', () => {
     const props = renderWelcome();
     expect(screen.getByText(DEMO_REQUEST_URL)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /run live demo/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
     expect(props.onRunDemo).toHaveBeenCalledOnce();
   });
 
@@ -41,38 +47,44 @@ describe('FirstRunWelcome', () => {
     expect(props.onDismiss).toHaveBeenCalledOnce();
   });
 
-  it('routes import, tour and skip to their handlers', () => {
+  it('routes import and skip to their handlers', () => {
     const props = renderWelcome();
-    fireEvent.click(screen.getByRole('button', { name: /bring your collections/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import a collection' }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip to workspace' }));
     expect(props.onOpenImport).toHaveBeenCalledOnce();
-    expect(props.onTakeTour).toHaveBeenCalledOnce();
     expect(props.onDismiss).toHaveBeenCalledOnce();
   });
 
-  it('starts a blank request per protocol, with raw-TCP protocols disabled on web', () => {
+  it('starts a new request of any protocol from one menu', async () => {
+    const user = userEvent.setup();
     const props = renderWelcome();
-    fireEvent.click(screen.getByRole('button', { name: 'New gRPC request' }));
+    await user.click(screen.getByRole('button', { name: 'New request' }));
+    await user.click(screen.getByRole('menuitem', { name: 'gRPC' }));
     expect(props.onNewRequest).toHaveBeenCalledWith('grpc');
-    for (const name of ['New Kafka request', 'New MQTT request']) {
-      const button = screen.getByRole('button', { name });
-      // aria-disabled, not disabled: stays focusable/hoverable so its
-      // "Desktop only" tooltip can actually show.
-      expect(button).toHaveAttribute('aria-disabled', 'true');
-      expect(button).not.toBeDisabled();
-      expect(button.getAttribute('aria-description')).toMatch(/desktop/i);
-      fireEvent.click(button);
-    }
-    expect(props.onNewRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('carries the crash-report opt-out the tour used to own', () => {
+  it('carries the crash-report opt-out and says what is sent', () => {
     renderWelcome();
+    expect(screen.getByText(/never your requests, URLs, headers or responses/)).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Send crash and error reports' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toggle);
     expect(useSettingsStore.getState().settings.telemetry?.errorsEnabled).toBe(false);
+  });
+
+  it('says that launches carry the install ID and error reports do not, on desktop only', () => {
+    platform.electron = true;
+    renderWelcome();
+    expect(
+      screen.getByText(
+        /Each launch is also reported with a random install ID, which error reports don't carry/
+      )
+    ).toBeInTheDocument();
+    cleanup();
+    platform.electron = false;
+    renderWelcome();
+    expect(screen.getByText(/app build and browser version/)).toBeInTheDocument();
+    expect(screen.queryByText(/install ID/)).toBeNull();
   });
 
   it('links to the docs quick start', () => {
@@ -85,7 +97,7 @@ describe('FirstRunWelcome', () => {
 
   it('offers the desktop download on web', () => {
     renderWelcome();
-    expect(screen.getByRole('link', { name: /get the desktop app/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /download desktop app/i })).toHaveAttribute(
       'href',
       'https://github.com/dipjyotimetia/restura/releases/latest'
     );

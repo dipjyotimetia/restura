@@ -107,7 +107,7 @@ describe('ImportDialog', () => {
     await user.click(screen.getByRole('button', { name: /preview pasted curl/i }));
 
     expect(await screen.findByText('Detected format: cURL')).toBeInTheDocument();
-    expect(screen.getByText(/2 warnings will be retained/i)).toBeInTheDocument();
+    expect(screen.getByText('2 warnings')).toBeInTheDocument();
     expect(useCollectionStore.getState().collections).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: /confirm import/i }));
     expect(useCollectionStore.getState().collections).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('ImportDialog', () => {
       },
     });
     expect(await screen.findByText('Detected format: cURL')).toBeInTheDocument();
-    expect(screen.getByText(/1 warning will be retained/i)).toBeInTheDocument();
+    expect(screen.getByText('1 warning')).toBeInTheDocument();
   });
 
   it('keeps HAR captures in a selection review until the chosen requests are confirmed', async () => {
@@ -305,7 +305,7 @@ describe('ImportDialog', () => {
   it.each([
     [/^Bruno/, 'Paste .bru file contents…'],
     [/^\.http File/, 'Paste .http file contents…'],
-    [/^cURL/, 'Paste one POSIX-shell cURL command…'],
+    [/^cURL/, 'Paste one cURL command…'],
   ])('uses the source-specific paste affordance', async (format, placeholder) => {
     const user = userEvent.setup();
     render(<ImportDialog open onOpenChange={vi.fn()} />);

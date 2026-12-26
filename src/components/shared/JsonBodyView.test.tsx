@@ -62,9 +62,9 @@ describe('JsonBodyView', () => {
     });
 
     render(<JsonBodyView text='{"a":1}' downloadName="echo-response" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Copy result' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy response' }));
     expect(writeText).toHaveBeenCalledWith('{\n  "a": 1\n}');
-    await userEvent.click(screen.getByRole('button', { name: 'Download result' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Download response' }));
     expect(downloaded).toBe('echo-response.json');
   });
 });

@@ -187,17 +187,19 @@ describe('GitDialog', () => {
     );
 
     expect(screen.getByText('origin/feature/collection')).toBeInTheDocument();
-    expect(screen.getByText('↑2 ↓1')).toBeInTheDocument();
+    expect(screen.getByText('2 to push, 1 to pull')).toBeInTheDocument();
     expect(screen.getByText('Staged')).toBeInTheDocument();
     expect(screen.getByText('Unstaged')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pull' })).toBeDisabled();
-    expect(screen.getByText('Commit index (1 file)')).toBeInTheDocument();
+    expect(screen.getByText('Commit 1 staged file')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
     expect(git.stage).toHaveBeenCalledWith(['working.yml']);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fetch' })).toBeEnabled());
     fireEvent.click(screen.getAllByRole('button', { name: 'Discard' })[1]!);
-    expect(screen.getByText('Discard local change?')).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Discard your changes to working.yml?'
+    );
   });
 
   it('shows no facts before Git answers, nor after it failed', () => {
@@ -234,7 +236,7 @@ describe('GitDialog', () => {
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
     expect(screen.getByText(/cannot be unstaged or discarded during a merge/)).toBeVisible();
     // An open conflict is not staged, whatever Git's two-letter code looks like.
-    expect(screen.getByText('Commit index (1 file)')).toBeInTheDocument();
+    expect(screen.getByText('Commit 1 staged file')).toBeInTheDocument();
   });
 
   it('initialises an untracked workspace and presents errors', async () => {
@@ -255,7 +257,7 @@ describe('GitDialog', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Commit message' }), {
       target: { value: 'Commit index' },
     });
-    fireEvent.click(screen.getByText('Commit index (1 file)'));
+    fireEvent.click(screen.getByText('Commit 1 staged file'));
     await waitFor(() => expect(git.commit).toHaveBeenCalledWith('Commit index'));
     fireEvent.click(screen.getByText('Unstage'));
     await waitFor(() => expect(git.unstage).toHaveBeenCalledWith(['staged.yml']));
@@ -270,7 +272,7 @@ describe('GitDialog', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'New branch name' }), {
       target: { value: 'new-branch' },
     });
-    fireEvent.click(screen.getByText('Create'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create branch' }));
     await waitFor(() => expect(git.createBranch).toHaveBeenCalledWith('new-branch'));
   });
 
@@ -295,7 +297,7 @@ describe('GitDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Push' }));
 
     await waitFor(() =>
-      expect(toastMock.error).toHaveBeenCalledWith('push failed: remote rejected the branch')
+      expect(toastMock.error).toHaveBeenCalledWith('Push failed: remote rejected the branch')
     );
   });
 
@@ -306,7 +308,7 @@ describe('GitDialog', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Fetch' }));
     await waitFor(() =>
-      expect(toastMock.error).toHaveBeenCalledWith('fetch failed: IPC handler missing')
+      expect(toastMock.error).toHaveBeenCalledWith('Fetch failed: IPC handler missing')
     );
     // The dialog is usable again rather than locked behind a stuck `busy`.
     expect(screen.getByRole('button', { name: 'Fetch' })).toBeEnabled();
@@ -536,8 +538,8 @@ describe('GitDialog', () => {
     await waitFor(() => expect(git.completeMerge).toHaveBeenCalledWith("Merge branch 'main'"));
 
     fireEvent.click(screen.getByRole('button', { name: 'Abort merge' }));
-    expect(screen.getByText('Abort merge?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Abort' }));
+    expect(screen.getByText('Abort this merge?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Abort and discard' }));
     await waitFor(() => expect(git.abortMerge).toHaveBeenCalled());
   });
 

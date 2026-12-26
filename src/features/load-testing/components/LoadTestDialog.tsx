@@ -1,4 +1,3 @@
-import { Gauge, Play, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStopToClose } from '@/components/shared/useStopToClose';
 import { Button } from '@/components/ui/button';
@@ -9,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { TextField } from '@/components/ui/spatial';
+import { HelpTip, TextField } from '@/components/ui/spatial';
 import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { isElectron } from '@/lib/shared/platform';
@@ -24,26 +23,6 @@ interface LoadTestDialogProps {
   onClose: () => void;
   /** Numbers to start from, when running an earlier test again. */
   setup?: LoadTestSetup | null;
-}
-
-function Stat({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
-  return (
-    <div className="rounded-sp-card border border-sp-line bg-sp-surface px-3 py-2">
-      <div className="sp-label">{label}</div>
-      <div className="font-mono text-sp-text text-sp-14 tabular-nums">
-        {value}
-        {unit && <span className="text-sp-dim text-sp-11 ml-0.5">{unit}</span>}
-      </div>
-    </div>
-  );
-}
-
-function LatencyStat({ label, ms }: { label: string; ms: number | null }) {
-  return ms === null ? (
-    <Stat label={label} value="–" />
-  ) : (
-    <Stat label={label} value={ms.toFixed(0)} unit="ms" />
-  );
 }
 
 export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialogProps) {
@@ -82,20 +61,19 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
   const rps =
     progress && progress.elapsedMs > 0 ? progress.completed / (progress.elapsedMs / 1000) : 0;
 
-  const pct = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
   // A finished run that sent fewer than it was asked to was stopped.
   const stopped = !!progress?.done && progress.completed < progress.total;
   // Latency is only measured on successes; "0 ms" would read as very fast.
-  const measured = stats !== null && stats.count > 0;
-  const maxBar = stats ? Math.max(stats.p99, 1) : 1;
-  const bars: Array<{ label: string; v: number }> = measured
-    ? [
-        { label: 'p50', v: stats.p50 },
-        { label: 'p90', v: stats.p90 },
-        { label: 'p95', v: stats.p95 },
-        { label: 'p99', v: stats.p99 },
-      ]
-    : [];
+  const measured = stats !== null && stats.count > 0 ? stats : null;
+  const latencies: Array<[string, number | undefined]> = [
+    ['Min', measured?.min],
+    ['Mean', measured?.mean],
+    ['p50', measured?.p50],
+    ['p90', measured?.p90],
+    ['p95', measured?.p95],
+    ['p99', measured?.p99],
+    ['Max', measured?.max],
+  ];
 
   const handleRun = () => {
     if (request) start(request, { iterations, concurrency });
@@ -105,73 +83,75 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
   return (
     <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="max-w-xl">
-        <DialogHeader icon={Gauge}>
+        <DialogHeader>
           <DialogTitle>Load test</DialogTitle>
-          <DialogDescription className="text-sp-12 text-sp-dim">
-            {request ? `${request.method} ${request.url}` : 'No request'}
+          <DialogDescription className="flex items-baseline gap-2 text-sp-12">
+            {request ? (
+              <>
+                <span className="font-medium">{request.method}</span>
+                <code className="break-all">{request.url}</code>
+              </>
+            ) : (
+              'No request'
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {notice}
-          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 gap-y-1.5">
-            <label className="min-w-0" htmlFor="load-test-iterations">
-              <span className="sp-label">Total requests</span>
+          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 max-sm:grid-cols-2 max-sm:gap-y-3">
+            <div className="min-w-0">
+              <label className="sp-label flex h-5 items-center" htmlFor="load-test-iterations">
+                Total requests
+              </label>
               <TextField
                 mono
                 id="load-test-iterations"
-                aria-label="Total requests"
                 type="number"
                 min={1}
                 max={MAX_LOAD_ITERATIONS}
                 {...iterationsInput}
                 disabled={running}
-                aria-describedby={
-                  iterationsCapped
-                    ? 'load-test-iterations-help load-test-iterations-cap'
-                    : 'load-test-iterations-help'
-                }
+                aria-describedby={iterationsCapped ? 'load-test-iterations-cap' : undefined}
                 className="mt-1 w-full"
               />
-            </label>
-            <label className="min-w-0" htmlFor="load-test-concurrency">
-              <span className="sp-label">Concurrency</span>
+            </div>
+            <div className="min-w-0">
+              <div className="flex h-5 items-center gap-1">
+                <label className="sp-label" htmlFor="load-test-concurrency">
+                  Concurrency
+                </label>
+                <HelpTip label="Concurrency">
+                  How many requests run at the same time.
+                  {!isElectron() &&
+                    ' Browsers allow about 6 per server; the desktop app allows more.'}
+                </HelpTip>
+              </div>
               <TextField
                 mono
                 id="load-test-concurrency"
-                aria-label="Concurrency"
                 type="number"
                 min={1}
                 max={MAX_LOAD_CONCURRENCY}
                 {...concurrencyInput}
                 disabled={running}
-                aria-describedby={
-                  concurrencyCapped
-                    ? 'load-test-concurrency-help load-test-concurrency-cap'
-                    : 'load-test-concurrency-help'
-                }
+                aria-describedby={concurrencyCapped ? 'load-test-concurrency-cap' : undefined}
                 className="mt-1 w-full"
               />
-            </label>
+            </div>
             {running ? (
-              <Button type="button" variant="outline" onClick={stop} className="text-danger">
-                <Square className="h-3.5 w-3.5" /> Stop
+              <Button type="button" variant="outline" onClick={stop} className="w-28 text-danger">
+                Stop
               </Button>
             ) : (
-              <Button type="button" onClick={handleRun} disabled={!request}>
-                <Play className="h-3.5 w-3.5" /> Run
+              <Button type="button" onClick={handleRun} disabled={!request} className="w-28">
+                Run load test
               </Button>
             )}
-            <p id="load-test-iterations-help" className="self-start text-sp-11 text-sp-dim">
-              How many requests to send in total.
-            </p>
-            <p id="load-test-concurrency-help" className="self-start text-sp-11 text-sp-dim">
-              How many requests run at the same time.
-            </p>
           </div>
 
           {(iterationsCapped || concurrencyCapped) && (
-            <div className="text-sp-11 text-warning font-mono space-y-0.5" role="status">
+            <div className="text-sp-12 text-warning space-y-0.5" role="status">
               {iterationsCapped && (
                 <p id="load-test-iterations-cap">
                   Capped at {MAX_LOAD_ITERATIONS.toLocaleString('en-US')} requests.
@@ -185,27 +165,24 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
             </div>
           )}
 
-          {!isElectron() && (
-            <p className="text-sp-11 text-sp-dim">
-              Browsers cap concurrent connections per origin (~6); desktop reaches higher
-              concurrency.
-            </p>
-          )}
-
           {progress && (
             <>
-              <div className="h-1.5 rounded-full bg-sp-surface-lo overflow-hidden">
-                <div
-                  className="h-full bg-sp-accent transition-[width] duration-150"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <div className="text-sp-11 text-sp-dim font-mono">
-                {progress.completed} / {progress.total} · {pct}%
-                {progress.done && (stopped ? ' · stopped' : ' · done')}
+              <div className="space-y-1.5">
+                <div className="h-1.5 rounded-full bg-sp-surface-lo overflow-hidden">
+                  <div
+                    className="h-full bg-sp-accent transition-[width] duration-150"
+                    style={{ width: `${(progress.completed / progress.total) * 100}%` }}
+                  />
+                </div>
+                <div className="flex justify-between gap-3 text-sp-12 text-sp-muted tabular-nums">
+                  <span>
+                    {progress.completed} of {progress.total} requests
+                  </span>
+                  {progress.done && <span>{stopped ? 'Stopped' : 'Done'}</span>}
+                </div>
               </div>
               {progress.throttled && (
-                <p role="status" className="text-sp-11 text-warning">
+                <p role="status" className="text-sp-12 text-warning">
                   Restura&rsquo;s own request limit is reached: waiting before sending more. These
                   requests are not counted as errors.
                 </p>
@@ -213,35 +190,35 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
 
               {stats && (
                 <>
-                  <div className="grid grid-cols-4 max-sm:grid-cols-2 gap-2">
-                    <Stat label="Req/s" value={rps.toFixed(1)} />
-                    <LatencyStat label="Mean" ms={measured ? stats.mean : null} />
-                    <LatencyStat label="Min" ms={measured ? stats.min : null} />
-                    <LatencyStat label="Max" ms={measured ? stats.max : null} />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {bars.map((b) => (
-                      <div key={b.label} className="flex items-center gap-2">
-                        <span className="font-mono text-sp-11 text-sp-dim w-8">{b.label}</span>
-                        <div className="flex-1 h-3 rounded-full bg-sp-surface-lo overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-sp-accent/60"
-                            style={{ width: `${Math.max(2, (b.v / maxBar) * 100)}%` }}
-                          />
-                        </div>
-                        <span className="font-mono text-sp-11 text-sp-text tabular-nums w-14 text-right">
-                          {b.v.toFixed(0)} ms
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {stats.errors > 0 && (
-                    <p className="text-sp-12 text-warning font-mono">
-                      {stats.errors} error{stats.errors === 1 ? '' : 's'} (non-2xx/3xx or failed)
-                    </p>
-                  )}
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sp-13">
+                    <dt className="text-sp-muted">Req/s</dt>
+                    <dd className="font-mono tabular-nums">{rps.toFixed(1)}</dd>
+                    {stats.errors > 0 && (
+                      <>
+                        <dt className="text-sp-muted">Failed (no reply, 4xx or 5xx)</dt>
+                        <dd className="font-mono tabular-nums text-danger">{stats.errors}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <table className="w-full table-fixed text-right text-sp-12 tabular-nums">
+                    <caption className="sp-label mb-1 text-left">Latency (ms)</caption>
+                    <thead className="text-sp-muted">
+                      <tr>
+                        {latencies.map(([label]) => (
+                          <th key={label} scope="col" className="font-normal">
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="font-mono text-sp-text">
+                      <tr>
+                        {latencies.map(([label, ms]) => (
+                          <td key={label}>{ms === undefined ? '–' : ms.toFixed(0)}</td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
                 </>
               )}
             </>

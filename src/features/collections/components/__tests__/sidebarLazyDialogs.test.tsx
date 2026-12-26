@@ -9,8 +9,8 @@ vi.mock('@/features/workflows/components/WorkflowBuilder', () => ({
 vi.mock('@/features/workflows/components/WorkflowExecutor', () => ({
   WorkflowExecutor: () => <div>workflow executor</div>,
 }));
-vi.mock('@/features/workflows/components/WorkflowManager', () => ({
-  WorkflowManager: () => <div>workflow manager</div>,
+vi.mock('../WorkflowGroups', () => ({
+  WorkflowGroups: () => <div>workflow groups</div>,
 }));
 vi.mock('../CollectionRunnerDialog', () => ({
   CollectionRunnerDialog: () => <div>collection runner</div>,
@@ -37,14 +37,14 @@ import {
   GitDialog,
   WorkflowBuilder,
   WorkflowExecutor,
-  WorkflowManager,
+  WorkflowGroups,
 } from '../sidebarLazyDialogs';
 
 const dialogs = {
   GitDialog,
   WorkflowBuilder,
   WorkflowExecutor,
-  WorkflowManager,
+  WorkflowGroups,
   CollectionRunnerDialog,
   CollectionSettingsDialog,
   CollectionDirectoryPicker,
@@ -58,7 +58,7 @@ describe('sidebarLazyDialogs', () => {
     ['GitDialog', 'git dialog'],
     ['WorkflowBuilder', 'workflow builder'],
     ['WorkflowExecutor', 'workflow executor'],
-    ['WorkflowManager', 'workflow manager'],
+    ['WorkflowGroups', 'workflow groups'],
     ['CollectionRunnerDialog', 'collection runner'],
     ['CollectionSettingsDialog', 'collection settings'],
     ['CollectionDirectoryPicker', 'directory picker'],

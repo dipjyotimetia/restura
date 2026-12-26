@@ -83,12 +83,12 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('EvalBuilder before a run', () => {
   it.each<[string, Partial<EvalDraft>, RegExp]>([
-    ['no dataset', { datasetId: '' }, /^Pick a dataset to run/],
+    ['no dataset', { datasetId: '' }, /^Pick a dataset/],
     ['no model', { selected: [] }, /^Select at least one model/],
     ['only a model that is gone', { selected: ['gone:m'] }, /^Select at least one model/],
     ['a judge without a model', { scorers: [judge('judge', 'p1')] }, /^Pick a judge model/],
     ['a pairwise judge without one', { scorers: [judge('pairwise')] }, /^Pick a judge model/],
-    ['a judge under test', { scorers: [judge('judge', 'p1', 'm1')] }, /also a model under test/],
+    ['a judge under test', { scorers: [judge('judge', 'p1', 'm1')] }, /also being tested/],
   ])('keeps Run off with %s, also for the shortcut', (_name, draft, reason) => {
     show(draft);
     expect(button(/^Run eval/)).toBeDisabled();
@@ -110,7 +110,7 @@ describe('EvalBuilder before a run', () => {
     expect(second?.promptId).toBe(first?.promptId);
     expect(Object.keys(useAiLabStore.getState().prompts)).toEqual([first?.promptId]);
     expect(useAiLabStore.getState().evalConfigs.cfg?.name).toBe('Capitals: v2');
-    expect(screen.getByTestId('eval-cost-estimate')).toHaveTextContent('Estimated cost');
+    expect(screen.getByTestId('eval-cost-estimate')).toHaveTextContent('model calls');
   });
 
   it('does not start batch mode with a latency scorer', () => {
@@ -122,7 +122,7 @@ describe('EvalBuilder before a run', () => {
 
   it('sweeps the efforts the models take, and says when none takes one', () => {
     const view = show();
-    fireEvent.click(button(/Sweep effort/));
+    fireEvent.click(button('Run at each effort level'));
     expect(live.startSweep).toHaveBeenCalledWith(expect.objectContaining({ id: 'cfg' }), [
       'low',
       'medium',
@@ -130,8 +130,8 @@ describe('EvalBuilder before a run', () => {
     ]);
     view.unmount();
     show({ selected: ['p2:m1'] });
-    fireEvent.click(button(/Sweep effort/));
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/nothing to sweep/));
+    fireEvent.click(button('Run at each effort level'));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/has an effort setting/));
     expect(live.startSweep).toHaveBeenCalledTimes(1);
   });
 });
@@ -208,10 +208,10 @@ describe('EvalBuilder saved evals', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Saved a' }));
     expect(screen.getByLabelText(/^User prompt/)).toHaveValue('Say {{x}}');
 
-    for (const choice of ['Cancel', 'Delete']) {
+    for (const choice of ['Cancel', 'Delete eval']) {
       fireEvent.click(button('Delete saved eval'));
       const dialog = await screen.findByRole('alertdialog');
-      expect(dialog).toHaveTextContent('Delete the saved eval "Saved a"?');
+      expect(dialog).toHaveTextContent('Delete "Saved a"?');
       fireEvent.click(within(dialog).getByRole('button', { name: choice }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect('a' in useAiLabStore.getState().evalConfigs).toBe(choice === 'Cancel');
@@ -245,13 +245,27 @@ describe('EvalBuilder live results', () => {
     } satisfies Partial<EvalProgress>;
     live.lastRunId = 'r1';
     show();
-    expect(screen.getByTestId('eval-run-status')).toHaveTextContent('3 of 3 cells complete, 1');
+    expect(screen.getByTestId('eval-run-status')).toHaveTextContent('3 of 3 results in, 1 passed');
     const results = screen.getByText('Live results').parentElement as HTMLElement;
-    for (const text of ['Paris', 'Rate limited', '(empty)', 'removed']) {
+    for (const text of ['Paris', 'Rate limited', 'Empty', 'removed']) {
       expect(within(results).getByText(text)).toBeInTheDocument();
     }
     fireEvent.click(button('View report'));
     expect(useAiLabUiStore.getState()).toMatchObject({ tab: 'reports', reportRunId: 'r1' });
+  });
+
+  it('caps a long list of results', () => {
+    live.progress = {
+      completed: 15,
+      total: 15,
+      done: true,
+      cells: Array.from({ length: 15 }, (_, i) => cell(`c${i}`, 'm1', { output: `answer ${i}` })),
+    } satisfies Partial<EvalProgress>;
+    show();
+    expect(screen.queryByText('answer 12')).toBeNull();
+    fireEvent.click(button(/Show more \(3 left\)/));
+    expect(screen.getByText('answer 14')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
   });
 
   it('offers Stop while running and Retry for an unsaved report', () => {
@@ -272,6 +286,6 @@ describe('EvalBuilder live results', () => {
     show({ selected: ['p2:m1'] });
     act(() => fireEvent.click(screen.getByRole('checkbox', { name: /Batch mode/ })));
     expect(useAiLabUiStore.getState().evalDraft.batch).toBe(true);
-    expect(screen.getByText(/1 selected model has no batch API/)).toBeInTheDocument();
+    expect(screen.getByText(/1 selected model has no batch mode/)).toBeInTheDocument();
   });
 });

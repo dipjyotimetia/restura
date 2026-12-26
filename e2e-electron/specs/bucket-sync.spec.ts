@@ -24,7 +24,7 @@ async function withProfile(use: (page: Page) => Promise<void>): Promise<void> {
   await page.getByRole('button', { name: 'Open settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByRole('navigation').getByRole('button', { name: 'General' }).click();
-  await settings.getByRole('switch', { name: /Turn on collection sync/ }).click();
+  await settings.getByRole('switch', { name: 'Collection sync and sharing' }).click();
   await settings.getByRole('button', { name: 'Close settings' }).click();
   await use(page);
   await electronApp.close();
@@ -42,9 +42,9 @@ async function saveAs(page: Page, name: string, first: boolean): Promise<void> {
     .click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Save to collection…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save to collection' });
-  await dialog.getByPlaceholder('Request name').fill(name);
-  if (first) await dialog.getByPlaceholder('New collection name').fill('API');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await dialog.getByLabel('Request name').fill(name);
+  if (first) await dialog.getByLabel('New collection name').fill('API');
+  await dialog.getByRole('button', { name: 'Save request' }).click();
   await expect(item(page, name)).toBeVisible();
 }
 
@@ -106,13 +106,11 @@ test('two profiles share a collection through an encrypted bucket', async ({ ali
   await fillBucket(alice, s3, PASSPHRASE);
   await alice.getByLabel('Confirm passphrase').fill('something else');
   await expect(alice.getByText('The passphrases do not match.')).toBeVisible();
-  await expect(alice.getByRole('button', { name: 'Bind bucket' })).toBeDisabled();
+  await expect(alice.getByRole('button', { name: 'Connect bucket' })).toBeDisabled();
   await alice.getByLabel('Confirm passphrase').fill(PASSPHRASE);
-  await alice.getByRole('button', { name: 'Bind bucket' }).click();
+  await alice.getByRole('button', { name: 'Connect bucket' }).click();
   await alice.getByRole('button', { name: 'Sync now' }).click();
-  await expect(
-    alice.getByText('Synced revision 1. 1 inline secret(s) stayed local.')
-  ).toBeVisible();
+  await expect(alice.getByText('Synced revision 1. 1 inline secret stayed local.')).toBeVisible();
   const collectionId = (await alice.getByRole('dialog').locator('code').innerText()).trim();
   await closeDialog(alice);
 
@@ -126,7 +124,7 @@ test('two profiles share a collection through an encrypted bucket', async ({ ali
     await bob.getByRole('button', { name: 'Pull a collection from a bucket' }).click();
     await bob.getByLabel(/^Collection id/).fill(collectionId);
     await fillBucket(bob, s3, passphrase);
-    await bob.getByRole('button', { name: 'Pull', exact: true }).click();
+    await bob.getByRole('button', { name: 'Pull collection', exact: true }).click();
   };
   await bob.getByRole('tab', { name: 'Collections', exact: true }).click();
   await pull('not the passphrase');

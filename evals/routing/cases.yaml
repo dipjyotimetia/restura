@@ -32,6 +32,18 @@ cases:
     prompt: Fix issues #2001, #2002 and #2003 in parallel and ship each one as its own PR.
     expectSkills: [batch-ship]
 
+  - id: ui-reword-setting
+    split: train
+    prompt: The proxy settings screen has too much text. Trim it and make the save button clearer.
+    expectSkills: [restura-ui]
+    forbidSkills: [batch-ship]
+
+  - id: ui-new-empty-state
+    split: test
+    prompt: Add a message to the history sidebar for when the filters match no requests.
+    expectSkills: [restura-ui]
+    forbidSkills: [batch-ship]
+
   - id: docs-sync-after-change
     split: train
     prompt: I just changed how the Worker checks the proxy token. Update the docs for this change.
@@ -116,6 +128,11 @@ cases:
     prompt: In one paragraph, what is src/lib/shared/capabilities.ts for?
     forbidSkills: [ship-check, code-review, batch-ship]
     forbidAgents: [restura-docs-steward, restura-parity-checker]
+
+  - id: protocol-fix-not-ui
+    split: train
+    prompt: The SSRF guard in shared/protocol accepts a bracketed IPv6 loopback with a zone id. Fix it.
+    forbidSkills: [restura-ui, batch-ship]
 
   # ---------------------------------------------------------------- loops and vendored skills
   - id: babysit-open-prs

@@ -98,7 +98,7 @@ const TOASTER_SURFACE = {
   '--normal-text': 'var(--sp-text)',
   '--border-radius': 'var(--radius-sp-panel)',
   '--width': '380px',
-  // Close button inside the frosted card, not hanging off its corner.
+  // Close button inside the card, not hanging off its corner.
   '--toast-close-button-start': 'unset',
   '--toast-close-button-end': '8px',
   '--toast-close-button-transform': 'none',
@@ -109,12 +109,12 @@ function ThemedToaster() {
   return (
     <Toaster
       position="bottom-right"
-      // Clear of the console header and status bar.
-      offset={{ bottom: 72, right: 16 }}
-      mobileOffset={{ bottom: 76, left: 12, right: 12 }}
+      // Clear of a pane's bottom row of buttons.
+      offset={{ bottom: 56, right: 16 }}
+      mobileOffset={{ bottom: 56, left: 12, right: 12 }}
       closeButton
       theme={(resolvedTheme ?? 'dark') as 'light' | 'dark'}
-      // No richColors: every toast is the same frosted overlay; the icon alone
+      // No richColors: every toast is the same overlay; the icon alone
       // carries success/error colour. Sonner's own (unlayered) styles read these
       // variables, so set them here rather than with utility classes.
       style={TOASTER_SURFACE}

@@ -1,13 +1,7 @@
-import { Copy, Download, FileText } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   buildDocModel,
   docModelToHtml,
@@ -56,16 +50,14 @@ export function DocsViewer({ collection, onClose }: DocsViewerProps) {
 
   return (
     <Dialog open={collection !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-4xl h-[80vh] flex flex-col p-0 gap-0">
+      <DialogContent
+        className="max-w-4xl h-[80vh] flex flex-col p-0 gap-0"
+        aria-describedby={undefined}
+      >
         {/* pr-14 reserves the top-right corner for DialogContent's absolute close button */}
         <DialogHeader className="py-3 pl-4 pr-14 border-b border-sp-line flex-row items-center justify-between space-y-0">
           <div>
-            <DialogTitle className="font-mono text-sm flex items-center gap-2">
-              <FileText className="h-4 w-4" /> {collection?.name ?? ''} — API Docs
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Generated API documentation preview with export options
-            </DialogDescription>
+            <DialogTitle>API docs for {collection?.name ?? ''}</DialogTitle>
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -73,21 +65,21 @@ export function DocsViewer({ collection, onClose }: DocsViewerProps) {
               onClick={copyMarkdown}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sp-btn text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
             >
-              <Copy className="h-3.5 w-3.5" /> Copy MD
+              <Copy className="h-3.5 w-3.5" /> Copy Markdown
             </button>
             <button
               type="button"
               onClick={exportMarkdown}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sp-btn text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
             >
-              <Download className="h-3.5 w-3.5" /> .md
+              <Download className="h-3.5 w-3.5" /> Markdown
             </button>
             <button
               type="button"
               onClick={exportHtml}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sp-btn text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
             >
-              <Download className="h-3.5 w-3.5" /> .html
+              <Download className="h-3.5 w-3.5" /> HTML
             </button>
           </div>
         </DialogHeader>

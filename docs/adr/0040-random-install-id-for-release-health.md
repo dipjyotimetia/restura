@@ -37,4 +37,4 @@ Web and self-hosted deployments are unchanged: no ID and no sessions.
 ## References
 
 - Code: `electron/main/main.ts`, `electron/main/lifecycle/sentry.ts`, `electron/main/lifecycle/telemetry-install-id.ts`, `src/lib/electron-sentry.ts`, `scripts/sentry-smoke.mjs`
-- Disclosure: `public/privacy.html`, `SECURITY.md`, `README.md`, `docs/DISTRIBUTION.md`, `docs-site/src/content/docs/overview/what-is-restura.mdx`, `docs-site/src/content/docs/architecture/security.mdx`, and the privacy step in `src/components/shared/WelcomeOnboarding.tsx`
+- Disclosure: `public/privacy.html`, `SECURITY.md`, `README.md`, `docs/DISTRIBUTION.md`, `docs-site/src/content/docs/overview/what-is-restura.mdx`, `docs-site/src/content/docs/architecture/security.mdx`, and the consent switch in `src/routes/components/FirstRunWelcome.tsx`

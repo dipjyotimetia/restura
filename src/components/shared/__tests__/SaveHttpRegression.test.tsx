@@ -54,7 +54,7 @@ const response = { id: 'resp', status: 500, regressionToken: 'main-observation' 
 
 function openPreview(expected = '200') {
   render(<SaveHttpRegression tabId="tab" responseId="resp" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Save as Regression' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save as regression' }));
   fireEvent.change(screen.getByLabelText('Expected HTTP status'), { target: { value: expected } });
 }
 
@@ -76,12 +76,12 @@ afterEach(() => {
 
 test('requires explicit preview and sends only the selected status pair and request path', async () => {
   render(<SaveHttpRegression tabId="tab" responseId="resp" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Save as Regression' }));
-  expect(screen.getByText(/Observed HTTP status: 500/)).toBeTruthy();
-  expect(screen.getByText('Request: Orders / Read order')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Save as regression' }));
+  expect(screen.getByText(/Received status 500/)).toBeTruthy();
+  expect(screen.getByText('Orders / Read order')).toBeTruthy();
   expect(model.save).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Expected HTTP status'), { target: { value: '200' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   await waitFor(() =>
     expect(model.save).toHaveBeenCalledExactlyOnceWith({
       collectionDirectory: '/pilot/collection',
@@ -96,14 +96,14 @@ test('requires explicit preview and sends only the selected status pair and requ
 test('a replaced response cannot be exported from a stale preview', () => {
   openPreview();
   model.response = 'new';
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   expect(model.save).not.toHaveBeenCalled();
 });
 
 test('switching to another tab before writing refuses the stale preview', () => {
   openPreview();
   model.activeTabId = 'other-tab';
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   expect(model.save).not.toHaveBeenCalled();
   expect(toast.error).toHaveBeenCalledWith('Response changed. Open a new regression preview.');
 });
@@ -111,12 +111,12 @@ test('switching to another tab before writing refuses the stale preview', () => 
 test('explains a refusal from main and stays quiet on cancel', async () => {
   model.save.mockResolvedValueOnce({ ok: false, reason: 'not-a-repository' });
   openPreview();
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith('This collection is not inside a Git repository.')
   );
   model.save.mockResolvedValueOnce({ ok: false, reason: 'cancelled' });
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   await waitFor(() => expect(model.save).toHaveBeenCalledTimes(2));
   expect(toast.error).toHaveBeenCalledTimes(1);
 });
@@ -125,7 +125,7 @@ test('offers no save for a request whose folder and name another request shares'
   const twins = [folder('Orders', [request('req', 'Read order'), request('b', 'Read order')])];
   markRegressionCapture('tab', 'req', { id: 'col', items: twins }, response);
   render(<SaveHttpRegression tabId="tab" responseId="resp" />);
-  expect(screen.queryByRole('button', { name: 'Save as Regression' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save as regression' })).toBeNull();
   expect(screen.getByText(/same folder and name/)).toBeTruthy();
 });
 
@@ -149,12 +149,12 @@ test('renders nothing without a capture for this response or a collection folder
 test('reports a duplicate as already saved and an unknown refusal as a failed write', async () => {
   model.save.mockResolvedValueOnce({ ok: true, outcome: 'duplicate', file: 'case.json' });
   openPreview();
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Already saved case.json'));
-  fireEvent.click(screen.getByRole('button', { name: 'Save as Regression' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save as regression' }));
   fireEvent.change(screen.getByLabelText('Expected HTTP status'), { target: { value: '200' } });
   model.save.mockResolvedValueOnce({ ok: false, reason: 'from-a-newer-main' });
-  fireEvent.click(screen.getByRole('button', { name: 'Write regression case' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save regression' }));
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith('Could not save the regression case.')
   );
@@ -163,14 +163,14 @@ test('reports a duplicate as already saved and an unknown refusal as a failed wr
 test('the response actions offer the save only for the active tab once loading ends', () => {
   const shown = { id: 'resp' } as Response;
   const { rerender } = render(<HttpResponseRegressionActions response={shown} />);
-  expect(screen.getByRole('button', { name: 'Save as Regression' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Save as regression' })).toBeTruthy();
   model.loading = true;
   rerender(<HttpResponseRegressionActions response={{ ...shown }} />);
-  expect(screen.queryByRole('button', { name: 'Save as Regression' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save as regression' })).toBeNull();
   model.loading = false;
   model.tabId = undefined;
   rerender(<HttpResponseRegressionActions response={{ ...shown }} />);
-  expect(screen.queryByRole('button', { name: 'Save as Regression' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save as regression' })).toBeNull();
 });
 
 test('a folder with no items is walked as empty, and no tab has no capture', () => {

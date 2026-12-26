@@ -33,8 +33,8 @@ test.describe('saving a folder collection somebody else wrote', () => {
   async function open(electronApp: ElectronApplication, page: Page) {
     await pickFolder(electronApp, directory);
     await page.getByRole('button', { name: 'Open from folder' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Browse' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Choose folder' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Open collection' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   async function syncToDisk(page: Page) {
@@ -88,12 +88,10 @@ test.describe('saving a folder collection somebody else wrote', () => {
     await expect.poll(() => read('Get Health.yml')).toContain('/v1/mine');
     expect(read('Get Health.yml')).toContain('smoke');
     expect(untouched.map(read)).toEqual(before);
-    expect(readdirSync(directory).sort()).toEqual([
-      '.restura-managed-files.json',
-      'Get Health.yml',
-      'hand',
-      'opencollection.yml',
-    ]);
+    // The list of managed files is written after the request file.
+    await expect
+      .poll(() => readdirSync(directory).sort())
+      .toEqual(['.restura-managed-files.json', 'Get Health.yml', 'hand', 'opencollection.yml']);
     expect(readdirSync(file('hand'))).toEqual(['01-login.yaml']);
     await expect(page.getByText(/Credentials were not written/)).toHaveCount(0);
   });

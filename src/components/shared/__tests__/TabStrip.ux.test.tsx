@@ -48,7 +48,7 @@ describe('TabStrip — live connections (A2)', () => {
     expect(useRequestStore.getState().tabs.map((t) => t.id)).toContain(id);
     expect(screen.getByRole('alertdialog')).toHaveTextContent(/live connection/i);
 
-    await user.click(screen.getByRole('button', { name: /disconnect & close/i }));
+    await user.click(screen.getByRole('button', { name: 'Close tab' }));
     expect(useRequestStore.getState().tabs.map((t) => t.id)).not.toContain(id);
   });
 
@@ -74,7 +74,7 @@ describe('TabStrip — live connections (A2)', () => {
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent(/2 live connections/i);
     expect(useRequestStore.getState().tabs).toHaveLength(3);
-    await user.click(within(dialog).getByRole('button', { name: /disconnect & close/i }));
+    await user.click(within(dialog).getByRole('button', { name: 'Close 2 tabs' }));
     expect(useRequestStore.getState().tabs.map((t) => t.id)).toEqual([a]);
   });
 

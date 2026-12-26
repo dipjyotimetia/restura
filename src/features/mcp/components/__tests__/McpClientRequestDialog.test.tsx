@@ -189,7 +189,7 @@ describe('McpClientRequestDialog — sampling', () => {
     // No configured AI provider → no draft button.
     expect(screen.queryByRole('button', { name: /Draft with/ })).toBeNull();
 
-    const approve = screen.getByRole('button', { name: 'Approve & send' });
+    const approve = screen.getByRole('button', { name: 'Approve and send' });
     expect(approve).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Sampling response'), {
       target: { value: 'All good.' },
@@ -274,12 +274,11 @@ describe('McpRootsPanel', () => {
   it('drafts edits locally and saves only valid file:// roots', async () => {
     const onSave = vi.fn(async () => ({ ok: true as const }));
     render(<McpRootsPanel roots={[]} onSave={onSave} />);
-    fireEvent.click(screen.getByRole('button', { name: /Roots/ }));
     fireEvent.click(screen.getByRole('button', { name: /Add root/ }));
     fireEvent.change(screen.getByLabelText('Root 1 URI'), { target: { value: 'https://x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save roots' }));
     expect(
-      await screen.findByText('Every root must be a local file:// URI (no remote host).')
+      await screen.findByText('Every root must be a file:// URI on this computer.')
     ).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
 
@@ -301,7 +300,6 @@ describe('McpRootsPanel', () => {
         onSave={onSave}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Roots/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove root 1' }));
     fireEvent.change(screen.getByLabelText('Root 1 name'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save roots' }));
@@ -392,7 +390,6 @@ describe('McpClientRequestDialog — edge cases', () => {
   it('roots panel edits only the targeted row', async () => {
     const onSave = vi.fn(async () => ({ ok: true as const }));
     render(<McpRootsPanel roots={[{ uri: 'file:///a' }, { uri: 'file:///b' }]} onSave={onSave} />);
-    fireEvent.click(screen.getByRole('button', { name: /Roots/ }));
     fireEvent.change(screen.getByLabelText('Root 2 name'), { target: { value: 'b' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save roots' }));
     await waitFor(() =>

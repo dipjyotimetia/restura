@@ -74,7 +74,7 @@ describe('McpToolUseBench', () => {
 
   it('asks for tools, then for a provider', () => {
     const { rerender } = render(<McpToolUseBench tools={[]} />);
-    expect(screen.getByText(/discover tools first/)).toBeInTheDocument();
+    expect(screen.getByText(/Connect to the server first/)).toBeInTheDocument();
     seed(false);
     rerender(<McpToolUseBench tools={[tool('a')]} />);
     expect(screen.getByText(/Add a provider in AI Lab/)).toBeInTheDocument();
@@ -105,12 +105,12 @@ describe('McpToolUseBench', () => {
       />
     );
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     await screen.findByText('Find invoices');
     expect(makeModel).toHaveBeenCalledWith(expect.objectContaining({ id: 'cfg' }), 'm1');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove probe 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove request 3' }));
     expect(screen.queryByText('Drop me')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /score 2 probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /score 2 requests/i }));
     const report = await screen.findByTestId('tool-use-report');
     expect(report).toHaveTextContent('50% picked the right tool (1 of 2 scored)');
     expect(report).toHaveTextContent('(1 of 2)');
@@ -123,9 +123,9 @@ describe('McpToolUseBench', () => {
     const complete = vi.fn(async () => reply({ text: 'nothing useful' }));
     const many = Array.from({ length: 34 }, (_, i) => tool(`t${i}`));
     render(<McpToolUseBench tools={many} makeModel={() => ({ complete })} />);
-    expect(screen.getByText(/first 32 of 34 tools/)).toBeInTheDocument();
+    expect(screen.getByText(/first 32 of 34\s+tools/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/did not return JSON/));
   });
 
@@ -140,7 +140,7 @@ describe('McpToolUseBench', () => {
     );
     render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
@@ -159,13 +159,13 @@ describe('McpToolUseBench', () => {
       <McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />
     );
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     await screen.findByText('Do a');
     rerender(<McpToolUseBench tools={[tool('b')]} makeModel={() => ({ complete })} />);
     expect(screen.queryByText('Do a')).toBeNull();
     rerender(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /score 1 probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /score 1 request/i }));
     await waitFor(() => expect(seen).toBeDefined());
     unmount();
     expect(seen?.aborted).toBe(true);
@@ -199,10 +199,10 @@ describe('McpToolUseBench', () => {
       <McpToolUseBench tools={[tool('a'), tool('b'), tool('c')]} makeModel={() => ({ complete })} />
     );
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     await screen.findByText('Say hi');
-    fireEvent.click(screen.getByRole('button', { name: /score 3 probes/i }));
-    await screen.findByText('2 / 3');
+    fireEvent.click(screen.getByRole('button', { name: /score 3 requests/i }));
+    await screen.findByText('2 of 3');
     release();
     const report = await screen.findByTestId('tool-use-report');
     expect(report).toHaveTextContent('(1 of 2 scored, 1 not scored)');
@@ -215,9 +215,9 @@ describe('McpToolUseBench', () => {
   it('shows a non-Error failure while writing probes', async () => {
     const complete = vi.fn(async () => Promise.reject('quota exceeded'));
     render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
-    expect(screen.getByRole('button', { name: /write probes/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /write requests/i })).toBeDisabled();
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('quota exceeded'));
   });
 
@@ -228,8 +228,8 @@ describe('McpToolUseBench', () => {
     });
     render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
     fireEvent.click(screen.getByText('pick model'));
-    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /score 1 probes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /write requests/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /score 1 request/i }));
     const report = await screen.findByTestId('tool-use-report');
     expect(report).toHaveTextContent('– picked the right tool (0 of 0 scored, 1 not scored)');
   });

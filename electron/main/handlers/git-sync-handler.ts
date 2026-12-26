@@ -673,7 +673,7 @@ async function syncInLock(dir: string, options: GitSyncOptions): Promise<GitSync
     } catch (error) {
       await tryGit(dir, ['reset', '-q', '--', ...toCommit]);
       throw new GitError(
-        `Sync could not commit (check your Git user.name / user.email and signing setup): ${error instanceof Error ? error.message : String(error)}`,
+        `Sync could not commit (check your Git user.name, user.email and signing setup): ${error instanceof Error ? error.message : String(error)}`,
         'commit-failed'
       );
     }

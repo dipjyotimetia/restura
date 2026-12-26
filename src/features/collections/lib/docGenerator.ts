@@ -239,7 +239,7 @@ export function docModelToMarkdown(model: DocModel): string {
   out.push('## Endpoints', '');
   for (const op of model.operations) {
     const heading = op.path ? `${op.path} / ${op.name}` : op.name;
-    out.push(`### ${op.method} — ${heading}`, '');
+    out.push(`### ${op.method}: ${heading}`, '');
     if (op.description) out.push(op.description.replace(/^/gm, '> '), '');
     out.push(...codeBlock(`${op.method} ${op.url}`));
     if (op.headers.length > 0) out.push('**Headers**', '', paramTable(op.headers), '');
@@ -345,7 +345,7 @@ export function docModelToHtml(model: DocModel): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(model.title)} — API docs</title>
+<title>${escapeHtml(model.title)} API docs</title>
 <style>${HTML_STYLES}</style>
 </head>
 <body>

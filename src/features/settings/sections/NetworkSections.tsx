@@ -1,41 +1,46 @@
 import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { isManualProxyType } from '@shared/types/security';
-import { Network, Plus, Send, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
-import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { PROXY_SIGN_IN_HINTS, ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Floater, Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
-import { openCookieManager } from '@/features/http/lib/openCookieManager';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { GrpcUnknownFieldsMode, MinTlsVersion, ProxyType } from '@/types';
 import {
+  FieldError,
   FieldGroup,
   FieldRow,
+  FieldWarning,
   SectionHeader,
-  SectionLabel,
 } from '../components/SettingsSectionPrimitives';
 import { parseBypassEntry, parseProxyHost } from '../lib/proxyFields';
 
-export function RequestsSection() {
+export function RequestsSection({ onManageCookies }: { onManageCookies: () => void }) {
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const followRedirects = settings.followRedirects ?? true;
+  const followAuthHeader = settings.followAuthHeader === true;
+  const verifySsl = settings.verifySsl ?? true;
 
   return (
     <>
-      <SectionHeader
-        icon={Send}
-        title="Requests"
-        description="Defaults for new requests, execution behavior and history."
-      />
-      <FieldGroup label="Timeouts">
+      <SectionHeader title="Requests" />
+      <FieldGroup label="Limits">
         <FieldRow
           label="Default timeout"
-          hint="Abort requests that don't respond within this window."
           control={
             <Stepper
               value={Math.round((settings.defaultTimeout ?? 30000) / 1000)}
@@ -48,16 +53,10 @@ export function RequestsSection() {
             />
           }
         />
-      </FieldGroup>
-      <FieldGroup label="Responses">
         <FieldRow
-          label={
-            <span className="inline-flex items-center">
-              Response size limit
-              <DesktopOnlyBadge title="The web proxy has its own limit: 10 MB, or what the person running a self-hosted server set. This setting takes effect in the desktop app." />
-            </span>
-          }
-          hint={`Stop reading a larger response, counted after decompression. Up to ${RESPONSE_LIMIT_MB.max} MB; high values need a lot of memory. Send and download has no limit.`}
+          label="Response size limit"
+          help={`Reading stops at this size, counted after decompression. Up to ${RESPONSE_LIMIT_MB.max} MB; high values need a lot of memory. Send and download has no limit.`}
+          desktopOnly="The web app has its own limit: 10 MB, or what the person running a self-hosted server set."
           control={
             <Stepper
               value={settings.maxResponseMb ?? RESPONSE_LIMIT_MB.default}
@@ -71,23 +70,21 @@ export function RequestsSection() {
           }
         />
       </FieldGroup>
-      <FieldGroup label="Redirects & TLS">
+      <FieldGroup label="Redirects">
         <FieldRow
           label="Follow redirects"
-          hint="Automatically follow HTTP 3xx responses."
           control={
             <ToggleField
-              checked={settings.followRedirects ?? true}
+              checked={followRedirects}
               onChange={(value) => updateSettings({ followRedirects: value })}
               ariaLabel="Follow redirects"
             />
           }
         />
-        {(settings.followRedirects ?? true) && (
+        {followRedirects && (
           <>
             <FieldRow
               label="Max redirects"
-              hint="Hard cap on redirect chain length."
               control={
                 <Stepper
                   value={settings.maxRedirects ?? 10}
@@ -99,61 +96,53 @@ export function RequestsSection() {
               }
             />
             <FieldRow
-              label="Follow original HTTP method"
-              hint="RFC-compliant: don't downgrade 301 / 302 to GET."
+              label="Keep the method on 301 and 302"
               control={
                 <ToggleField
                   checked={settings.followOriginalMethod === true}
                   onChange={(value) => updateSettings({ followOriginalMethod: value })}
-                  ariaLabel="Follow original method on redirect"
+                  ariaLabel="Keep the method on 301 and 302"
                 />
               }
             />
             <FieldRow
-              label="Follow Authorization header"
-              hint="Keep Authorization on cross-origin redirects. Default off."
+              label="Send Authorization to other hosts on redirect"
+              {...(followAuthHeader
+                ? {
+                    note: (
+                      <FieldWarning>
+                        A redirect to another host sends your credentials there.
+                      </FieldWarning>
+                    ),
+                  }
+                : {
+                    help: 'When off, a redirect to another host does not receive the Authorization header.',
+                  })}
               control={
                 <ToggleField
-                  checked={settings.followAuthHeader === true}
+                  checked={followAuthHeader}
                   onChange={(value) => updateSettings({ followAuthHeader: value })}
-                  ariaLabel="Follow Authorization across hostnames"
+                  ariaLabel="Send Authorization to other hosts on redirect"
                 />
               }
             />
             <FieldRow
               label="Remove Referer on redirect"
-              hint="Strip the Referer header on every hop."
               control={
                 <ToggleField
                   checked={settings.stripReferer === true}
                   onChange={(value) => updateSettings({ stripReferer: value })}
-                  ariaLabel="Strip Referer on redirect"
+                  ariaLabel="Remove Referer on redirect"
                 />
               }
             />
           </>
         )}
-        <FieldRow
-          label={
-            <span className="inline-flex items-center">
-              Verify SSL certificates
-              <DesktopOnlyBadge title="Browsers and the Worker can't disable TLS verification. This toggle only takes effect in the Restura desktop app." />
-            </span>
-          }
-          hint="Disable only for trusted development hosts."
-          control={
-            <ToggleField
-              checked={settings.verifySsl ?? true}
-              onChange={(value) => updateSettings({ verifySsl: value })}
-              ariaLabel="Verify SSL"
-            />
-          }
-        />
       </FieldGroup>
-      <FieldGroup label="URL &amp; cookies">
+      <FieldGroup label="URL and cookies">
         <FieldRow
           label="Encode URL automatically"
-          hint="Percent-encode path & query. Disable when the upstream rejects encoded special chars."
+          help="Turn this off when a server rejects percent-encoded characters."
           control={
             <ToggleField
               checked={settings.encodeUrlAutomatically !== false}
@@ -163,67 +152,56 @@ export function RequestsSection() {
           }
         />
         <FieldRow
-          label="Disable cookie jar"
-          hint="Skip the shared cookie store — no Cookie header is sent and Set-Cookie responses are not stored."
+          label="Store and send cookies"
           control={
-            <ToggleField
-              checked={settings.disableCookieJar === true}
-              onChange={(value) => updateSettings({ disableCookieJar: value })}
-              ariaLabel="Disable cookie jar"
-            />
-          }
-        />
-        <FieldRow
-          label="Stored cookies"
-          hint="See, add, edit and delete the cookies kept from responses."
-          control={
-            <Button variant="outline" size="sm" onClick={openCookieManager}>
-              Manage cookies
-            </Button>
+            <div className="flex items-center gap-3">
+              <Button variant="ghost" size="sm" onClick={onManageCookies}>
+                Manage cookies
+              </Button>
+              <ToggleField
+                checked={settings.disableCookieJar !== true}
+                onChange={(value) => updateSettings({ disableCookieJar: !value })}
+                ariaLabel="Store and send cookies"
+              />
+            </div>
           }
         />
       </FieldGroup>
-      <FieldGroup label="gRPC">
-        <FieldRow
-          label="Unknown request fields"
-          hint="Keys the method's input message doesn't define. Warn flags them in the editor and sends without them; Block refuses to send; Off drops them silently."
-          control={
-            <Segmented<GrpcUnknownFieldsMode>
-              value={settings.grpcUnknownFields ?? 'warn'}
-              onChange={(value) => updateSettings({ grpcUnknownFields: value })}
-              size="sm"
-              options={[
-                { value: 'warn', label: 'Warn' },
-                { value: 'block', label: 'Block' },
-                { value: 'off', label: 'Off' },
-              ]}
-              ariaLabel="Unknown gRPC request fields"
-            />
-          }
-        />
-      </FieldGroup>
-      <section className="mt-5">
-        <SectionLabel>
-          <span className="inline-flex items-center">
-            TLS (advanced)
-            <DesktopOnlyBadge title="TLS handshake parameters can't be controlled from a browser/Worker. Desktop only." />
-          </span>
-        </SectionLabel>
-        <Floater radius="window" elevation="float" className="px-4 divide-y divide-sp-line">
+      {/* Browsers always check certificates and choose the TLS settings themselves. */}
+      {hasCapability('http.tls.minVersion') && (
+        <FieldGroup label="TLS (advanced)">
+          <FieldRow
+            label="Verify SSL certificates"
+            {...(verifySsl
+              ? { help: 'Turn this off only for development servers you trust.' }
+              : {
+                  note: (
+                    <FieldWarning>
+                      Certificates are not checked, so a server can be impersonated. Use this only
+                      with development servers you trust.
+                    </FieldWarning>
+                  ),
+                })}
+            control={
+              <ToggleField
+                checked={verifySsl}
+                onChange={(value) => updateSettings({ verifySsl: value })}
+                ariaLabel="Verify SSL certificates"
+              />
+            }
+          />
           <FieldRow
             label="Use server cipher suite order"
-            hint="Honour the server's cipher preference order during handshake."
             control={
               <ToggleField
                 checked={settings.serverCipherOrder === true}
                 onChange={(value) => updateSettings({ serverCipherOrder: value })}
-                ariaLabel="Use server cipher order"
+                ariaLabel="Use server cipher suite order"
               />
             }
           />
           <FieldRow
             label="Minimum TLS version"
-            hint="Reject handshakes below this protocol version."
             control={
               <Segmented<'default' | MinTlsVersion>
                 value={settings.minTlsVersion ?? 'default'}
@@ -248,7 +226,7 @@ export function RequestsSection() {
           />
           <FieldRow
             label="Cipher suites"
-            hint="OpenSSL-format colon-separated list. Leave blank for default."
+            help="A colon-separated list in OpenSSL format. Empty uses the default."
             control={
               <TextField
                 mono
@@ -260,23 +238,41 @@ export function RequestsSection() {
               />
             }
           />
-        </Floater>
-      </section>
+        </FieldGroup>
+      )}
+      <FieldGroup label="gRPC">
+        <FieldRow
+          label="Unknown request fields"
+          help="Fields that the method's input message does not define. Warn flags them and sends without them, Block refuses to send, Off drops them silently."
+          control={
+            <Segmented<GrpcUnknownFieldsMode>
+              value={settings.grpcUnknownFields ?? 'warn'}
+              onChange={(value) => updateSettings({ grpcUnknownFields: value })}
+              size="sm"
+              options={[
+                { value: 'warn', label: 'Warn' },
+                { value: 'block', label: 'Block' },
+                { value: 'off', label: 'Off' },
+              ]}
+              ariaLabel="Unknown gRPC request fields"
+            />
+          }
+        />
+      </FieldGroup>
       <FieldGroup label="History">
         <FieldRow
-          label="Auto-save history"
-          hint="Automatically record every executed request."
+          label="Save history"
           control={
             <ToggleField
               checked={settings.autoSaveHistory ?? true}
               onChange={(value) => updateSettings({ autoSaveHistory: value })}
-              ariaLabel="Auto-save history"
+              ariaLabel="Save history"
             />
           }
         />
         <FieldRow
           label="Max history items"
-          hint="The oldest entries over this number are deleted. Favorites are kept."
+          help="Older requests are deleted. Favorites are kept."
           control={
             <Stepper
               value={settings.maxHistoryItems ?? 100}
@@ -293,16 +289,28 @@ export function RequestsSection() {
   );
 }
 
+const PROXY_TYPES: ReadonlyArray<{ value: Exclude<ProxyType, 'none'>; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'pac', label: 'PAC' },
+  { value: 'http', label: 'HTTP' },
+  { value: 'https', label: 'HTTPS' },
+  { value: 'socks4', label: 'SOCKS4' },
+  { value: 'socks5', label: 'SOCKS5' },
+];
+
+/** One width for every proxy field, with room for two of the password's buttons. */
+const PROXY_FIELD = 'w-[280px]';
+
 export function ProxySection() {
-  const settings = useSettingsStore((s) => s.settings);
+  const proxy = useSettingsStore((s) => s.settings.proxy);
   const setProxyEnabled = useSettingsStore((s) => s.setProxyEnabled);
   const updateProxy = useSettingsStore((s) => s.updateProxy);
   const updateProxyAuth = useSettingsStore((s) => s.updateProxyAuth);
   const addBypassHost = useSettingsStore((s) => s.addBypassHost);
   const removeBypassHost = useSettingsStore((s) => s.removeBypassHost);
-  const proxy = settings.proxy;
   const manual = proxy.type === 'none' || isManualProxyType(proxy.type);
   const scheme = proxy.auth?.scheme ?? 'basic';
+  const usesNtlm = scheme === 'ntlm' && !proxy.type.startsWith('socks');
   const needsPassword = scheme !== 'negotiate' || proxy.type.startsWith('socks');
   const bypassList = proxy.bypassList ?? [];
   const [newBypass, setNewBypass] = useState('');
@@ -330,54 +338,47 @@ export function ProxySection() {
   return (
     <>
       <SectionHeader
-        icon={Network}
         title="Proxy"
-        description={
-          <>
-            Route outgoing requests through a proxy you name, or the one your computer or a PAC file
-            chooses.
-            <DesktopOnlyBadge title="Browsers can't tunnel through an arbitrary proxy. Proxy settings only take effect in the Restura desktop app." />
-          </>
-        }
+        desktopOnly="Browsers can't use a proxy chosen by an app. These settings take effect in the desktop app."
       />
-      <FieldGroup label="Outbound proxy">
+      <FieldGroup>
         <FieldRow
           label="Enable proxy"
-          hint="When off, requests go directly to the upstream host."
           control={
             <ToggleField
-              checked={settings.proxy.enabled}
+              checked={proxy.enabled}
               onChange={setProxyEnabled}
               ariaLabel="Enable proxy"
             />
           }
         />
-        <FieldRow
-          stacked
-          label="Type"
-          hint="System follows your computer's proxy setting; PAC runs a proxy script. Both choose per address."
-          control={
-            <Segmented<Exclude<ProxyType, 'none'>>
-              options={[
-                { value: 'system', label: 'System' },
-                { value: 'pac', label: 'PAC' },
-                { value: 'http', label: 'HTTP' },
-                { value: 'https', label: 'HTTPS' },
-                { value: 'socks4', label: 'SOCKS4' },
-                { value: 'socks5', label: 'SOCKS5' },
-              ]}
-              value={settings.proxy.type === 'none' ? 'http' : settings.proxy.type}
-              onChange={(type) => updateProxy({ type })}
-              size="sm"
-              className="max-sm:flex-wrap"
-              ariaLabel="Proxy type"
-            />
-          }
-        />
-        {proxy.type === 'pac' && (
+        {proxy.enabled && (
+          <FieldRow
+            label="Type"
+            help="System follows your computer's proxy setting. PAC runs a proxy script. Both choose per address."
+            control={
+              <Select
+                value={proxy.type === 'none' ? 'http' : proxy.type}
+                onValueChange={(type) => updateProxy({ type: type as ProxyType })}
+              >
+                <SelectTrigger aria-label="Proxy type" className={cn('h-8', PROXY_FIELD)}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROXY_TYPES.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
+        {proxy.enabled && proxy.type === 'pac' && (
           <FieldRow
             label="PAC file address"
-            hint="An http:// or https:// address. The file is read again every 10 minutes."
+            help="The file is read again every 10 minutes."
             control={
               <TextField
                 mono
@@ -386,28 +387,26 @@ export function ProxySection() {
                 placeholder="http://proxy.example.com/proxy.pac"
                 value={proxy.pacUrl ?? ''}
                 onChange={(event) => updateProxy({ pacUrl: event.target.value })}
-                disabled={!proxy.enabled}
-                className="w-[260px]"
+                className={PROXY_FIELD}
               />
             }
           />
         )}
-        {manual && (
+        {proxy.enabled && manual && (
           <>
             <FieldRow
               label="Host"
-              hint={hostError && <FieldError>{hostError}</FieldError>}
+              note={hostError && <FieldError>{hostError}</FieldError>}
               control={
                 <TextField
                   mono
                   aria-label="Proxy host"
                   aria-invalid={hostError !== null}
                   placeholder="proxy.example.com"
-                  value={settings.proxy.host}
+                  value={proxy.host}
                   onChange={(event) => updateProxy({ host: event.target.value })}
                   onBlur={settleHost}
-                  disabled={!settings.proxy.enabled}
-                  className="w-[260px]"
+                  className={PROXY_FIELD}
                 />
               }
             />
@@ -415,7 +414,7 @@ export function ProxySection() {
               label="Port"
               control={
                 <Stepper
-                  value={settings.proxy.port}
+                  value={proxy.port}
                   onChange={(value) => updateProxy({ port: value })}
                   min={1}
                   max={65535}
@@ -426,149 +425,117 @@ export function ProxySection() {
           </>
         )}
       </FieldGroup>
-      <FieldGroup label="Authentication">
-        {!proxy.type.startsWith('socks') && (
-          <FieldRow
-            label="Sign-in method"
-            hint={PROXY_SIGN_IN_HINTS[scheme]}
-            control={
-              <ProxySignInMethod
-                value={scheme}
-                onChange={(next) => updateProxyAuth({ scheme: next })}
+      {proxy.enabled && (
+        <>
+          <FieldGroup label="Authentication">
+            {!proxy.type.startsWith('socks') && (
+              <FieldRow
+                label="Sign-in method"
+                help={PROXY_SIGN_IN_HINTS[scheme]}
+                control={
+                  <ProxySignInMethod
+                    value={scheme}
+                    onChange={(next) => updateProxyAuth({ scheme: next })}
+                    className={PROXY_FIELD}
+                  />
+                }
               />
+            )}
+            {needsPassword && (
+              <>
+                <FieldRow
+                  label="Username"
+                  control={
+                    <TextField
+                      mono
+                      aria-label="Proxy username"
+                      placeholder={usesNtlm ? 'DOMAIN\\user' : 'proxy-user'}
+                      value={proxy.auth?.username ?? ''}
+                      onChange={(event) => updateProxyAuth({ username: event.target.value })}
+                      className={PROXY_FIELD}
+                    />
+                  }
+                />
+                <FieldRow
+                  label="Password"
+                  htmlFor="proxy-password"
+                  control={
+                    <SecretInput
+                      id="proxy-password"
+                      value={proxy.auth?.password}
+                      onChange={(password) => updateProxyAuth({ password })}
+                      storageLabel="Proxy password"
+                      // The keychain and external secret buttons go under the field.
+                      className={cn(PROXY_FIELD, '[&>input]:basis-full')}
+                    />
+                  }
+                />
+              </>
+            )}
+          </FieldGroup>
+          <FieldGroup
+            label="Bypass list"
+            help={
+              <>
+                Hosts that skip the proxy. Wildcards such as{' '}
+                <span className="font-mono">*.example.com</span> and ranges such as{' '}
+                <span className="font-mono">10.0.0.0/8</span> work.
+              </>
             }
-          />
-        )}
-        {needsPassword && (
-          <>
-            <FieldRow
-              label="Username"
-              hint="Leave blank for a proxy without a sign-in."
-              control={
+          >
+            <div className="space-y-3 pt-2">
+              {bypassList.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {bypassList.map((host) => (
+                    <Badge
+                      key={host}
+                      variant="mono"
+                      className="gap-1.5 h-7 pl-2.5 pr-1.5 rounded-sp-pill text-sp-11-5 text-sp-text"
+                    >
+                      {host}
+                      <button
+                        type="button"
+                        onClick={() => removeBypassHost(host)}
+                        aria-label={`Remove ${host} from bypass list`}
+                        className={cn(
+                          'inline-flex items-center justify-center w-4 h-4 rounded-full',
+                          'text-sp-muted hover:text-danger transition-colors',
+                          'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+                        )}
+                      >
+                        <X size={11} />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center gap-2">
                 <TextField
                   mono
-                  aria-label="Proxy username"
-                  placeholder="proxy-user"
-                  value={proxy.auth?.username ?? ''}
-                  onChange={(event) => updateProxyAuth({ username: event.target.value })}
-                  disabled={!proxy.enabled}
-                  className="w-[260px]"
+                  placeholder="internal.example.com"
+                  aria-label="Host to bypass"
+                  value={newBypass}
+                  onChange={(event) => {
+                    setNewBypass(event.target.value);
+                    setBypassError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (isKeyPress(event, 'Enter')) {
+                      event.preventDefault();
+                      commitBypass();
+                    }
+                  }}
+                  className="flex-1"
                 />
-              }
-            />
-            <FieldRow
-              label="Password"
-              hint="Stored as a keychain handle on desktop; the renderer never sees the plaintext."
-              // Full width: the keychain and external-secret buttons sit next to the field.
-              stacked
-              control={
-                <SecretInput
-                  value={proxy.auth?.password}
-                  onChange={(password) => updateProxyAuth({ password })}
-                  placeholder="Proxy password"
-                  storageLabel="Proxy password"
-                  disabled={!proxy.enabled}
-                />
-              }
-            />
-          </>
-        )}
-      </FieldGroup>
-      <section className="mt-5">
-        <SectionLabel>Bypass list</SectionLabel>
-        <Floater radius="window" elevation="float" className="p-4 space-y-3">
-          <p className="text-sp-11 text-sp-muted">
-            Hosts that skip the proxy and connect directly. Supports wildcards like{' '}
-            <span className="font-mono">*.example.com</span> and address ranges like{' '}
-            <span className="font-mono">10.0.0.0/8</span>.
-          </p>
-          {bypassList.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {bypassList.map((host) => (
-                <Badge
-                  key={host}
-                  variant="mono"
-                  className="gap-1.5 h-7 pl-2.5 pr-1.5 rounded-sp-pill text-sp-11-5 text-sp-text"
-                >
-                  {host}
-                  <button
-                    type="button"
-                    onClick={() => removeBypassHost(host)}
-                    aria-label={`Remove ${host} from bypass list`}
-                    className={cn(
-                      'inline-flex items-center justify-center w-4 h-4 rounded-full',
-                      'text-sp-muted hover:text-danger transition-colors',
-                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                    )}
-                  >
-                    <X size={11} />
-                  </button>
-                </Badge>
-              ))}
+                <Button variant="outline" onClick={commitBypass} disabled={!newBypass.trim()}>
+                  Add host
+                </Button>
+              </div>
+              {bypassError && <FieldError>{bypassError}</FieldError>}
             </div>
-          )}
-          <div className="flex items-center gap-2">
-            <TextField
-              mono
-              placeholder="internal.example.com"
-              aria-label="Host to bypass"
-              value={newBypass}
-              onChange={(event) => {
-                setNewBypass(event.target.value);
-                setBypassError(null);
-              }}
-              onKeyDown={(event) => {
-                if (isKeyPress(event, 'Enter')) {
-                  event.preventDefault();
-                  commitBypass();
-                }
-              }}
-              className="flex-1"
-            />
-            <ProxyActionButton icon={Plus} onClick={commitBypass} disabled={!newBypass.trim()}>
-              Add
-            </ProxyActionButton>
-          </div>
-          {bypassError && <FieldError>{bypassError}</FieldError>}
-        </Floater>
-      </section>
-    </>
-  );
-}
-
-function FieldError({ children }: { children: string }) {
-  return (
-    <span role="alert" className="block text-sp-11 text-danger">
-      {children}
-    </span>
-  );
-}
-
-function ProxyActionButton({
-  icon: Icon,
-  onClick,
-  disabled,
-  children,
-}: {
-  icon: typeof Plus;
-  onClick: () => void;
-  disabled: boolean;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn text-sp-12 font-medium border',
-        'border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-        'disabled:opacity-50 disabled:cursor-not-allowed'
+          </FieldGroup>
+        </>
       )}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {children}
-    </button>
+    </>
   );
 }

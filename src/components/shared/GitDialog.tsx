@@ -1,30 +1,35 @@
-import {
-  Check,
-  GitBranch as GitBranchIcon,
-  GitCommit as GitCommitIcon,
-  RefreshCw,
-} from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { GitChangeGroup, isUnmerged } from '@/components/shared/GitChangeGroup';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { GitSyncBar } from '@/components/shared/GitSyncBar';
 import { GitUnsavedNotice } from '@/components/shared/GitUnsavedNotice';
 import { GitWaiting } from '@/components/shared/GitWaiting';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useGit } from '@/hooks/useGit';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
+import { plural } from '@/lib/shared/plural';
 import { cn } from '@/lib/shared/utils';
 import { saveUnsavedAt } from '@/store/lib/fileCollectionSave';
+
+/** How each command reads in a message. */
+const DONE = {
+  fetch: 'Fetched',
+  pull: 'Pulled',
+  push: 'Pushed the branch',
+} as const;
+const NAME = {
+  fetch: 'Fetch',
+  pull: 'Pull',
+  push: 'Push',
+  stage: 'Stage',
+  unstage: 'Unstage',
+  discard: 'Discard',
+} as const;
 
 interface GitDialogProps {
   collectionName: string;
@@ -94,6 +99,13 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
   const outsideChanges = status?.outsideChanges ?? 0;
 
+  const toExchange = [
+    status?.ahead ? `${status.ahead} to push` : '',
+    status?.behind ? `${status.behind} to pull` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   const localBranches = branches.filter((b) => !b.isRemote);
   const stagedFiles = changedFiles.filter(
     (file) => file.staged !== '.' && file.staged !== '?' && !isUnmerged(file)
@@ -146,8 +158,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
           ? await unstage(filePaths)
           : await discard(filePaths)
     );
-    if (err) toast.error(`${action} failed: ${err}`);
-    else if (action === 'discard') toast.success('Discarded local change');
+    if (err) toast.error(`${NAME[action]} failed: ${err}`);
+    else if (action === 'discard') toast.success('Discarded the changes');
   };
 
   const handleDiff = async (filePath: string, staged: boolean) => {
@@ -178,8 +190,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     const err = await withBusy(async () =>
       action === 'fetch' ? await fetch() : action === 'pull' ? await pull() : await push()
     );
-    if (err) toast.error(`${action} failed: ${err}`);
-    else toast.success(action === 'push' ? 'Published branch' : `${action} complete`);
+    if (err) toast.error(`${NAME[action]} failed: ${err}`);
+    else toast.success(DONE[action]);
   };
 
   const handleCreateBranch = async () => {
@@ -201,8 +213,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
   const handleInit = async () => {
     const err = await withBusy(() => init());
-    if (err) toast.error(`Init failed: ${err}`);
-    else toast.success('Initialized Git repository');
+    if (err) toast.error(`Git could not be initialized: ${err}`);
+    else toast.success('Git repository initialized');
   };
 
   const handleStartMerge = async () => {
@@ -233,18 +245,13 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl h-[80vh] flex flex-col p-0 gap-0">
+      <DialogContent
+        className="max-w-2xl h-[80vh] flex flex-col p-0 gap-0"
+        aria-describedby={undefined}
+      >
         {/* pr-14 reserves the top-right corner for DialogContent's absolute close button */}
         <DialogHeader className="py-3 pl-4 pr-14 border-b border-sp-line flex-row items-center justify-between space-y-0">
-          <div>
-            <DialogTitle className="font-mono text-sm flex items-center gap-2">
-              <GitBranchIcon className="h-4 w-4" /> {collectionName}
-              {status?.branch && <span className="text-sp-accent">· {status.branch}</span>}
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Local git operations for this collection
-            </DialogDescription>
-          </div>
+          <DialogTitle className="min-w-0 truncate">Git for {collectionName}</DialogTitle>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -256,8 +263,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
           </Button>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-auto p-4 space-y-5">
-          {error && <p className="text-sp-12 text-warning font-mono">{error}</p>}
+        <div className="flex-1 min-h-0 overflow-auto p-4 space-y-6">
+          {error && <p className="text-sp-12 text-warning">{error}</p>}
           <GitWaiting
             directoryPath={activeDirectoryPath}
             reading={!status && !error && !notARepo}
@@ -266,14 +273,9 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
           {notARepo ? (
             /* Directory isn't a git repo yet — offer to initialise it (the local
                "spinup" path; clone-from-remote is deferred). */
-            <section className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-              <GitBranchIcon className="h-8 w-8 text-sp-dim" />
-              <p className="text-sp-12 text-sp-muted font-mono max-w-sm">
-                This collection folder isn’t a Git repository yet. Initialize one to start tracking
-                changes, committing, and branching.
-              </p>
-              <Button variant="outline" size="sm" disabled={busy} onClick={handleInit}>
-                <GitBranchIcon className="h-3.5 w-3.5" />
+            <section className="flex flex-col items-center justify-center gap-3 py-10 text-center text-sp-12 text-sp-muted">
+              <p>This collection folder is not a Git repository yet.</p>
+              <Button disabled={busy} onClick={handleInit}>
                 Initialize Git repository
               </Button>
             </section>
@@ -282,14 +284,10 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
             status && (
               <>
                 {mergeState?.phase === 'blocked' && (
-                  <section className="rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
-                    <div className="text-sp-12 font-medium text-warning">
-                      Finish the active {mergeState.operation} first
-                    </div>
-                    <p className="mt-1 text-sp-11-5 text-sp-muted">
-                      Restura will not alter a merge while another Git operation is active.
-                    </p>
-                  </section>
+                  <p className="rounded-sp-card bg-warning/10 p-3 text-sp-12 text-warning">
+                    Finish the active {mergeState.operation} first. Restura does not change a merge
+                    while another Git operation is active.
+                  </p>
                 )}
 
                 {mergeState?.phase === 'conflicted' && (
@@ -303,21 +301,21 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 )}
 
                 {mergeActive && (
-                  <section className="space-y-2 rounded-sp-btn border border-sp-line p-3">
-                    <div className="sp-label">
-                      {mergeState?.phase === 'ready-to-commit'
-                        ? 'Merge ready to commit'
-                        : 'Merge controls'}
-                    </div>
+                  <section className="space-y-2">
                     {mergeState?.phase === 'ready-to-commit' && (
                       <>
+                        <h3 className="sp-label">Merge ready to commit</h3>
                         <textarea
                           value={mergeMessage}
                           onChange={(event) => setMergeMessage(event.target.value)}
                           aria-label="Merge commit message"
                           rows={2}
-                          className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-field px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                          className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-field px-2.5 py-2 text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                         />
+                      </>
+                    )}
+                    <div className="flex items-center gap-2">
+                      {mergeState?.phase === 'ready-to-commit' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -326,17 +324,29 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         >
                           Commit merge
                         </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setConfirmAbort(true)}
-                      className="ml-2 text-danger hover:bg-danger/10 hover:text-danger"
-                    >
-                      Abort merge
-                    </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setConfirmAbort(true)}
+                        className="text-danger hover:bg-danger/10 hover:text-danger"
+                      >
+                        Abort merge
+                      </Button>
+                    </div>
+                    <InlineConfirm
+                      open={confirmAbort}
+                      onOpenChange={setConfirmAbort}
+                      title="Abort this merge?"
+                      description="The repository goes back to its state before the merge, and every conflict you resolved in it is lost."
+                      confirmText="Abort and discard"
+                      variant="destructive"
+                      onConfirm={() => {
+                        setConfirmAbort(false);
+                        void handleAbortMerge();
+                      }}
+                    />
                   </section>
                 )}
 
@@ -351,44 +361,44 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                   />
                 )}
 
-                <section className="rounded-sp-btn border border-sp-line p-2.5 flex items-center gap-3 text-sp-12 font-mono">
-                  <span className="text-sp-text">{status.branch ?? 'Detached HEAD'}</span>
-                  <span className="text-sp-dim">{currentBranch?.upstream ?? 'No upstream'}</span>
-                  <span className="ml-auto text-sp-muted">
-                    ↑{status?.ahead ?? 0} ↓{status?.behind ?? 0}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || mergeActive}
-                    onClick={() => void handleSync('fetch')}
-                    className="h-6 px-2 text-sp-accent"
-                  >
-                    Fetch
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || mergeActive || !status?.clean}
-                    onClick={() => void handleSync('pull')}
-                    className="h-6 px-2 text-sp-accent"
-                  >
-                    Pull
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || mergeActive}
-                    onClick={() => void handleSync('push')}
-                    className="h-6 px-2 text-sp-accent"
-                  >
-                    Push
-                  </Button>
+                <section className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sp-12">
+                  <span className="font-mono text-sp-text">{status.branch ?? 'Detached HEAD'}</span>
+                  {currentBranch?.upstream ? (
+                    <span className="font-mono text-sp-muted">{currentBranch.upstream}</span>
+                  ) : (
+                    <span className="text-sp-muted">No upstream</span>
+                  )}
+                  {toExchange && <span className="text-sp-muted">{toExchange}</span>}
+                  <div className="ml-auto flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || mergeActive}
+                      onClick={() => void handleSync('fetch')}
+                    >
+                      Fetch
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || mergeActive || !status?.clean}
+                      onClick={() => void handleSync('pull')}
+                    >
+                      Pull
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || mergeActive}
+                      onClick={() => void handleSync('push')}
+                    >
+                      Push
+                    </Button>
+                  </div>
                 </section>
 
-                {/* Changes + commit */}
                 <section className="space-y-2">
-                  <div className="sp-label">Changes ({changedFiles.length})</div>
+                  <h3 className="sp-label">Changes</h3>
                   <GitUnsavedNotice
                     directoryPath={activeDirectoryPath}
                     busy={busy || mergeActive}
@@ -396,19 +406,19 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                   />
                   {outsideChanges > 0 && (
                     <p className="text-sp-12 text-sp-muted">
-                      {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in
-                      this repository. Commit or stash {outsideChanges === 1 ? 'it' : 'them'} with
-                      your Git client before you pull or merge.
+                      {plural(outsideChanges, 'changed file')} elsewhere in this repository. Commit
+                      or stash {outsideChanges === 1 ? 'it' : 'them'} with your Git client before
+                      you pull or merge.
                     </p>
                   )}
                   {mergeActive && changedFiles.length > 0 && (
                     <p className="text-sp-12 text-sp-muted">
-                      Files cannot be unstaged or discarded during a merge: that would drop the
-                      other side’s changes to them. Abort the merge to go back.
+                      Files cannot be unstaged or discarded during a merge, because that would drop
+                      the other side’s changes to them.
                     </p>
                   )}
                   {changedFiles.length === 0 ? (
-                    <p className="text-sp-12 text-sp-dim font-mono">
+                    <p className="text-sp-12 text-sp-muted">
                       {outsideChanges > 0 ? 'No changes in this collection' : 'Working tree clean'}
                     </p>
                   ) : (
@@ -431,13 +441,25 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         onDiff={handleDiff}
                         onDiscard={setDiscardTarget}
                       />
+                      <InlineConfirm
+                        open={discardTarget !== null}
+                        onOpenChange={(value) => !value && setDiscardTarget(null)}
+                        title={`Discard your changes to ${discardTarget}?`}
+                        description="The file goes back to the last commit, or is deleted if it was never committed. This cannot be undone."
+                        confirmText="Discard changes"
+                        variant="destructive"
+                        onConfirm={() => {
+                          if (discardTarget) void handleFileAction('discard', [discardTarget]);
+                          setDiscardTarget(null);
+                        }}
+                      />
                       <textarea
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         aria-label="Commit message"
                         placeholder="Commit message"
                         rows={2}
-                        className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
+                        className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
                       />
                       <Button
                         variant="outline"
@@ -447,9 +469,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         }
                         onClick={handleCommit}
                       >
-                        <GitCommitIcon className="h-3.5 w-3.5" />
-                        Commit index ({stagedFiles.length} file{stagedFiles.length === 1 ? '' : 's'}
-                        )
+                        Commit {plural(stagedFiles.length, 'staged file')}
                       </Button>
                     </>
                   )}
@@ -457,16 +477,15 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
                 {visibleDiff && (
                   <section className="space-y-2">
-                    <div className="sp-label">File diff: {visibleDiff.path}</div>
+                    <h3 className="sp-label">File diff: {visibleDiff.path}</h3>
                     <pre className="max-h-56 overflow-auto rounded-sp-btn border border-sp-line p-2 text-sp-11-5 font-mono whitespace-pre-wrap">
                       {visibleDiff.text}
                     </pre>
                   </section>
                 )}
 
-                {/* Branches */}
                 <section className="space-y-2">
-                  <div className="sp-label">Branches</div>
+                  <h3 className="sp-label">Branches</h3>
                   <div className="rounded-sp-btn border border-sp-line max-h-40 overflow-auto p-1">
                     {localBranches.map((b) => (
                       <Button
@@ -501,7 +520,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       disabled={
                         busy || mergeActive || mergeState?.phase === 'blocked' || !status?.clean
                       }
-                      className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
+                      className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
                     >
                       <option value="">Select branch to merge</option>
                       {mergeBranches.map((branch) => (
@@ -511,7 +530,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       ))}
                     </select>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       disabled={
                         busy ||
@@ -521,7 +540,6 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         !mergeSource
                       }
                       onClick={() => void handleStartMerge()}
-                      className="text-sp-accent"
                     >
                       Merge branch
                     </Button>
@@ -535,58 +553,34 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                     />
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       disabled={busy || mergeActive || !newBranch.trim()}
                       onClick={handleCreateBranch}
-                      className="text-sp-muted"
                     >
-                      Create
+                      Create branch
                     </Button>
                   </div>
                 </section>
 
-                {/* Recent commits */}
-                <section className="space-y-2">
-                  <div className="sp-label">Recent commits</div>
-                  <div className="space-y-1">
-                    {log.map((c) => (
-                      <div key={c.sha} className="flex items-baseline gap-2 text-sp-12">
-                        <span className="font-mono text-sp-dim">{c.abbreviatedSha}</span>
-                        <span className="text-sp-text truncate">{c.subject}</span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                {log.length > 0 && (
+                  <section className="space-y-2">
+                    <h3 className="sp-label">Recent commits</h3>
+                    <div className="space-y-1">
+                      {log.map((c) => (
+                        <div key={c.sha} className="flex items-baseline gap-2 text-sp-12">
+                          <span className="font-mono text-sp-dim">{c.abbreviatedSha}</span>
+                          <span className="text-sp-text truncate">{c.subject}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </>
             )
           )}
         </div>
       </DialogContent>
-      <ConfirmDialog
-        open={discardTarget !== null}
-        onOpenChange={(value) => !value && setDiscardTarget(null)}
-        title="Discard local change?"
-        description="This restores the selected file from the last commit or removes an untracked file. This cannot be undone."
-        confirmText="Discard"
-        variant="destructive"
-        onConfirm={() => {
-          if (discardTarget) void handleFileAction('discard', [discardTarget]);
-          setDiscardTarget(null);
-        }}
-      />
-      <ConfirmDialog
-        open={confirmAbort}
-        onOpenChange={setConfirmAbort}
-        title="Abort merge?"
-        description="This restores the repository to its exact pre-merge state and discards every resolution made during this merge."
-        confirmText="Abort"
-        variant="destructive"
-        onConfirm={() => {
-          setConfirmAbort(false);
-          void handleAbortMerge();
-        }}
-      />
     </Dialog>
   );
 }

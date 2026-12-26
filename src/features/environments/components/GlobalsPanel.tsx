@@ -1,7 +1,8 @@
-import { Download, Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { Floater } from '@/components/ui/spatial';
+import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useVariableFileExport } from '../hooks/useVariableFileExport';
@@ -99,76 +100,72 @@ export function GlobalsPanel() {
     commit(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   return (
-    <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-      <section>
-        <div className="mb-1 flex items-center justify-between">
-          <div className="sp-label">Globals</div>
-          <button
-            type="button"
-            disabled={Object.keys(vars).length === 0}
-            onClick={() => variableExport.exportGlobals(vars)}
-            className="inline-flex items-center gap-1 rounded-sp-chip text-sp-12 text-sp-dim hover:text-sp-accent disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-          >
-            <Download className="h-3 w-3" aria-hidden="true" />
-            Export (Postman)
-          </button>
-        </div>
-        <p className="mb-3 text-sp-12 text-sp-muted">
-          Available to every request as <code className="font-mono">{'{{name}}'}</code>, after the
-          active environment. Scripts read and write them with{' '}
-          <code className="font-mono">pm.globals</code>. Stored as plain values — keep credentials
-          in environment secrets.
-        </p>
-        <Floater radius="panel" elevation="inset" className="p-3 space-y-1.5">
-          {rows.length === 0 && (
-            <p className="py-4 text-center font-mono text-sp-12 text-sp-dim">No globals yet</p>
-          )}
-          {rows.map((row) => {
-            const dup = duplicates.has(row.key.trim());
-            return (
-              <div key={row.id} className="flex items-center gap-2">
-                <input
-                  value={row.key}
-                  onChange={(e) => update(row.id, { key: e.target.value })}
-                  placeholder="name"
-                  aria-label="Global name"
-                  aria-invalid={dup || undefined}
-                  className={cn(inputClass, dup && 'border-warning')}
-                />
-                <input
-                  value={row.value}
-                  onChange={(e) => update(row.id, { value: e.target.value })}
-                  placeholder="value"
-                  aria-label={`Value of ${row.key || 'global'}`}
-                  className={inputClass}
-                />
-                <button
-                  type="button"
-                  onClick={() => commit(rows.filter((r) => r.id !== row.id))}
-                  aria-label={`Remove ${row.key || 'global'}`}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sp-btn text-sp-dim hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            );
-          })}
-          {duplicates.size > 0 && (
-            <p role="alert" className="text-sp-11 text-warning">
-              Duplicate names: {[...duplicates].join(', ')} — the last one wins.
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => setRows([...rows, { id: uuidv4(), key: '', value: '' }])}
-            className="inline-flex items-center gap-1 rounded-sp-chip pt-1 text-sp-12 text-sp-dim hover:text-sp-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-          >
-            <Plus className="h-3 w-3" />
-            Add global
-          </button>
-        </Floater>
-      </section>
-      {variableExport.dialog}
+    <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+      <div className="flex min-h-7 items-center gap-1">
+        <h2 className="text-sp-13 font-semibold text-sp-text">Globals</h2>
+        <HelpTip label="Globals">
+          Every request can use them as <code className="font-mono">{'{{name}}'}</code>. The active
+          environment wins over them. Scripts read and write them with{' '}
+          <code className="font-mono">pm.globals</code>.
+        </HelpTip>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          disabled={Object.keys(vars).length === 0}
+          onClick={() => variableExport.exportGlobals(vars)}
+        >
+          Export (Postman)
+        </Button>
+      </div>
+      {variableExport.secretsStep}
+      <p className="text-sp-12 text-sp-muted">
+        Stored as plain text. Keep credentials in environment secrets.
+      </p>
+      <div className="space-y-1.5">
+        {rows.map((row) => {
+          const dup = duplicates.has(row.key.trim());
+          return (
+            <div key={row.id} className="flex items-center gap-2">
+              <input
+                value={row.key}
+                onChange={(e) => update(row.id, { key: e.target.value })}
+                placeholder="name"
+                aria-label="Global name"
+                aria-invalid={dup || undefined}
+                className={cn(inputClass, dup && 'border-warning')}
+              />
+              <input
+                value={row.value}
+                onChange={(e) => update(row.id, { value: e.target.value })}
+                placeholder="value"
+                aria-label={`Value of ${row.key || 'global'}`}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() => commit(rows.filter((r) => r.id !== row.id))}
+                aria-label={`Remove ${row.key || 'global'}`}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sp-btn text-sp-dim hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
+        {duplicates.size > 0 && (
+          <p role="alert" className="text-sp-12 text-warning">
+            Duplicate names: {[...duplicates].join(', ')}. The last one wins.
+          </p>
+        )}
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setRows([...rows, { id: uuidv4(), key: '', value: '' }])}
+      >
+        Add global
+      </Button>
     </div>
   );
 }

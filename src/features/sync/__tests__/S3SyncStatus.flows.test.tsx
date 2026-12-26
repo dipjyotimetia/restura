@@ -71,7 +71,8 @@ describe('S3SyncStatus', () => {
     h.hasCreds = false;
     render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     expect(screen.getByText(/bkt\/team \(encrypted\)/)).toBeTruthy();
-    expect(screen.getByText(/Not synced yet · credentials needed for this session/)).toBeTruthy();
+    expect(screen.getByText('Not synced yet')).toBeTruthy();
+    expect(screen.getByText('Enter the credentials to sync again.')).toBeTruthy();
   });
 
   it('shows the last sync time and the last error', () => {
@@ -90,7 +91,7 @@ describe('S3SyncStatus', () => {
     fireEvent.click(syncButton());
     await waitFor(() =>
       expect(h.toast.success).toHaveBeenCalledWith(
-        'Synced revision 4. 2 inline secret(s) stayed local.'
+        'Synced revision 4. 2 inline secrets stayed local.'
       )
     );
     h.syncNow.mockResolvedValueOnce({ status: 'synced', revision: 5, redactedCount: 0 });
@@ -105,14 +106,12 @@ describe('S3SyncStatus', () => {
     render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(syncButton());
     await waitFor(() =>
-      expect(h.toast.warning).toHaveBeenCalledWith(
-        '2 file(s) changed on both sides. Resolve below.'
-      )
+      expect(h.toast.warning).toHaveBeenCalledWith('2 files changed on both sides. Resolve below.')
     );
     fireEvent.click(syncButton());
     await waitFor(() =>
       expect(h.toast.warning).toHaveBeenLastCalledWith(
-        '1 item(s) holding local secrets changed remotely. Choose below.'
+        '1 item holding local secrets changed remotely. Choose below.'
       )
     );
   });

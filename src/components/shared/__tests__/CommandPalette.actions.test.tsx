@@ -16,9 +16,9 @@ vi.mock('@/lib/shared/platform', async (orig) => {
   return { ...actual, isElectron: vi.fn(() => false), openExternalUrl: vi.fn() };
 });
 
+import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
-import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
-import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
+import { writeUrlChoice } from '@/hooks/useUrlChoice';
 import { openExternalUrl } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
@@ -86,6 +86,7 @@ beforeEach(() => {
   useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
   useUiStore.setState({ codeGenOpen: false, loadTestOpen: false });
   useConsoleStore.setState({ isExpanded: false });
+  writeUrlChoice('console', null);
   useSettingsStore.getState().updateSettings({ sidebarCollapsed: false });
 });
 
@@ -168,7 +169,21 @@ describe('CommandPalette recent + requests groups', () => {
     expect(rows()).toEqual([expect.stringContaining('Get invoices')]);
   });
 
-  it('flattens collection folders into paths, marks recents, and opens the saved request', async () => {
+  it('leaves a recent request that is still open in a tab to "Open tabs"', () => {
+    const request = httpReq('a');
+    seedHistory([request, httpReq('b')]);
+    useRequestStore.getState().openTab(request);
+    useRequestStore.getState().createNewRequest('http');
+    renderControlled();
+    const names = (group: string) =>
+      within(screen.getByRole('group', { name: group }))
+        .getAllByRole('option')
+        .map((row) => row.textContent);
+    expect(names('Open tabs')).toEqual([expect.stringContaining('Req a')]);
+    expect(names('Recent')).toEqual([expect.stringContaining('Req b')]);
+  });
+
+  it('flattens collection folders into paths, and opens the saved request', async () => {
     const user = setupUser();
     const collection = {
       id: 'col',
@@ -191,7 +206,6 @@ describe('CommandPalette recent + requests groups', () => {
       ],
     } as unknown as Collection;
     useCollectionStore.setState({ collections: [collection] });
-    seedHistory([{ ...httpReq('item-1') }]);
     renderControlled();
 
     const requests = screen.getByRole('group', { name: 'Requests' });
@@ -199,9 +213,7 @@ describe('CommandPalette recent + requests groups', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('List orders');
     expect(rows[0]).toHaveTextContent('Shop / Orders');
-    expect(rows[0]).toHaveTextContent('RECENT');
     expect(rows[1]).toHaveTextContent('gRPC');
-    expect(rows[1]).not.toHaveTextContent('RECENT');
 
     await user.click(rows[0]!);
     const { tabs } = useRequestStore.getState();
@@ -312,19 +324,19 @@ describe('CommandPalette actions', () => {
     expect(reopen).toHaveBeenCalledTimes(1);
   });
 
-  it('toggles the sidebar and the network console', async () => {
+  it('toggles the sidebar and the console', async () => {
     const user = setupUser();
     renderControlled();
     await user.click(option(/toggle sidebar/i));
     expect(useSettingsStore.getState().settings.sidebarCollapsed).toBe(true);
-    await user.click(option(/toggle network console/i));
+    await user.click(option(/toggle console/i));
     expect(useConsoleStore.getState().isExpanded).toBe(true);
   });
 
   it('opens the desktop download page on web', async () => {
     const user = setupUser();
     renderControlled();
-    await user.click(option(/get the desktop app/i));
+    await user.click(option(/download desktop app/i));
     expect(openExternalUrl).toHaveBeenCalledWith(DESKTOP_RELEASES_URL);
   });
 
@@ -435,36 +447,32 @@ describe('CommandPalette new + environments + settings', () => {
     expect(useSettingsStore.getState().settings.density).toBe('compact');
   });
 
-  it('opens shortcuts, environments and the welcome tour', async () => {
+  it('opens shortcuts, environments and the welcome screen', async () => {
     const user = setupUser();
     const onOpenShortcuts = vi.fn();
     const onOpenEnvironments = vi.fn();
-    const tour = vi.fn();
-    window.addEventListener(REPLAY_ONBOARDING_EVENT, tour);
-    renderControlled({ onOpenShortcuts, onOpenEnvironments });
+    const onShowWelcome = vi.fn();
+    renderControlled({ onOpenShortcuts, onOpenEnvironments, onShowWelcome });
     await user.click(option(/keyboard shortcuts/i));
     await user.click(option(/manage environments/i));
-    await user.click(option(/show welcome tour/i));
-    window.removeEventListener(REPLAY_ONBOARDING_EVENT, tour);
+    await user.click(option(/show welcome screen/i));
     expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
     expect(onOpenEnvironments).toHaveBeenCalledTimes(1);
-    expect(tour).toHaveBeenCalledTimes(1);
+    expect(onShowWelcome).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('CommandPalette search + keyboard', () => {
-  it('filters fuzzily, reports the count, and shows a no-match message', async () => {
+  it('filters fuzzily and shows a no-match message', async () => {
     const user = setupUser();
     renderControlled();
     const input = screen.getByRole('combobox');
-    await user.type(input, 'welcome tour');
+    await user.type(input, 'reopen closed');
     expect(screen.getAllByRole('option')).toHaveLength(1);
-    expect(screen.getByText('1 result')).toBeInTheDocument();
     await user.clear(input);
     await user.type(input, 'zzzzqqq');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(screen.getByText(/no matches for/i)).toHaveTextContent('zzzzqqq');
-    expect(screen.getByText('0 results')).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-expanded', 'false');
     expect(input).not.toHaveAttribute('aria-activedescendant');
   });
@@ -555,6 +563,38 @@ describe('CommandPalette search + keyboard', () => {
 });
 
 describe('CommandPalette open tabs', () => {
+  it('says a request was chosen even when its tab is the active one, but not for an action', async () => {
+    const user = setupUser();
+    const request = {
+      id: 'r1',
+      name: 'Get users',
+      type: 'http',
+      method: 'GET',
+      url: 'https://a.dev',
+    };
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'API',
+          items: [{ id: 'i1', name: 'Get users', type: 'request', request }],
+        },
+      ] as never,
+    });
+    useRequestStore.setState({
+      tabs: [{ id: 't1', request, isDirty: false, savedRequestId: 'i1' }] as never,
+      activeTabId: 't1',
+    });
+    const onRequestOpened = vi.fn();
+    renderControlled({ onRequestOpened });
+    await user.click(option(/toggle console/i));
+    expect(onRequestOpened).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('combobox'), 'get users');
+    await user.click(option(/get users/i));
+    expect(onRequestOpened).toHaveBeenCalledOnce();
+    expect(useRequestStore.getState().activeTabId).toBe('t1');
+  });
+
   it('lists other open tabs and switches to the chosen one', async () => {
     const user = setupUser();
     const first = useRequestStore.getState().createNewRequest('http');

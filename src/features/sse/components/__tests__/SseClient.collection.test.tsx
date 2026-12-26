@@ -44,15 +44,6 @@ vi.mock('@/features/auth/components/AuthConfig', () => ({
   ),
 }));
 
-vi.mock('@/components/shared/StreamSplit', () => ({
-  StreamSplit: ({ config, log }: { config: React.ReactNode; log: React.ReactNode }) => (
-    <div>
-      {config}
-      {log}
-    </div>
-  ),
-}));
-
 import { SaveToCollectionDialog } from '@/components/shared/SaveToCollectionDialog';
 import SseClient from '@/features/sse/components/SseClient';
 import { useSseStore } from '@/features/sse/store/useSseStore';
@@ -86,7 +77,7 @@ describe('SseClient ↔ collections', () => {
     await user.click(screen.getByRole('button', { name: 'Add header (0)' }));
     await user.click(screen.getByRole('button', { name: 'Add param (0)' }));
     await user.click(screen.getByRole('button', { name: 'Auth: none' }));
-    await user.click(screen.getByRole('switch', { name: 'Reconnect on resume (Last-Event-ID)' }));
+    await user.click(screen.getByRole('switch', { name: 'Resume after the last event ID' }));
     act(() => {
       useSseStore.getState().appendEvent(useSseStore.getState().activeConnectionId!, {
         event: 'tick',
@@ -104,8 +95,8 @@ describe('SseClient ↔ collections', () => {
     });
 
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Streams');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'Streams');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     expect(savedRequest()).toMatchObject({
       type: 'sse',
@@ -147,7 +138,7 @@ describe('SseClient ↔ collections', () => {
     );
     expect(screen.getByRole('combobox', { name: 'Filter by event name' })).toHaveValue('update');
 
-    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
     expect(manager.connect).toHaveBeenCalledWith(
       expect.any(String),
       'https://saved.example.com/sse?topic=news',

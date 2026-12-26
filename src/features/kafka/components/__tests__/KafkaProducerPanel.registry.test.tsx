@@ -21,7 +21,8 @@ const api = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock('@/lib/shared/platform', () => ({
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
   getElectronAPI: () => ({ kafka: api }),
 }));
 vi.mock('@/components/shared/CodeEditor', () => ({ default: () => null }));
@@ -67,6 +68,10 @@ describe('KafkaProducerPanel — Schema Registry pickers', () => {
     render(
       <Tabs value="produce">
         <KafkaProducerPanel
+          mode="single"
+          onModeChange={noop}
+          recordsJson="[]"
+          onRecordsJsonChange={noop}
           connection={connection}
           updateConnection={noop}
           produceKey=""
@@ -88,14 +93,14 @@ describe('KafkaProducerPanel — Schema Registry pickers', () => {
           produceError={null}
           produceTombstone={false}
           setProduceTombstone={noop}
-          onPublish={noop}
+          onProduce={noop}
           {...setters}
         />
       </Tabs>
     );
 
-    expect(await screen.findByLabelText('Value schema')).toBeVisible();
-    expect(await screen.findByLabelText('Key schema')).toBeVisible();
+    expect(await screen.findByLabelText('Value schema definition')).toBeVisible();
+    expect(await screen.findByLabelText('Key schema definition')).toBeVisible();
     const [valueGenerate, keyGenerate] = screen.getAllByRole('button', {
       name: /Generate example/,
     });

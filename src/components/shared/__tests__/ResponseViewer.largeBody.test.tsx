@@ -81,11 +81,11 @@ describe('ResponseViewer and large bodies', () => {
     expect(shown.value.length).toBeLessThan(3 * MB);
     expect(body.startsWith(shown.value)).toBe(true);
     expect(shown.value.endsWith('},')).toBe(true); // cut after a line
-    expect(screen.getByText(/showing only the first 2 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/^Showing the first 2 MB of/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(shown.value).toBe(body);
     // Formatting would parse all of it at once, so it is not offered here.
-    expect(screen.getByText(/shown unformatted/)).toBeInTheDocument();
+    expect(screen.getByText(/^Not formatted because/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Format anyway' })).toBeNull();
   });
 
@@ -94,7 +94,7 @@ describe('ResponseViewer and large bodies', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     const body = rows(11);
     show({ body });
-    fireEvent.click(screen.getByRole('button', { name: 'Copy response body' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy response' }));
     expect(writeText).toHaveBeenCalledWith(body);
     vi.unstubAllGlobals();
   });
@@ -123,7 +123,7 @@ describe('ResponseViewer and large bodies', () => {
       headers: { 'content-type': 'text/plain' },
       body: 'word\n'.repeat(MB / 2),
     });
-    expect(screen.getByText(/syntax highlighting is off/)).toBeInTheDocument();
+    expect(screen.getByText(/^Not coloured because/)).toBeInTheDocument();
     expect(shown.language).toBe('plaintext');
     first.unmount();
     show({ headers: { 'content-type': 'text/csv' }, body: 'a,b\n'.repeat(3 * MB) });
@@ -146,7 +146,7 @@ describe('ResponseViewer after Send and download', () => {
     expect(screen.getByText('Saved to a file: report.zip (3 MB).')).toBeInTheDocument();
     expect(screen.getByText('/home/me/report.zip')).toBeInTheDocument();
     expect(screen.getByText(/did not run: they need the body/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Copy response body' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy response' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show in folder' }));
     expect(revealDownload).toHaveBeenCalledWith({ requestId: 'q' });
 

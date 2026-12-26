@@ -74,10 +74,12 @@ describe('splitAtCutoff', () => {
 
 describe('filteredEmptyText', () => {
   it('blames the freeze, not the filter, when matches arrived after it', () => {
-    expect(filteredEmptyText('message', 0)).toBe('No messages match the current filter.');
-    expect(filteredEmptyText('event', 1)).toBe('Frozen — 1 new event since. Resume to show it.');
+    expect(filteredEmptyText('message', 0)).toBe('No messages match the current filter');
+    expect(filteredEmptyText('event', 1)).toBe(
+      '1 new event while paused. Resume updates to show it.'
+    );
     expect(filteredEmptyText('message', 3)).toBe(
-      'Frozen — 3 new messages since. Resume to show them.'
+      '3 new messages while paused. Resume updates to show them.'
     );
   });
 });

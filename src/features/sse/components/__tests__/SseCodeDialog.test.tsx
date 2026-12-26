@@ -26,13 +26,13 @@ describe('SSE code generation (O-6)', () => {
       <SseUrlBar
         url="https://stream.example.test/events"
         onUrlChange={vi.fn()}
-        isStreaming={false}
-        isConnecting={false}
-        onStream={vi.fn()}
-        onStop={vi.fn()}
+        status="disconnected"
+        reconnectAttempts={0}
+        onConnect={vi.fn()}
+        onDisconnect={vi.fn()}
         optionCount={0}
-        headersOpen={false}
-        onToggleHeaders={vi.fn()}
+        optionsOpen={false}
+        onToggleOptions={vi.fn()}
         onCode={onCode}
       />
     );

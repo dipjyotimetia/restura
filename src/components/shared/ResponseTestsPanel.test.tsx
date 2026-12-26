@@ -1,11 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ResponseTestsPanel, testsBadge, testsFailed } from './ResponseTestsPanel';
+import { ResponseTestsPanel, testsTab } from './ResponseTestsPanel';
 
 const base = { success: true, logs: [], errors: [], variables: {} };
 
 describe('ResponseTestsPanel', () => {
-  it('shows a how-to empty state when no test script ran', () => {
+  it('says so when no test script ran', () => {
     render(<ResponseTestsPanel result={undefined} />);
     expect(screen.getByText(/No tests ran/)).toBeInTheDocument();
   });
@@ -22,7 +22,7 @@ describe('ResponseTestsPanel', () => {
         }}
       />
     );
-    expect(screen.getByText('1 passed, 1 failed · 2 total')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 failed')).toBeInTheDocument();
     expect(screen.getByLabelText('Passed')).toBeInTheDocument();
     expect(screen.getByLabelText('Failed')).toBeInTheDocument();
     expect(screen.getByText('expected undefined to exist')).toBeInTheDocument();
@@ -40,7 +40,7 @@ describe('ResponseTestsPanel', () => {
         }}
       />
     );
-    expect(screen.getByText('1 passed, 1 skipped · 2 total')).toBeInTheDocument();
+    expect(screen.queryByText(/failed/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Skipped')).toBeInTheDocument();
     expect(screen.getAllByLabelText('Passed')).toHaveLength(1);
   });
@@ -81,25 +81,26 @@ describe('ResponseTestsPanel', () => {
     const logs = screen.getByRole('region', { name: 'Pre-request script logs' });
     expect(logs).toHaveTextContent('signing request');
     expect(logs).not.toHaveTextContent('ReferenceError');
-    expect(screen.getByText('1 passed · 1 total')).toBeInTheDocument();
-    expect(testsBadge({ preRequest, test })).toBe('1/1 · Error');
-    expect(testsBadge({ preRequest })).toBe('Error');
-    expect(testsBadge({ test })).toBe('1/1');
-    expect(testsBadge({})).toBeUndefined();
+    expect(screen.getByLabelText('Passed')).toBeInTheDocument();
+    expect(testsTab({ preRequest, test })).toEqual({ badge: 'Error', badgeFailed: true });
+    expect(testsTab({ preRequest })).toEqual({ badge: 'Error', badgeFailed: true });
+    expect(testsTab({ test })).toEqual({ dot: true, title: 'Tests passed' });
+    expect(testsTab({})).toEqual({});
   });
 });
 
-describe('testsFailed', () => {
+describe('testsTab', () => {
   const result = (over: object) =>
     ({ success: true, tests: [], errors: [], logs: [], ...over }) as never;
 
-  it('is true for a failed test or script, not for a skipped test', () => {
-    expect(testsFailed(null)).toBe(false);
-    expect(testsFailed({ test: result({ tests: [{ name: 'a', passed: true }] }) })).toBe(false);
-    expect(
-      testsFailed({ test: result({ tests: [{ name: 'a', passed: false, skipped: true }] }) })
-    ).toBe(false);
-    expect(testsFailed({ test: result({ tests: [{ name: 'a', passed: false }] }) })).toBe(true);
-    expect(testsFailed({ preRequest: result({ errors: ['boom'] }) })).toBe(true);
+  it('is marked for a failed test or script, not for a skipped test', () => {
+    expect(testsTab(null)).toEqual({});
+    const skipped = { name: 'a', passed: false, skipped: true };
+    expect(testsTab({ test: result({ tests: [skipped] }) }).badgeFailed).toBeUndefined();
+    expect(testsTab({ test: result({ tests: [{ name: 'a', passed: false }, skipped] }) })).toEqual({
+      badge: '1 failed',
+      badgeFailed: true,
+    });
+    expect(testsTab({ preRequest: result({ errors: ['boom'] }) }).badgeFailed).toBe(true);
   });
 });

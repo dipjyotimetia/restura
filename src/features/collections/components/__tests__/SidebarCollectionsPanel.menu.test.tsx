@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -38,6 +38,14 @@ function show(over: Partial<Props> = {}) {
   );
   return props;
 }
+
+it('offers Expand all and Collapse all, except while a search opens every match', () => {
+  show();
+  expect(screen.getByRole('button', { name: 'Collapse all' })).toBeInTheDocument();
+  cleanup();
+  show({ searchQuery: 'pay' });
+  expect(screen.queryByRole('button', { name: /^(Collapse|Expand) all$/ })).toBeNull();
+});
 
 describe('collection menu', () => {
   it('opens with a right click on the collection, for that collection', async () => {

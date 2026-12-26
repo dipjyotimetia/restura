@@ -41,7 +41,7 @@ describe('BatchModeToggle', () => {
     );
     fireEvent.click(screen.getByRole('checkbox', { name: /Batch mode/ }));
     expect(onChange).toHaveBeenCalledWith(true);
-    expect(screen.queryByText(/no batch API/)).toBeNull();
+    expect(screen.queryByText(/no batch mode/)).toBeNull();
     rerender(
       <BatchModeToggle
         checked
@@ -54,7 +54,7 @@ describe('BatchModeToggle', () => {
         onChange={onChange}
       />
     );
-    expect(screen.getByText(/1 selected model has no batch API/)).toBeInTheDocument();
+    expect(screen.getByText(/1 selected model has no batch mode/)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('cannot grade latency');
   });
 });

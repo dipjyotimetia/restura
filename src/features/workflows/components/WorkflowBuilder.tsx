@@ -2,9 +2,9 @@
 
 import { isOwsBindings } from '@shared/ows/bindings';
 import { parseOwsWorkflowJson } from '@shared/ows/workflow-profile';
-import { Check, Maximize2, Minimize2, Play, Redo2, Undo2, Workflow } from 'lucide-react';
+import { Maximize2, Minimize2, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { useUnsavedEditor } from '@/store/lib/unsavedEditors';
-import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
+import { type OwsStoredWorkflow, useWorkflowStore, workflowTitle } from '@/store/useWorkflowStore';
 import { isTextEditingTarget, useUndoable } from '../hooks/useUndoable';
 import { deriveOwsFlowModel, serializeOwsFlowModel } from '../lib/owsFlowMapper';
 import { workflowEditorModelPath } from '../lib/workflowEditorMonaco';
@@ -30,6 +30,9 @@ interface WorkflowBuilderProps {
   onOpenChange: (open: boolean) => void;
   onRun: () => void;
 }
+
+const REQUESTS_ERROR =
+  'The Requests tab must hold {"version": 1, "tasks": {…}} with one saved request per task path.';
 
 function stringify(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -93,7 +96,7 @@ export function WorkflowBuilder({
         const document = parseOwsWorkflowJson(documentSource);
         const bindings = JSON.parse(bindingsSource) as unknown;
         if (!isOwsBindings(bindings)) {
-          throw new Error('Workflow bindings must be a version 1 typed bindings document.');
+          throw new Error(REQUESTS_ERROR);
         }
         flow.reset(deriveOwsFlowModel(document, bindings, layoutDraft));
       }
@@ -101,11 +104,7 @@ export function WorkflowBuilder({
       setActiveTab(nextTab);
     } catch (cause) {
       setSaved(false);
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Fix the current workflow draft before changing tabs.'
-      );
+      setError(cause instanceof Error ? cause.message : 'Fix this tab before opening another.');
     }
   };
 
@@ -117,7 +116,7 @@ export function WorkflowBuilder({
           : (() => {
               const bindings = JSON.parse(bindingsSource) as unknown;
               if (!isOwsBindings(bindings)) {
-                throw new Error('Workflow bindings must be a version 1 typed bindings document.');
+                throw new Error(REQUESTS_ERROR);
               }
               return {
                 document: parseOwsWorkflowJson(documentSource),
@@ -138,7 +137,7 @@ export function WorkflowBuilder({
       setDirty(false);
       return null;
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Invalid workflow artifact.';
+      const message = cause instanceof Error ? cause.message : 'The workflow could not be saved.';
       setSaved(false);
       setError(message);
       return message;
@@ -147,7 +146,7 @@ export function WorkflowBuilder({
 
   useUnsavedEditor(dirty, {
     id: `workflow:${workflow.id}`,
-    name: `Workflow "${workflow.document.document.name}"`,
+    name: `Workflow "${workflowTitle(workflow)}"`,
     save,
     discard: () => setDirty(false),
   });
@@ -190,15 +189,15 @@ export function WorkflowBuilder({
           }
         }}
       >
-        <DialogHeader icon={Workflow}>
-          <DialogTitle>Workflow: {workflow.document.document.name}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>{workflowTitle(workflow)}</DialogTitle>
         </DialogHeader>
         <Tabs value={activeTab} onValueChange={changeTab} className="min-h-0 flex-1 flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <TabsList>
               <TabsTrigger value="graph">Graph</TabsTrigger>
-              <TabsTrigger value="document">Workflow JSON</TabsTrigger>
-              <TabsTrigger value="bindings">Inputs &amp; variables</TabsTrigger>
+              <TabsTrigger value="document">JSON</TabsTrigger>
+              <TabsTrigger value="bindings">Requests</TabsTrigger>
             </TabsList>
             <div className="flex items-center shrink-0 gap-0.5">
               <Button
@@ -250,11 +249,8 @@ export function WorkflowBuilder({
             value="document"
             forceMount
             hidden={activeTab !== 'document'}
-            className="min-h-0 flex-1 space-y-2"
+            className="min-h-0 flex-1"
           >
-            <p className="text-sm text-muted-foreground">
-              Advanced workflow definition. JSON only; the Restura-safe profile is runnable.
-            </p>
             <WorkflowJsonEditor
               ariaLabel="Workflow JSON"
               document="workflow"
@@ -272,14 +268,10 @@ export function WorkflowBuilder({
             value="bindings"
             forceMount
             hidden={activeTab !== 'bindings'}
-            className="min-h-0 flex-1 space-y-2"
+            className="min-h-0 flex-1"
           >
-            <p className="text-sm text-muted-foreground">
-              Values the workflow reads at run time, as typed task-path references. Credentials and
-              executable behavior are rejected.
-            </p>
             <WorkflowJsonEditor
-              ariaLabel="Workflow bindings JSON"
+              ariaLabel="Workflow requests JSON"
               document="bindings"
               modelPath={workflowEditorModelPath(workflow.id, 'bindings')}
               value={bindingsSource}
@@ -308,41 +300,29 @@ export function WorkflowBuilder({
             {error}
           </p>
         )}
-        {saved && (
-          <p className="flex items-center gap-1 text-sm text-success">
-            <Check className="h-4 w-4" /> Saved as a validated workflow.
+        <InlineConfirm
+          open={discardOpen}
+          onOpenChange={setDiscardOpen}
+          title="Discard your unsaved changes to this workflow?"
+          confirmText="Discard changes"
+          variant="destructive"
+          onConfirm={() => {
+            setDirty(false);
+            onOpenChange(false);
+          }}
+        />
+        <DialogFooter className="sm:items-center">
+          <p role="status" className="text-xs text-sp-muted sm:mr-auto">
+            {dirty ? 'Unsaved changes. Save to run.' : saved ? 'Saved' : ''}
           </p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={requestClose}>
-            Close
-          </Button>
           <Button variant="outline" onClick={save}>
-            Validate & save
+            Save workflow
           </Button>
-          <Button
-            disabled={dirty}
-            onClick={onRun}
-            title={dirty ? 'Save changes before running' : undefined}
-          >
-            <Play className="h-4 w-4" />
-            {dirty ? 'Save before running' : 'Run'}
+          <Button disabled={dirty} onClick={onRun}>
+            Run workflow
           </Button>
         </DialogFooter>
       </DialogContent>
-      <ConfirmDialog
-        open={discardOpen}
-        onOpenChange={setDiscardOpen}
-        title="Discard unsaved workflow changes?"
-        description="Your graph, workflow JSON, or bindings edits will be lost."
-        confirmText="Discard changes"
-        variant="destructive"
-        onConfirm={() => {
-          setDiscardOpen(false);
-          setDirty(false);
-          onOpenChange(false);
-        }}
-      />
     </Dialog>
   );
 }

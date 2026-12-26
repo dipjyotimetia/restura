@@ -1,19 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  debounce,
-  formatBytes,
-  formatDate,
-  formatTime,
-  formatUptime,
-  keyValuePairsToRecord,
-} from '../utils';
+import { debounce, formatBytes, formatDate, formatTime, keyValuePairsToRecord } from '../utils';
 
 describe('formatBytes', () => {
-  it('returns "0 Bytes" for 0', () => {
-    expect(formatBytes(0)).toBe('0 Bytes');
+  it('returns "0 B" for 0', () => {
+    expect(formatBytes(0)).toBe('0 B');
   });
   it('formats bytes', () => {
-    expect(formatBytes(512)).toBe('512 Bytes');
+    expect(formatBytes(512)).toBe('512 B');
   });
   it('formats kilobytes', () => {
     expect(formatBytes(1024)).toBe('1 KB');
@@ -29,18 +22,6 @@ describe('formatTime', () => {
   });
   it('shows seconds for values >= 1000', () => {
     expect(formatTime(1500)).toBe('1.50s');
-  });
-});
-
-describe('formatUptime', () => {
-  it('formats seconds only', () => {
-    expect(formatUptime(9_000)).toBe('9s');
-  });
-  it('formats minutes and seconds', () => {
-    expect(formatUptime(5 * 60_000 + 12_000)).toBe('5m 12s');
-  });
-  it('formats hours and minutes', () => {
-    expect(formatUptime(3 * 3_600_000 + 2 * 60_000)).toBe('3h 2m');
   });
 });
 

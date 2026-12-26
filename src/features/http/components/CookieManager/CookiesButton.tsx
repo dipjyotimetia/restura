@@ -1,4 +1,3 @@
-import { Cookie } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useRequestCookies } from '@/features/http/hooks/useRequestCookies';
 import { openCookieManager } from '@/features/http/lib/openCookieManager';
@@ -7,22 +6,18 @@ import { openCookieManager } from '@/features/http/lib/openCookieManager';
 export function CookiesButton() {
   const plan = useRequestCookies();
   const count = plan?.ok ? plan.sent.length : 0;
-  const title =
-    plan?.ok && plan.jarOff
-      ? 'The cookie jar is off for this request'
-      : `${count} stored ${count === 1 ? 'cookie' : 'cookies'} sent with this request`;
+  const off = plan?.ok && plan.jarOff;
   return (
     <Button
       variant="ghost"
       size="sm"
-      className="gap-1.5 text-sp-muted"
-      aria-label={count > 0 ? `Cookies, ${count} sent with this request` : 'Cookies'}
-      title={title}
+      className="h-7 text-sp-muted"
+      aria-label={count > 0 ? `Manage cookies, ${count} sent with this request` : undefined}
+      title={off ? 'Cookies are off for this request' : undefined}
       onClick={openCookieManager}
     >
-      <Cookie aria-hidden />
-      <span className="@max-[620px]:hidden">Cookies</span>
-      {count > 0 && <span className="font-mono text-sp-11 tabular-nums">{count}</span>}
+      Manage cookies
+      {count > 0 && <span className="text-sp-dim">{count} sent</span>}
     </Button>
   );
 }

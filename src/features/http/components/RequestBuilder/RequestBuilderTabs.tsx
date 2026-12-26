@@ -1,7 +1,6 @@
 'use client';
 
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
-import { WandSparkles } from 'lucide-react';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
 import {
@@ -22,14 +21,12 @@ import {
 } from '@/features/http/components/RequestBuilder/PathVariablesTable';
 import RequestSettingsEditor from '@/features/http/components/RequestSettingsEditor';
 import type { useHttpRequestPage } from '@/features/http/hooks/useHttpRequestPage';
-import { bodySize } from '@/features/http/lib/bodySize';
 import { formatJsonBody } from '@/features/http/lib/formatJsonBody';
 import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { cn } from '@/lib/shared/utils';
-import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
-import type { AppSettings, AuthType, BodyType, HttpRequest } from '@/types';
+import type { AppSettings, BodyType, HttpRequest } from '@/types';
 
 type Handlers = ReturnType<typeof useHttpRequestPage>['handlers'];
 type SubTabKey = 'params' | 'headers' | 'body' | 'auth' | 'scripts' | 'settings';
@@ -43,54 +40,16 @@ interface RequestBuilderTabsProps {
   handlers: Handlers;
 }
 
-const AUTH_BADGE: Partial<Record<AuthType, string>> = {
-  bearer: 'Bearer',
-  basic: 'Basic',
-  'api-key': 'API Key',
-  oauth2: 'OAuth 2.0',
-  oauth1: 'OAuth 1.0',
-  'aws-signature': 'AWS',
-  digest: 'Digest',
-  ntlm: 'NTLM',
-  wsse: 'WSSE',
-};
-
-// Short tab badge per configured body type — mirrors AUTH_BADGE so the Body
-// tab signals "a body is set" without opening it. 'none' intentionally omitted.
-const BODY_BADGE: Partial<Record<BodyType, string>> = {
-  json: 'JSON',
-  'form-data': 'Form',
-  'x-www-form-urlencoded': 'Form',
-  graphql: 'GQL',
-  text: 'Raw',
-  xml: 'XML',
-  binary: 'Bin',
-};
-
 const BODY_OPTIONS: ReadonlyArray<{ value: BodyType; label: string }> = [
-  { value: 'none', label: 'none' },
+  { value: 'none', label: 'None' },
   { value: 'json', label: 'JSON' },
-  { value: 'form-data', label: 'form-data' },
-  { value: 'x-www-form-urlencoded', label: 'x-www-form-urlencoded' },
+  { value: 'form-data', label: 'Form data' },
+  { value: 'x-www-form-urlencoded', label: 'URL-encoded' },
   { value: 'graphql', label: 'GraphQL' },
-  { value: 'text', label: 'raw' },
+  { value: 'text', label: 'Text' },
   { value: 'xml', label: 'XML' },
-  { value: 'binary', label: 'binary' },
+  { value: 'binary', label: 'File' },
 ];
-
-const CONTENT_TYPE_FOR: Partial<Record<BodyType, string>> = {
-  json: 'application/json',
-  'form-data': 'multipart/form-data',
-  'x-www-form-urlencoded': 'application/x-www-form-urlencoded',
-  graphql: 'application/json',
-  text: 'text/plain',
-  xml: 'application/xml',
-  binary: 'application/octet-stream',
-};
-
-function contentTypeFor(type: BodyType): string {
-  return CONTENT_TYPE_FOR[type] ?? '—';
-}
 
 /** The value of the request's own enabled Content-Type header, if any (last wins). */
 function userContentType(headers: HttpRequest['headers']): string | undefined {
@@ -103,32 +62,20 @@ function userContentType(headers: HttpRequest['headers']): string | undefined {
   return value;
 }
 
-/** Short tab badge for which script phases are set ("Pre", "Test", "Pre+Test+Vars"). */
-function scriptsBadge(request: HttpRequest): string | undefined {
-  const pre = Boolean(request.preRequestScript?.trim());
-  const test = Boolean(request.testScript?.trim());
-  const parts = [
-    ...(pre ? ['Pre'] : []),
-    ...(test ? ['Test'] : []),
-    ...(hasResponseVariables(request) ? ['Vars'] : []),
-  ];
-  return parts.length > 0 ? parts.join('+') : undefined;
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(2)} MB`;
+function hasScripts(request: HttpRequest): boolean {
+  return Boolean(
+    request.preRequestScript?.trim() || request.testScript?.trim() || hasResponseVariables(request)
+  );
 }
 
 /**
- * Frame around the body editor: one well per view. The empty state sits on the
- * pane itself, and the GraphQL editor frames its own two wells.
+ * The well under the body editor. The empty state sits on the pane itself, and
+ * the GraphQL editor draws its own two wells.
  */
 function bodyFrameClass(type: BodyType): string {
-  if (type === 'none') return 'flex-1 flex flex-col items-center justify-center';
+  if (type === 'none') return 'flex-1 flex items-center justify-center';
   if (type === 'graphql') return '-mx-3 -mt-2';
-  return 'rounded-sp-card border border-sp-line bg-sp-code overflow-hidden';
+  return 'rounded-sp-card bg-sp-code overflow-hidden';
 }
 
 export function RequestBuilderTabs({
@@ -144,88 +91,37 @@ export function RequestBuilderTabs({
   const getVarStatus = useVariableStatus();
 
   const inheritedAuth = useInheritedAuth(request);
-  const scriptBadge = scriptsBadge(request);
+  const scripted = hasScripts(request);
+  const hasBody = request.body.type !== 'none';
+  // An inherited auth still goes out with the request, so mark it too.
+  const hasAuth = request.auth.type !== 'none' || inheritedAuth !== undefined;
   const hasSettingsOverride = request.settings !== undefined;
   const headerContentType = userContentType(request.headers);
-  const tabs = useMemo(() => {
-    // An inherited auth still goes out with the request, so badge it too.
-    const authBadge =
-      AUTH_BADGE[request.auth.type] ??
-      (inheritedAuth
-        ? `↑ ${AUTH_BADGE[inheritedAuth.auth.type] ?? inheritedAuth.auth.type}`
-        : undefined);
-    const bodyBadge = BODY_BADGE[request.body.type];
-    const items: Array<SubTab<SubTabKey>> = [
-      { value: 'params', label: 'Params' },
-      { value: 'headers', label: 'Headers' },
-      { value: 'body', label: 'Body' },
-      { value: 'auth', label: 'Auth' },
-      // Scripts / Settings otherwise give no hint that they change the send.
+  const tabs = useMemo((): Array<SubTab<SubTabKey>> => {
+    return [
+      { value: 'params', label: 'Params', count: paramsCount },
+      { value: 'headers', label: 'Headers', count: headersCount },
+      { value: 'body', label: 'Body', ...(hasBody && { dot: true, title: 'Has a body' }) },
+      { value: 'auth', label: 'Auth', ...(hasAuth && { dot: true, title: 'Uses auth' }) },
       {
         value: 'scripts',
         label: 'Scripts',
-        ...(scriptBadge && { badge: scriptBadge, title: 'This request has scripts' }),
+        ...(scripted && { dot: true, title: 'Has scripts' }),
       },
       {
         value: 'settings',
         label: 'Settings',
-        ...(hasSettingsOverride && {
-          badge: 'Custom',
-          title: 'This request overrides the global settings',
-        }),
+        ...(hasSettingsOverride && { dot: true, title: 'Uses custom settings' }),
       },
     ];
-    if (paramsCount > 0) items[0]!.count = paramsCount;
-    if (headersCount > 0) items[1]!.count = headersCount;
-    if (bodyBadge) items[2]!.badge = bodyBadge;
-    if (authBadge) items[3]!.badge = authBadge;
-    return items;
-  }, [
-    paramsCount,
-    headersCount,
-    request.auth.type,
-    request.body.type,
-    inheritedAuth,
-    scriptBadge,
-    hasSettingsOverride,
-  ]);
-
-  const bodyBytes = useMemo(() => bodySize(request.body), [request.body]);
-
-  const variableList = useMemo(() => {
-    const matches = new Set<string>();
-    const collect = (s?: string) => {
-      if (!s) return;
-      for (const token of findVariableTokens(s)) {
-        if (tokenDisplayStatus(token.name, getVarStatus) !== 'plain') matches.add(token.name);
-      }
-    };
-    collect(request.url);
-    collect(request.body.raw);
-    request.params.forEach((p) => collect(p.value));
-    request.pathVariables?.forEach((p) => collect(p.value));
-    request.headers.forEach((h) => collect(h.value));
-    return Array.from(matches);
-  }, [
-    request.url,
-    request.body.raw,
-    request.params,
-    request.pathVariables,
-    request.headers,
-    getVarStatus,
-  ]);
+  }, [paramsCount, headersCount, hasBody, hasAuth, scripted, hasSettingsOverride]);
 
   const bodyFills = bodyEditorFills(request.body.type);
   const pathVariableRows = usePathVariableRows(request.url, request.pathVariables);
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <SubTabBar<SubTabKey>
-        tabs={tabs}
-        value={activeTab}
-        onChange={onTabChange}
-        right={<CookiesButton />}
-      />
+      <SubTabBar<SubTabKey> tabs={tabs} value={activeTab} onChange={onTabChange} />
 
       <SubTabPanel tabKey={activeTab} className="flex-1 overflow-auto">
         {activeTab === 'params' && (
@@ -274,6 +170,7 @@ export function RequestBuilderTabs({
             source={request.headers}
             onReplaceAll={handlers.replaceHeaders}
             itemLabel="header"
+            footerAction={<CookiesButton />}
             keySuggestions={HEADER_KEY_SUGGESTIONS}
             valueSuggestionsFor={headerValueSuggestionsFor}
             unsentReasonFor={unsentHeaderReason}
@@ -300,40 +197,27 @@ export function RequestBuilderTabs({
                 ariaLabel="Body type"
                 className="max-w-full overflow-x-auto no-scrollbar"
               />
-              <div className="flex items-center gap-3">
-                {request.body.type === 'json' && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 text-sp-11"
-                    disabled={!request.body.raw?.trim()}
-                    onClick={() => {
-                      const formatted = formatJsonBody(request.body.raw ?? '');
-                      if (formatted === null) toast.error('The body isn’t valid JSON');
-                      else handlers.changeBodyContent(formatted);
-                    }}
-                  >
-                    <WandSparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    Beautify
-                  </Button>
-                )}
-                {request.body.type !== 'none' && (
-                  <div
-                    data-testid="body-content-type"
-                    className="flex flex-wrap items-center gap-x-1.5 text-sp-11 text-sp-muted font-mono"
-                    {...(headerContentType && {
-                      title: `Overrides the default ${contentTypeFor(request.body.type)}`,
-                    })}
-                  >
-                    <span className="sp-label whitespace-nowrap">Content-Type</span>
-                    <span className="text-sp-text">
-                      {headerContentType ?? contentTypeFor(request.body.type)}
-                    </span>
-                    {headerContentType && <span className="text-sp-dim">(from header)</span>}
-                  </div>
-                )}
-              </div>
+              {request.body.type === 'json' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!request.body.raw?.trim()}
+                  onClick={() => {
+                    const formatted = formatJsonBody(request.body.raw ?? '');
+                    if (formatted === null) toast.error('The body isn’t valid JSON');
+                    else handlers.changeBodyContent(formatted);
+                  }}
+                >
+                  Format JSON
+                </Button>
+              )}
             </div>
+            {hasBody && headerContentType && (
+              <p data-testid="body-content-type" className="text-sp-12 text-sp-muted">
+                Content-Type set by header:{' '}
+                <span className="font-mono text-sp-text">{headerContentType}</span>
+              </p>
+            )}
 
             <div
               className={cn(
@@ -357,34 +241,6 @@ export function RequestBuilderTabs({
                 onGraphQLVariablesChange={handlers.changeGraphQLVariables}
               />
             </div>
-
-            {(Boolean(bodyBytes) || variableList.length > 0) && (
-              <div className="flex items-center justify-between gap-2 px-1 pt-1">
-                <div className="flex items-center gap-2 text-sp-11 text-sp-muted font-mono tabular-nums">
-                  {bodyBytes !== undefined && <span>{formatBytes(bodyBytes)}</span>}
-                </div>
-                {variableList.length > 0 && (
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <span className="sp-label">Vars</span>
-                    {variableList.map((v) => {
-                      const unresolved = getVarStatus(v) === 'unresolved';
-                      return (
-                        <span
-                          key={v}
-                          className={cn(
-                            'font-mono text-sp-11',
-                            unresolved ? 'sp-variable-unresolved' : 'sp-variable'
-                          )}
-                          title={unresolved ? `Unresolved variable: ${v}` : undefined}
-                        >
-                          {`{{${v}}}`}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
 

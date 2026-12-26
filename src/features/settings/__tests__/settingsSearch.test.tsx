@@ -25,24 +25,24 @@ afterEach(() => {
 
 describe('settings filter', () => {
   it.each([
-    ['web', false],
-    ['desktop', true],
-  ])('finds every setting by the title it shows (%s)', (_name, electron) => {
+    ['web', false, 35],
+    ['desktop', true, 50],
+  ])('finds every setting by the title it shows (%s)', (_name, electron, atLeast) => {
     platform.electron = electron;
-    const { updateSettings, updateProxy } = useSettingsStore.getState();
+    const { updateSettings, updateProxy, updateJudge } = useSettingsStore.getState();
     updateSettings({ followRedirects: true });
-    updateProxy({ type: 'http' });
+    updateProxy({ enabled: true, type: 'http' });
+    updateJudge({ enabled: true });
     let titles = 0;
     for (const { id } of SETTINGS_SECTIONS) {
       render(<SettingsDrawer open onOpenChange={() => undefined} initialSection={id} />);
       const missing = [...document.querySelectorAll('[data-setting-title]')]
-        // Without the "Desktop only" badge some titles carry.
-        .map((el) => (el.querySelector('span')?.firstChild ?? el).textContent ?? '')
+        .map((el) => el.textContent ?? '')
         .filter((title) => ++titles && !find(title).includes(id));
       expect(missing, `${id}: add these to settingsSearch.ts`).toEqual([]);
       cleanup();
     }
-    expect(titles).toBeGreaterThan(50);
+    expect(titles).toBeGreaterThan(atLeast);
   });
 
   it('puts the section that says it in one setting first', () => {

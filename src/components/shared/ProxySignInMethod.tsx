@@ -11,9 +11,12 @@ export const PROXY_SIGN_IN_HINTS: Record<ProxyAuthScheme, string> = {
 export function ProxySignInMethod({
   value = 'basic',
   onChange,
+  className,
 }: {
   value?: ProxyAuthScheme | undefined;
   onChange: (scheme: ProxyAuthScheme) => void;
+  /** A width; the choices then share it equally. */
+  className?: string;
 }) {
   return (
     <Segmented<ProxyAuthScheme>
@@ -26,6 +29,7 @@ export function ProxySignInMethod({
       onChange={onChange}
       size="sm"
       ariaLabel="Proxy sign-in method"
+      {...(className && { className, fullWidth: true })}
     />
   );
 }

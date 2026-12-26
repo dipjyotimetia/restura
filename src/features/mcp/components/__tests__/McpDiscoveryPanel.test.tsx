@@ -27,7 +27,6 @@ function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools']
       onPromptSelect={vi.fn()}
       onReadResource={vi.fn()}
       onClearLog={vi.fn()}
-      onHide={vi.fn()}
       tab={log.length > 0 ? 'log' : 'tools'}
       onTabChange={vi.fn()}
     />
@@ -37,13 +36,13 @@ function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools']
 }
 
 describe('McpDiscoveryPanel (#880, #868)', () => {
-  it('shows display titles (with the programmatic name) and hint badges', () => {
+  it('shows display titles (with the programmatic name) and marks destructive tools', () => {
     renderPanel();
     expect(screen.getByText('Remove everything')).toBeInTheDocument();
     expect(screen.getByText('rm_rf')).toBeInTheDocument();
-    expect(screen.getByText('DESTRUCTIVE')).toBeInTheDocument();
-    expect(screen.getByText('OPEN-WORLD')).toBeInTheDocument();
-    expect(screen.getByText('READ-ONLY')).toBeInTheDocument();
+    expect(screen.getByText('Destructive')).toBeInTheDocument();
+    // The other hints are in the tool's own form.
+    expect(screen.queryByText('Read-only')).toBeNull();
     expect(screen.getAllByText('plain')).toHaveLength(1);
   });
 
@@ -59,7 +58,7 @@ describe('McpDiscoveryPanel (#880, #868)', () => {
     fireEvent.change(filter, { target: { value: 'EVERYTHING' } });
     expect(screen.getByText('rm_rf')).toBeInTheDocument();
     fireEvent.change(filter, { target: { value: 'nope' } });
-    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    expect(screen.getByText('No tools match')).toBeInTheDocument();
   });
 
   it('keeps the filter field while it has text, also when the list gets short', () => {
@@ -70,7 +69,7 @@ describe('McpDiscoveryPanel (#880, #868)', () => {
     const filter = () => screen.queryByRole('searchbox', { name: 'Filter tools' });
     fireEvent.change(filter() as HTMLElement, { target: { value: 'tool-7' } });
     showTools([]);
-    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    expect(screen.getByText('No tools match')).toBeInTheDocument();
     fireEvent.change(filter() as HTMLElement, { target: { value: '' } });
     expect(screen.getByText('plain')).toBeInTheDocument();
     expect(filter()).toBeNull();
@@ -88,14 +87,15 @@ describe('McpDiscoveryPanel (#880, #868)', () => {
       { id: '2', method: 'tools/call:b', error: 'boom', durationMs: 1, timestamp: 2 },
       { id: '3', method: 'tools/call:c', result: {}, durationMs: 1, timestamp: 3 },
     ]);
-    expect(screen.getByText('TOOL ERR')).toBeInTheDocument();
-    expect(screen.getByText('ERR')).toBeInTheDocument();
-    expect(screen.getByText('OK')).toBeInTheDocument();
+    const row = (method: string) => screen.getByText(method).parentElement?.parentElement;
+    expect(row('tools/call:a')).toHaveTextContent('Tool error');
+    expect(row('tools/call:b')).toHaveTextContent('Failed');
+    expect(row('tools/call:c')).not.toHaveTextContent(/error|failed/i);
   });
 });
 
 describe('McpDiscoveryPanel empty states (M11)', () => {
-  function renderEmpty(tab: 'tools' | 'resources' | 'prompts', connected: boolean) {
+  function renderEmpty(props: Partial<PanelProps>) {
     return render(
       <McpDiscoveryPanel
         tools={[]}
@@ -108,23 +108,39 @@ describe('McpDiscoveryPanel empty states (M11)', () => {
         onPromptSelect={vi.fn()}
         onReadResource={vi.fn()}
         onClearLog={vi.fn()}
-        onHide={vi.fn()}
-        tab={tab}
+        tab="tools"
         onTabChange={vi.fn()}
-        connected={connected}
-      />
+        {...props}
+      >
+        <p>The form</p>
+      </McpDiscoveryPanel>
     );
   }
+  const list = () => screen.queryByRole('region', { name: 'Server list' });
 
   it.each([
-    ['tools', 'Connect to a server to list tools.', 'This server exposes no tools.'],
-    ['resources', 'Connect to a server to list resources.', 'This server exposes no resources.'],
-    ['prompts', 'Connect to a server to list prompts.', 'This server exposes no prompts.'],
-  ] as const)('%s: hint depends on connection status', (tab, disconnected, connected) => {
-    const { unmount } = renderEmpty(tab, false);
-    expect(screen.getByText(disconnected)).toBeInTheDocument();
+    ['tools', 'This server has no tools'],
+    ['resources', 'This server has no resources'],
+    ['prompts', 'This server has no prompts'],
+  ] as const)('%s: only a connected server has an empty list', (tab, hint) => {
+    const { unmount } = renderEmpty({ tab, connected: false });
+    expect(list()).toBeNull();
+    expect(screen.getByText('The form')).toBeInTheDocument();
     unmount();
-    renderEmpty(tab, true);
-    expect(screen.getByText(connected)).toBeInTheDocument();
+    renderEmpty({ tab, connected: true });
+    expect(list()).toHaveTextContent(hint);
+  });
+
+  it('marks the open tab, and hides the list for room until a tab is chosen again', () => {
+    const onListOpenChange = vi.fn();
+    const { unmount } = renderEmpty({ connected: true, onListOpenChange });
+    expect(screen.getByRole('tab', { name: 'Tools' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide list' }));
+    expect(onListOpenChange).toHaveBeenLastCalledWith(false);
+    unmount();
+    renderEmpty({ connected: true, listOpen: false, onListOpenChange });
+    expect(list()).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Prompts' }));
+    expect(onListOpenChange).toHaveBeenLastCalledWith(true);
   });
 });

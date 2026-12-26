@@ -1,9 +1,15 @@
 import { useId } from 'react';
 import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
-import { VariableInput } from '@/components/shared/VariableInput';
+import {
+  OPTION_GRID,
+  OptionField,
+  OptionSection,
+  OptionsLock,
+  OptionsPane,
+  OptionToggle,
+} from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -11,9 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Floater } from '@/components/ui/spatial';
-import { Switch } from '@/components/ui/switch';
-import { TabsContent } from '@/components/ui/tabs';
+import { HelpTip } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import type {
   MqttConnection,
@@ -25,7 +29,7 @@ import type {
 } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL } from '@/features/mqtt/store/useMqttStore';
 import { UserPropertiesField } from './MqttUserPropertiesField';
-import { FIELDSET_CARD, FIELDSET_LEGEND, QosSelect } from './mqttUi';
+import { FIELD_CLASS, NumberField, QosField, TextField } from './mqttUi';
 
 type ConnectionPatch = Partial<
   Omit<MqttConnection, 'id' | 'createdAt' | 'messages' | 'subscriptions'>
@@ -38,73 +42,23 @@ const TLS_FILE_LABELS: Record<TlsFileField, string> = {
   keyPath: 'Client key file',
 };
 
-/** DOM id of the broker URL field, so the target bar can focus it. */
-export const MQTT_BROKER_URL_FIELD_ID = 'mqtt-broker-url';
+/** What an empty password field means once a password is in the keychain. */
+const STORED = 'Stored. Leave blank to keep it.';
 
-function optionalNumber(value: string): number | undefined {
-  return value.trim() === '' || Number.isNaN(Number(value)) ? undefined : Number(value);
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-  placeholder = 'optional',
-}: {
-  label: string;
-  value: number | undefined;
-  onChange: (value: number | undefined) => void;
-  placeholder?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs sp-label">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        type="number"
-        min={0}
-        value={value ?? ''}
-        onChange={(event) => onChange(optionalNumber(event.target.value))}
-        placeholder={placeholder}
-        className="h-8 text-xs font-mono"
-      />
-    </div>
-  );
-}
-
-function TextField({
-  label,
-  value,
-  onChange,
-  placeholder = 'optional',
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  placeholder?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs sp-label">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value || undefined)}
-        placeholder={placeholder}
-        className="h-8 text-xs font-mono"
-      />
-    </div>
-  );
+/** How much is set beyond a plain connection, for the Options button. */
+export function mqttOptionsCount({ username, password, tls, lwt }: MqttConnection): number {
+  return [
+    username,
+    password,
+    tls?.caPath || tls?.certPath || tls?.keyPath || tls?.rejectUnauthorized === false,
+    lwt,
+  ].filter(Boolean).length;
 }
 
 interface MqttConnectionFormProps {
   connection: MqttConnection;
+  /** Connected or trying to: the options are shown but locked. */
+  live?: boolean;
   passwordDraft: string;
   passphraseDraft: string;
   onPasswordDraftChange: (value: string) => void;
@@ -120,6 +74,7 @@ interface MqttConnectionFormProps {
 /** Desktop MQTT connection settings. Secret persistence and IPC remain owned by MqttClient. */
 export function MqttConnectionForm({
   connection,
+  live = false,
   passwordDraft,
   passphraseDraft,
   onPasswordDraftChange,
@@ -135,6 +90,7 @@ export function MqttConnectionForm({
   const isTls = /^(mqtts|wss):\/\//i.test(connection.brokerUrl);
   const isV5 = connection.protocolVersion === 5;
   const connectProps = connection.connectProperties ?? {};
+  const authDataStored = connectProps.authenticationData === MQTT_SECRET_SENTINEL;
   const patchConnectProps = (patch: Partial<MqttConnectProperties>): void =>
     onUpdateConnection({ connectProperties: { ...connectProps, ...patch } });
   const patchWillProps = (patch: Partial<MqttWillProperties>): void => {
@@ -146,24 +102,10 @@ export function MqttConnectionForm({
   };
 
   return (
-    <TabsContent value="connection" className="m-0 flex min-h-0 flex-1 flex-col">
-      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <Label htmlFor={fid('name')} className="text-xs sp-label">
-              Connection name
-            </Label>
-            <Input
-              id={fid('name')}
-              value={connection.name}
-              onChange={(event) => onUpdateConnection({ name: event.target.value })}
-              className="h-8 text-xs"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={fid('version')} className="text-xs sp-label">
-              MQTT version
-            </Label>
+    <OptionsPane>
+      <OptionsLock locked={live}>
+        <div className={OPTION_GRID}>
+          <OptionField label="MQTT version" htmlFor={fid('version')}>
             <Select
               value={String(connection.protocolVersion)}
               onValueChange={(value) =>
@@ -178,391 +120,320 @@ export function MqttConnectionForm({
                 <SelectItem value="4">3.1.1</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor={MQTT_BROKER_URL_FIELD_ID} className="text-xs sp-label">
-            Broker URL
-          </Label>
-          <VariableInput
-            id={MQTT_BROKER_URL_FIELD_ID}
-            value={connection.brokerUrl}
-            onValueChange={(brokerUrl) => onUpdateConnection({ brokerUrl })}
-            variableScope="request"
-            placeholder="mqtt://localhost:1883"
-            className="h-8 text-xs font-mono"
-          />
-          <p className="text-sp-11 text-sp-dim">
-            mqtt:// (TCP) · mqtts:// (TLS) · ws://host:8083/mqtt · wss://host/mqtt (MQTT over
-            WebSocket)
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <Label htmlFor={fid('client-id')} className="text-xs sp-label">
-              Client ID
-            </Label>
+          </OptionField>
+          <OptionField label="Client ID" htmlFor={fid('client-id')}>
             <Input
               id={fid('client-id')}
               value={connection.clientId}
               onChange={(event) => onUpdateConnection({ clientId: event.target.value })}
-              placeholder={isV5 && connection.cleanStart ? 'empty = broker assigns' : undefined}
-              className="h-8 text-xs font-mono"
+              placeholder={
+                connection.assignedClientId ??
+                (isV5 && connection.cleanStart ? 'Assigned by the broker' : undefined)
+              }
+              className={FIELD_CLASS}
             />
-            {connection.assignedClientId && (
-              <p className="text-sp-11 text-sp-dim font-mono">
-                Assigned: {connection.assignedClientId}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor={fid('keepalive')} className="text-xs sp-label">
-              Keepalive (seconds)
-            </Label>
-            <DraftNumberInput
-              id={fid('keepalive')}
-              value={connection.keepalive}
-              toSaved={(keepalive) => keepalive}
-              onValueChange={(keepalive) => onUpdateConnection({ keepalive })}
-              className="h-8 text-xs font-mono"
+          </OptionField>
+          <OptionField label="Username" htmlFor={fid('username')}>
+            <Input
+              id={fid('username')}
+              value={connection.username ?? ''}
+              onChange={(event) =>
+                onUpdateConnection({ username: event.target.value || undefined })
+              }
+              className={FIELD_CLASS}
             />
-          </div>
+          </OptionField>
+          <OptionField label="Password" htmlFor={fid('password')}>
+            <Input
+              id={fid('password')}
+              type="password"
+              value={passwordDraft}
+              onChange={(event) => onPasswordDraftChange(event.target.value)}
+              placeholder={connection.password === MQTT_SECRET_SENTINEL ? STORED : undefined}
+              className={FIELD_CLASS}
+            />
+          </OptionField>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-2">
-            <Label htmlFor={fid('timeout')} className="text-xs sp-label">
-              Connect timeout (ms)
-            </Label>
-            <DraftNumberInput
-              id={fid('timeout')}
-              value={connection.connectTimeout}
-              toSaved={(ms) => ms || undefined}
-              onValueChange={(connectTimeout) => onUpdateConnection({ connectTimeout })}
-              className="h-8 text-xs font-mono"
-            />
-          </div>
-          {connection.protocolVersion === 5 && (
-            <div className="space-y-2">
-              <Label htmlFor={fid('session-expiry')} className="text-xs sp-label">
-                Session expiry (s, v5)
-              </Label>
-              <Input
-                id={fid('session-expiry')}
-                type="number"
-                value={connection.sessionExpiryInterval ?? ''}
-                onChange={(event) =>
-                  onUpdateConnection({
-                    sessionExpiryInterval: event.target.value
-                      ? Number(event.target.value)
-                      : undefined,
-                  })
-                }
-                placeholder="optional"
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <Switch
-              id={fid('clean-start')}
-              checked={connection.cleanStart}
-              onCheckedChange={(checked) => onUpdateConnection({ cleanStart: checked })}
-            />
-            <Label htmlFor={fid('clean-start')} className="text-xs">
-              {connection.protocolVersion === 5 ? 'Clean start' : 'Clean session'}
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <Switch
-              id={fid('auto-reconnect')}
-              checked={connection.autoReconnect}
-              onCheckedChange={(checked) => onUpdateConnection({ autoReconnect: checked })}
-            />
-            <Label htmlFor={fid('auto-reconnect')} className="text-xs">
-              Auto-reconnect
-            </Label>
-          </div>
-        </div>
-
-        <fieldset className={FIELDSET_CARD}>
-          <legend className={FIELDSET_LEGEND}>Credentials</legend>
-          <Input
-            aria-label="Username"
-            value={connection.username ?? ''}
-            onChange={(event) => onUpdateConnection({ username: event.target.value || undefined })}
-            placeholder="Username (optional)"
-            className="h-8 text-xs font-mono"
+        <div>
+          <OptionToggle
+            label="Auto-reconnect"
+            checked={connection.autoReconnect}
+            onChange={(autoReconnect) => onUpdateConnection({ autoReconnect })}
           />
-          <Input
-            type="password"
-            aria-label="Password"
-            value={passwordDraft}
-            onChange={(event) => onPasswordDraftChange(event.target.value)}
-            placeholder={
-              connection.password === MQTT_SECRET_SENTINEL
-                ? 'Password (stored — leave blank to keep)'
-                : 'Password (optional)'
-            }
-            className="h-8 text-xs font-mono"
+          <OptionToggle
+            label={isV5 ? 'Clean start' : 'Clean session'}
+            help="On: the broker forgets this client's subscriptions and queued messages from earlier sessions."
+            checked={connection.cleanStart}
+            onChange={(cleanStart) => onUpdateConnection({ cleanStart })}
           />
-        </fieldset>
-
-        {isV5 && (
-          <fieldset className={FIELDSET_CARD}>
-            <legend className={FIELDSET_LEGEND}>CONNECT properties (v5)</legend>
-            <div className="grid grid-cols-3 gap-2">
-              <NumberField
-                label="Receive maximum"
-                value={connectProps.receiveMaximum}
-                onChange={(receiveMaximum) => patchConnectProps({ receiveMaximum })}
-              />
-              <NumberField
-                label="Max packet size"
-                value={connectProps.maximumPacketSize}
-                onChange={(maximumPacketSize) => patchConnectProps({ maximumPacketSize })}
-              />
-              <NumberField
-                label="Topic alias max"
-                value={connectProps.topicAliasMaximum}
-                onChange={(topicAliasMaximum) => patchConnectProps({ topicAliasMaximum })}
-              />
-            </div>
-            <div className="flex items-center gap-6">
-              <div className="flex items-center gap-2">
-                <Switch
-                  id={fid('req-response-info')}
-                  checked={connectProps.requestResponseInformation === true}
-                  onCheckedChange={(checked) =>
-                    patchConnectProps({ requestResponseInformation: checked || undefined })
-                  }
-                />
-                <Label htmlFor={fid('req-response-info')} className="text-xs">
-                  Request response information
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id={fid('req-problem-info')}
-                  checked={connectProps.requestProblemInformation !== false}
-                  onCheckedChange={(checked) =>
-                    patchConnectProps({ requestProblemInformation: checked ? undefined : false })
-                  }
-                />
-                <Label htmlFor={fid('req-problem-info')} className="text-xs">
-                  Request problem information
-                </Label>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <TextField
-                label="Auth method (enhanced auth)"
-                value={connectProps.authenticationMethod}
-                onChange={(authenticationMethod) => patchConnectProps({ authenticationMethod })}
-                placeholder="e.g. SCRAM-SHA-1"
-              />
-              <div className="space-y-1">
-                <Label htmlFor={fid('auth-data')} className="text-xs sp-label">
-                  Auth data
-                </Label>
-                <Input
-                  id={fid('auth-data')}
-                  type="password"
-                  defaultValue=""
-                  onBlur={(event) => {
-                    if (event.target.value) {
-                      onAuthDataCommit?.(event.target.value);
-                      event.target.value = '';
-                    }
-                  }}
-                  placeholder={
-                    connectProps.authenticationData === MQTT_SECRET_SENTINEL
-                      ? 'stored — leave blank to keep'
-                      : 'optional (stored securely)'
-                  }
-                  className="h-8 text-xs font-mono"
-                />
-                {connectProps.authenticationData === MQTT_SECRET_SENTINEL && (
-                  <button
-                    type="button"
-                    className="text-sp-11 text-sp-dim hover:text-danger"
-                    onClick={() => onAuthDataCommit?.('')}
-                  >
-                    Clear stored auth data
-                  </button>
-                )}
-              </div>
-            </div>
-            <UserPropertiesField
-              value={connectProps.userProperties}
-              onChange={(userProperties) => patchConnectProps({ userProperties })}
-            />
-          </fieldset>
-        )}
+        </div>
 
         {isTls && (
-          <fieldset className={FIELDSET_CARD}>
-            <legend className={FIELDSET_LEGEND}>TLS (mqtts / wss)</legend>
-            <p className="text-sp-11 text-sp-dim">
-              Files are read by the desktop app at connect time — key material never enters the UI.
-            </p>
-            {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
-              <div key={field} className="flex gap-2">
+          <OptionSection
+            title="TLS"
+            aside={
+              <HelpTip label="TLS files">
+                The desktop app reads these files when it connects. Their contents are never shown
+                or stored here.
+              </HelpTip>
+            }
+          >
+            <div className={OPTION_GRID}>
+              {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
+                <OptionField key={field} label={TLS_FILE_LABELS[field]} htmlFor={fid(field)}>
+                  <div className="flex gap-2">
+                    <Input
+                      id={fid(field)}
+                      value={connection.tls?.[field] ?? ''}
+                      readOnly
+                      className={FIELD_CLASS}
+                    />
+                    <Button variant="outline" onClick={() => onPickTlsFile(field)}>
+                      Choose file
+                    </Button>
+                  </div>
+                </OptionField>
+              ))}
+              <OptionField label="Key passphrase" htmlFor={fid('passphrase')}>
                 <Input
-                  aria-label={TLS_FILE_LABELS[field]}
-                  value={connection.tls?.[field] ?? ''}
-                  readOnly
-                  placeholder={field}
-                  className="h-8 text-xs font-mono"
+                  id={fid('passphrase')}
+                  type="password"
+                  value={passphraseDraft}
+                  onChange={(event) => onPassphraseDraftChange(event.target.value)}
+                  placeholder={
+                    connection.tls?.passphrase === MQTT_SECRET_SENTINEL ? STORED : undefined
+                  }
+                  className={FIELD_CLASS}
                 />
-                <Button size="sm" variant="secondary" onClick={() => onPickTlsFile(field)}>
-                  Browse
-                </Button>
-              </div>
-            ))}
-            <Input
-              type="password"
-              aria-label="Key passphrase"
-              value={passphraseDraft}
-              onChange={(event) => onPassphraseDraftChange(event.target.value)}
-              placeholder={
-                connection.tls?.passphrase === MQTT_SECRET_SENTINEL
-                  ? 'Key passphrase (stored — leave blank to keep)'
-                  : 'Key passphrase (optional)'
-              }
-              className="h-8 text-xs font-mono"
-            />
-            <div className="flex items-center gap-2">
-              <Switch
-                id={fid('verify-cert')}
-                checked={connection.tls?.rejectUnauthorized !== false}
-                onCheckedChange={(checked) =>
-                  onUpdateTls({ ...(connection.tls ?? {}), rejectUnauthorized: checked })
-                }
-              />
-              <Label htmlFor={fid('verify-cert')} className="text-xs">
-                Verify server certificate
-              </Label>
+              </OptionField>
             </div>
-          </fieldset>
+            <OptionToggle
+              label="Verify server certificate"
+              checked={connection.tls?.rejectUnauthorized !== false}
+              onChange={(rejectUnauthorized) =>
+                onUpdateTls({ ...(connection.tls ?? {}), rejectUnauthorized })
+              }
+            />
+          </OptionSection>
         )}
 
-        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <div className="flex items-center gap-2">
-            <Switch
-              id={fid('lwt')}
-              checked={connection.lwt !== undefined}
-              onCheckedChange={(checked) =>
-                onUpdateLwt(checked ? { topic: '', payload: '', qos: 0, retain: false } : undefined)
-              }
-            />
-            <Label htmlFor={fid('lwt')} className="text-xs sp-label">
-              Last will and testament
-            </Label>
-          </div>
+        <div className="space-y-2">
+          <OptionToggle
+            label="Last will"
+            help="The broker publishes this message if the client disconnects without saying so."
+            checked={connection.lwt !== undefined}
+            onChange={(on) =>
+              onUpdateLwt(on ? { topic: '', payload: '', qos: 0, retain: false } : undefined)
+            }
+          />
           {connection.lwt && (
-            <>
-              <Input
-                aria-label="Will topic"
-                value={connection.lwt.topic}
-                onChange={(event) => onUpdateLwt({ ...connection.lwt!, topic: event.target.value })}
-                placeholder="Will topic"
-                className="h-8 text-xs font-mono"
-              />
-              <Textarea
-                aria-label="Will payload"
-                value={connection.lwt.payload}
-                onChange={(event) =>
-                  onUpdateLwt({ ...connection.lwt!, payload: event.target.value })
-                }
-                placeholder="Will payload"
-                className="font-mono text-xs"
-                rows={2}
-              />
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Label htmlFor={fid('lwt-qos')} className="text-xs">
-                    QoS
-                  </Label>
-                  <QosSelect
-                    id={fid('lwt-qos')}
-                    value={connection.lwt.qos}
-                    onChange={(qos) => onUpdateLwt({ ...connection.lwt!, qos })}
-                    triggerClassName="h-7 w-16 text-xs"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id={fid('lwt-retain')}
-                    checked={connection.lwt.retain}
-                    onCheckedChange={(checked) =>
-                      onUpdateLwt({ ...connection.lwt!, retain: checked })
-                    }
-                  />
-                  <Label htmlFor={fid('lwt-retain')} className="text-xs">
-                    Retain
-                  </Label>
-                </div>
-              </div>
-              {isV5 && (
-                <div className="space-y-2 pt-1">
-                  <p className="text-xs sp-label">Will properties (v5)</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <NumberField
-                      label="Will delay (s)"
-                      value={connection.lwt.properties?.willDelayInterval}
-                      onChange={(willDelayInterval) => patchWillProps({ willDelayInterval })}
-                    />
-                    <NumberField
-                      label="Message expiry (s)"
-                      value={connection.lwt.properties?.messageExpiryInterval}
-                      onChange={(messageExpiryInterval) =>
-                        patchWillProps({ messageExpiryInterval })
-                      }
-                    />
-                    <TextField
-                      label="Content type"
-                      value={connection.lwt.properties?.contentType}
-                      onChange={(contentType) => patchWillProps({ contentType })}
-                    />
-                    <TextField
-                      label="Response topic"
-                      value={connection.lwt.properties?.responseTopic}
-                      onChange={(responseTopic) => patchWillProps({ responseTopic })}
-                    />
-                    <TextField
-                      label="Correlation data"
-                      value={connection.lwt.properties?.correlationData}
-                      onChange={(correlationData) => patchWillProps({ correlationData })}
-                    />
-                    <div className="flex items-end gap-2 pb-1.5">
-                      <Switch
-                        id={fid('lwt-utf8')}
-                        checked={connection.lwt.properties?.payloadFormatIndicator === true}
-                        onCheckedChange={(checked) =>
-                          patchWillProps({ payloadFormatIndicator: checked || undefined })
-                        }
-                      />
-                      <Label htmlFor={fid('lwt-utf8')} className="text-xs">
-                        Payload is UTF-8
-                      </Label>
-                    </div>
-                  </div>
-                  <UserPropertiesField
-                    value={connection.lwt.properties?.userProperties}
-                    onChange={(userProperties) => patchWillProps({ userProperties })}
-                  />
-                </div>
-              )}
-            </>
+            <LastWillFields
+              lwt={connection.lwt}
+              isV5={isV5}
+              onChange={onUpdateLwt}
+              onPatchProperties={patchWillProps}
+            />
           )}
         </div>
-      </Floater>
-    </TabsContent>
+
+        <details>
+          <summary className="cursor-pointer sp-label">Advanced</summary>
+          <div className="space-y-3 pt-3">
+            <div className={OPTION_GRID}>
+              <OptionField label="Connection name" htmlFor={fid('name')}>
+                <Input
+                  id={fid('name')}
+                  value={connection.name}
+                  onChange={(event) => onUpdateConnection({ name: event.target.value })}
+                  className="h-8 text-xs"
+                />
+              </OptionField>
+              <OptionField label="Keepalive (seconds)" htmlFor={fid('keepalive')}>
+                <DraftNumberInput
+                  id={fid('keepalive')}
+                  value={connection.keepalive}
+                  toSaved={(keepalive) => keepalive}
+                  onValueChange={(keepalive) => onUpdateConnection({ keepalive })}
+                  className={FIELD_CLASS}
+                />
+              </OptionField>
+              <OptionField label="Connect timeout (ms)" htmlFor={fid('timeout')}>
+                <DraftNumberInput
+                  id={fid('timeout')}
+                  value={connection.connectTimeout}
+                  toSaved={(ms) => ms || undefined}
+                  onValueChange={(connectTimeout) => onUpdateConnection({ connectTimeout })}
+                  className={FIELD_CLASS}
+                />
+              </OptionField>
+              {isV5 && (
+                <>
+                  <NumberField
+                    label="Session expiry (seconds)"
+                    value={connection.sessionExpiryInterval}
+                    onChange={(sessionExpiryInterval) =>
+                      onUpdateConnection({ sessionExpiryInterval })
+                    }
+                  />
+                  <NumberField
+                    label="Receive maximum"
+                    value={connectProps.receiveMaximum}
+                    onChange={(receiveMaximum) => patchConnectProps({ receiveMaximum })}
+                  />
+                  <NumberField
+                    label="Max packet size"
+                    value={connectProps.maximumPacketSize}
+                    onChange={(maximumPacketSize) => patchConnectProps({ maximumPacketSize })}
+                  />
+                  <NumberField
+                    label="Topic alias max"
+                    value={connectProps.topicAliasMaximum}
+                    onChange={(topicAliasMaximum) => patchConnectProps({ topicAliasMaximum })}
+                  />
+                  <TextField
+                    label="Auth method"
+                    value={connectProps.authenticationMethod}
+                    onChange={(authenticationMethod) => patchConnectProps({ authenticationMethod })}
+                    placeholder="SCRAM-SHA-1"
+                  />
+                  <OptionField label="Auth data" htmlFor={fid('auth-data')}>
+                    <Input
+                      id={fid('auth-data')}
+                      type="password"
+                      defaultValue=""
+                      onBlur={(event) => {
+                        if (event.target.value) {
+                          onAuthDataCommit?.(event.target.value);
+                          event.target.value = '';
+                        }
+                      }}
+                      placeholder={authDataStored ? STORED : undefined}
+                      className={FIELD_CLASS}
+                    />
+                  </OptionField>
+                </>
+              )}
+            </div>
+            {isV5 && (
+              <>
+                {authDataStored && (
+                  <Button variant="outline" size="sm" onClick={() => onAuthDataCommit?.('')}>
+                    Clear stored auth data
+                  </Button>
+                )}
+                <div>
+                  <OptionToggle
+                    label="Request response information"
+                    checked={connectProps.requestResponseInformation === true}
+                    onChange={(on) =>
+                      patchConnectProps({ requestResponseInformation: on || undefined })
+                    }
+                  />
+                  <OptionToggle
+                    label="Request problem information"
+                    checked={connectProps.requestProblemInformation !== false}
+                    onChange={(on) =>
+                      patchConnectProps({ requestProblemInformation: on ? undefined : false })
+                    }
+                  />
+                </div>
+                <UserPropertiesField
+                  value={connectProps.userProperties}
+                  onChange={(userProperties) => patchConnectProps({ userProperties })}
+                />
+              </>
+            )}
+          </div>
+        </details>
+      </OptionsLock>
+    </OptionsPane>
+  );
+}
+
+function LastWillFields({
+  lwt,
+  isV5,
+  onChange,
+  onPatchProperties,
+}: {
+  lwt: MqttLwt;
+  isV5: boolean;
+  onChange: (lwt: MqttLwt) => void;
+  onPatchProperties: (patch: Partial<MqttWillProperties>) => void;
+}) {
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
+  return (
+    <div className="space-y-2">
+      <div className={OPTION_GRID}>
+        <OptionField label="Will topic" htmlFor={fid('topic')}>
+          <Input
+            id={fid('topic')}
+            value={lwt.topic}
+            onChange={(event) => onChange({ ...lwt, topic: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </OptionField>
+        <QosField id={fid('qos')} value={lwt.qos} onChange={(qos) => onChange({ ...lwt, qos })} />
+        <OptionToggle
+          label="Retain"
+          checked={lwt.retain}
+          onChange={(retain) => onChange({ ...lwt, retain })}
+        />
+      </div>
+      <OptionField label="Will payload" htmlFor={fid('payload')}>
+        <Textarea
+          id={fid('payload')}
+          value={lwt.payload}
+          onChange={(event) => onChange({ ...lwt, payload: event.target.value })}
+          className="font-mono text-xs"
+          rows={2}
+        />
+      </OptionField>
+      {isV5 && (
+        <details>
+          <summary className="cursor-pointer sp-label">MQTT 5 will properties</summary>
+          <div className="space-y-2 pt-2">
+            <div className={OPTION_GRID}>
+              <NumberField
+                label="Will delay (s)"
+                value={lwt.properties?.willDelayInterval}
+                onChange={(willDelayInterval) => onPatchProperties({ willDelayInterval })}
+              />
+              <NumberField
+                label="Message expiry (s)"
+                value={lwt.properties?.messageExpiryInterval}
+                onChange={(messageExpiryInterval) => onPatchProperties({ messageExpiryInterval })}
+              />
+              <TextField
+                label="Content type"
+                value={lwt.properties?.contentType}
+                onChange={(contentType) => onPatchProperties({ contentType })}
+              />
+              <TextField
+                label="Response topic"
+                value={lwt.properties?.responseTopic}
+                onChange={(responseTopic) => onPatchProperties({ responseTopic })}
+              />
+              <TextField
+                label="Correlation data"
+                value={lwt.properties?.correlationData}
+                onChange={(correlationData) => onPatchProperties({ correlationData })}
+              />
+            </div>
+            <OptionToggle
+              label="Mark the payload as UTF-8 text"
+              checked={lwt.properties?.payloadFormatIndicator === true}
+              onChange={(on) => onPatchProperties({ payloadFormatIndicator: on || undefined })}
+            />
+            <UserPropertiesField
+              value={lwt.properties?.userProperties}
+              onChange={(userProperties) => onPatchProperties({ userProperties })}
+            />
+          </div>
+        </details>
+      )}
+    </div>
   );
 }

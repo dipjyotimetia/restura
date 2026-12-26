@@ -15,7 +15,6 @@ export interface CellState {
   error?: string;
   promptTokens?: number;
   completionTokens?: number;
-  cacheReadTokens?: number;
   stopReason?: StopReason;
   cost?: number | null;
   /** Tools the model called; shown, and answered by the next follow-up. */
@@ -46,7 +45,6 @@ export function applyCellEvent(
       ...cell,
       promptTokens: ev.usage.promptTokens,
       completionTokens: ev.usage.completionTokens,
-      ...(ev.usage.cacheReadTokens ? { cacheReadTokens: ev.usage.cacheReadTokens } : {}),
       cost,
     };
   }

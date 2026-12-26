@@ -430,7 +430,7 @@ ADR-0043.
 ## Collection sync and share links
 
 Opt-in and off by default (ADR-0047): one **Settings → General → Collection
-sync & sharing** toggle, which the `collections.sync` kill switch can veto.
+sync and sharing** toggle, which the `collections.sync` kill switch can veto.
 
 - **One always-redact path.** Share links and bucket sync upload or encrypt
   only what `prepareCollectionForSync` (`shared/sync/prepare-collection.ts`)

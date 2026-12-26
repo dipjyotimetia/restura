@@ -4,7 +4,7 @@ import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
 /**
  * Pre-flight SSRF guard for Kafka bootstrap brokers. Literal addresses follow
  * the caller's execution policy (the Settings → Security "Allow localhost" and
- * "Allow private / internal IPs" toggles; the handler passes
+ * "Allow private network addresses" toggles; the handler passes
  * `getExecutionPolicy().security`). The default parameter below is permissive
  * only for direct callers such as unit tests. Always rejected:
  *   - cloud metadata literal IPs (169.254.169.254 and friends)

@@ -31,7 +31,7 @@ function fileWithText(name: string, text: string, size = text.length): File {
   return file;
 }
 
-const openDialog = () => fireEvent.click(screen.getByRole('button', { name: /^import$/i }));
+const openDialog = () => fireEvent.click(screen.getByRole('button', { name: 'Import servers' }));
 
 const entry = (patch: Record<string, unknown>) => ({
   key: '0.0',
@@ -77,7 +77,7 @@ describe('McpImportDialog states', () => {
       },
     });
     expect(await screen.findByText('mcp.json')).toBeTruthy();
-    expect(screen.getByText(/streamable-http · https:\/\/a.test\/mcp/)).toBeTruthy();
+    expect(screen.getByText('https://a.test/mcp')).toBeTruthy();
     fireEvent.change(input, { target: { files: [] } });
   });
 
@@ -85,7 +85,7 @@ describe('McpImportDialog states', () => {
     render(<McpImportDialog />);
     openDialog();
     fireEvent.change(await screen.findByLabelText('MCP config JSON'), { target: { value: '{no' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
     expect((await screen.findByRole('alert')).textContent).toBe('File is not valid JSON');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('MCP config JSON')).toBeTruthy();
@@ -109,16 +109,16 @@ describe('McpImportDialog states', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Detect installed apps/ }));
     expect(await screen.findByText('careful')).toBeTruthy();
     expect(screen.getByText('bad entry')).toBeTruthy();
-    expect(screen.getByText('disabled in source')).toBeTruthy();
+    expect(screen.getByText('Turned off in its app')).toBeTruthy();
     expect(screen.getByText('File is not valid JSON')).toBeTruthy();
     expect(screen.getByLabelText('Import off').getAttribute('data-state')).toBe('unchecked');
     expect(screen.getByLabelText('Import broken')).toHaveProperty('disabled', true);
 
     const good = screen.getByLabelText('Import good');
     fireEvent.click(good);
-    expect(screen.getByRole('button', { name: /^Import\s*$/ })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Import servers' })).toHaveProperty('disabled', true);
     fireEvent.click(good);
-    expect(screen.getByRole('button', { name: /Import 1 selected/ })).toHaveProperty(
+    expect(screen.getByRole('button', { name: 'Import 1 server' })).toHaveProperty(
       'disabled',
       false
     );
@@ -148,14 +148,14 @@ describe('McpImportDialog states', () => {
     render(<McpImportDialog />);
     openDialog();
     fireEvent.click(await screen.findByRole('button', { name: /Choose file/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Import 1 selected/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import 1 server' }));
     await waitFor(() =>
       expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('Skipped 1'))
     );
     expect(useCollectionStore.getState().collections).toHaveLength(0);
 
     platform.commit.mockRejectedValueOnce(new Error('expired'));
-    fireEvent.click(screen.getByRole('button', { name: /Import 1 selected/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import 1 server' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
   });
 
@@ -167,7 +167,7 @@ describe('McpImportDialog states', () => {
         value: '{"mcpServers":{"l":{"command":"npx","args":["-y","x"],"env":{"K_TOKEN":"s"}}}}',
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview servers' }));
     expect(await screen.findByText('npx -y x')).toBeTruthy();
   });
 });

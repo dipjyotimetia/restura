@@ -7,7 +7,8 @@ export interface GrpcSubTabItem {
   value: GrpcSubTab;
   label: string;
   count?: number;
-  badge?: string;
+  dot?: boolean;
+  title?: string;
 }
 
 /**
@@ -16,11 +17,11 @@ export interface GrpcSubTabItem {
  */
 export function grpcSubTabs(
   request: GrpcRequest | null | undefined,
+  usesAuth: boolean,
   stream: { count: number; dropped: number }
 ): GrpcSubTabItem[] {
   const metadataCount = request?.metadata.filter((m) => m.enabled).length ?? 0;
   const hasScripts = !!request?.preRequestScript?.trim() || !!request?.testScript?.trim();
-  const authType = request?.auth.type;
   const tabs: GrpcSubTabItem[] = [
     { value: 'message', label: 'Message' },
     {
@@ -31,9 +32,13 @@ export function grpcSubTabs(
     {
       value: 'auth',
       label: 'Auth',
-      ...(authType && authType !== 'none' ? { badge: authType } : {}),
+      ...(usesAuth ? { dot: true, title: 'Uses auth' } : {}),
     },
-    { value: 'scripts', label: 'Scripts', ...(hasScripts ? { badge: 'on' } : {}) },
+    {
+      value: 'scripts',
+      label: 'Scripts',
+      ...(hasScripts ? { dot: true, title: 'Has scripts' } : {}),
+    },
     { value: 'settings', label: 'Settings' },
   ];
   if (stream.count > 0 || stream.dropped > 0) {

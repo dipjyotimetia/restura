@@ -108,7 +108,7 @@ service Health { rpc Ping (google.protobuf.Empty) returns (google.protobuf.Empty
       method: 'SayHello',
     });
     render(<GrpcRequestBuilder />);
-    expect(screen.queryByPlaceholderText(/Service \(e\.g\./)).toBeNull();
+    expect(screen.queryByPlaceholderText(/Service, e\.g\./)).toBeNull();
     expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -142,7 +142,7 @@ describe('GrpcRequestBuilder — web limits, shortcuts, codegen', () => {
     render(<GrpcRequestBuilder />);
     const bidi = screen.getByRole('radio', { name: /Bidi/ });
     expect(bidi).toHaveAttribute('aria-disabled', 'true');
-    expect(bidi.getAttribute('title')).toMatch(/Desktop only/);
+    expect(bidi.getAttribute('title')).toMatch(/desktop app/);
     fireEvent.click(bidi);
     expect(active().methodType).toBe('unary');
   });
@@ -151,7 +151,7 @@ describe('GrpcRequestBuilder — web limits, shortcuts, codegen', () => {
     seed();
     render(<GrpcRequestBuilder />);
     expect(
-      screen.getByText(/native gRPC \(HTTP\/2-only\) server needs the Restura desktop app/)
+      screen.getByText(/native gRPC \(HTTP\/2-only\) server\s+needs the Restura desktop app/)
     ).toBeTruthy();
   });
 
@@ -215,7 +215,6 @@ describe('GrpcInvocationBar', () => {
           cancelStream: vi.fn(),
         }}
         isUrlValid
-        onMethodTypeChange={vi.fn()}
         onUrlChange={vi.fn()}
         onSend={vi.fn()}
         onCancel={vi.fn()}

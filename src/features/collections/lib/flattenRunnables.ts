@@ -128,7 +128,7 @@ export function skippedRunItemsNotice(items: CollectionItem[], folderId?: string
   const subscriptions = requestNamesInScope(items, folderId, isGraphQLSubscriptionRequest).length;
   return [
     presets > 0 &&
-      `${presets} connection preset${presets === 1 ? '' : 's'} (Kafka / MQTT / WebSocket / Socket.IO) skipped (they open in their panel and are not run).`,
+      `${presets} connection preset${presets === 1 ? '' : 's'} (Kafka, MQTT, WebSocket or Socket.IO) skipped (they open in their panel and are not run).`,
     subscriptions > 0 &&
       `${subscriptions} GraphQL subscription${subscriptions === 1 ? '' : 's'} skipped (they keep streaming, so they are not run; open one to subscribe).`,
   ]

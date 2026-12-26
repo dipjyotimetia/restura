@@ -6,7 +6,7 @@ import {
   isKnownHttpMethod,
   KNOWN_HTTP_METHODS,
 } from '@shared/protocol/http-method';
-import { ChevronDown, Code2, Download, Link2, Send } from 'lucide-react';
+import { ChevronDown, Code2, Link2, Send } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
@@ -130,8 +130,8 @@ export function UrlBar({
         className="sp-target-bar flex items-center gap-2 px-2 h-11  min-w-0"
       >
         {/* Method chip + picker — Radix DropdownMenu portals the panel
-            so it escapes the parent Floater's backdrop-filter stacking
-            context (which otherwise traps a locally-positioned dropdown
+            so it is not trapped in the parent Floater's stacking
+            context (a locally-positioned dropdown would sit
             underneath the sibling SubTabBar). */}
         <DropdownMenu.Root open={pickerOpen} onOpenChange={setPickerOpen}>
           <DropdownMenu.Trigger asChild>
@@ -139,7 +139,7 @@ export function UrlBar({
               type="button"
               aria-label={`HTTP method: ${method}`}
               onKeyDown={leaveSendShortcut}
-              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)] rounded-sp-btn shrink-0"
+              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)] rounded-sp-btn shrink-0"
             >
               <MethodChip method={method} hasPicker />
             </button>
@@ -261,7 +261,7 @@ function SendMenu({ disabled, onDownload }: { disabled: boolean; onDownload: () 
         <DropdownMenu.Content
           align="end"
           sideOffset={8}
-          className="z-50 w-64 rounded-sp-card sp-overlay overflow-hidden p-1 data-[state=open]:animate-sp-fade-in"
+          className="z-50 rounded-sp-card sp-overlay overflow-hidden p-1 data-[state=open]:animate-sp-fade-in"
         >
           <DropdownMenu.Item
             onSelect={() => {
@@ -269,15 +269,9 @@ function SendMenu({ disabled, onDownload }: { disabled: boolean; onDownload: () 
               setOpen(false);
               onDownload();
             }}
-            className="flex w-full cursor-default items-start gap-2 rounded-sp-chip px-2 py-1.5 outline-none transition-colors data-[highlighted]:bg-sp-hover"
+            className="cursor-default rounded-sp-chip px-2 py-1.5 text-sp-12 text-sp-text outline-none transition-colors data-[highlighted]:bg-sp-hover"
           >
-            <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block text-sp-12 text-sp-text">Send and download</span>
-              <span className="block text-sp-11 text-sp-dim">
-                Save the response to a file, whatever its size
-              </span>
-            </span>
+            Send and download
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

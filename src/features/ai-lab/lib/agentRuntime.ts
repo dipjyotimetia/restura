@@ -546,7 +546,7 @@ export async function runDesktopAgentSuite(
         kind: grader.kind,
         passed,
         score: verdict.score,
-        detail: `${verdict.label} · ${(verdict.agreement * 100).toFixed(0)}% panel agreement · ${panelDetail}`,
+        detail: `${verdict.label}, ${(verdict.agreement * 100).toFixed(0)}% panel agreement, ${panelDetail}`,
         judgeVotes: votes,
         judgeFailures: failures,
         minimumQuorum: quorum,

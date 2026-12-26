@@ -1,5 +1,4 @@
 import { isDestructiveTool, mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { MousePointerClick, Play, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
@@ -12,7 +11,6 @@ import {
   type McpArgumentField as McpArgumentFieldType,
   mcpNumberRangeError,
 } from '@/features/mcp/components/McpArgumentField';
-import { McpCompletableTextField } from '@/features/mcp/components/McpCompletableTextField';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
 import {
   mergeEditedArguments,
@@ -78,6 +76,10 @@ interface McpInvokeFormProps {
   ) => Promise<string[]>;
   /** The call in flight, owned by the caller so it outlives this form. */
   runningCall?: McpRunningCall;
+  /** Whether there is a session to call. */
+  connected?: boolean;
+  /** Whether the list to choose from is on screen. */
+  listOpen?: boolean;
 }
 
 /** The invocation surface deliberately delegates transport work to the builder-owned client. */
@@ -94,25 +96,32 @@ export function McpInvokeForm({
   onCompletePrompt,
   getResolver,
   runningCall,
+  connected = true,
+  listOpen = true,
 }: McpInvokeFormProps) {
   const ownCall = useMcpRunningCall();
   const live = runningCall ?? ownCall;
-  if (tab === 'tools')
+  const empty = <EmptyMcpInvokeForm tab={tab} connected={connected} listOpen={listOpen} />;
+  if (tab === 'tools' && tool)
     return (
       <InvokeToolForm
         tool={tool}
         live={live}
+        connected={connected}
         onCall={onCall}
         getResolver={getResolver}
         initialArguments={toolArguments}
         onArgumentsChange={onToolArgumentsChange}
       />
     );
-  if (tab === 'prompts')
+  if (tab === 'prompts' && prompt)
     return (
       <InvokePromptForm
+        // Another prompt starts from its own saved arguments.
+        key={prompt.name}
         prompt={prompt}
         live={live}
+        connected={connected}
         onGet={onGet}
         getResolver={getResolver}
         initialArguments={promptArguments}
@@ -120,14 +129,14 @@ export function McpInvokeForm({
         onComplete={onCompletePrompt}
       />
     );
-  if (live.name === null) return <EmptyMcpInvokeForm tab={tab} />;
+  if (live.name === null) return empty;
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 shrink-0">
         <InvokeTitle name={live.name} />
         <InvokeActions live={live} />
       </div>
-      <EmptyMcpInvokeForm tab={tab} />
+      {empty}
     </div>
   );
 }
@@ -209,20 +218,22 @@ function valueToString(value: unknown): string {
 function InvokeToolForm({
   tool,
   live,
+  connected,
   onCall,
   getResolver,
   initialArguments,
   onArgumentsChange,
 }: {
-  tool: McpToolDescriptor | null;
+  tool: McpToolDescriptor;
   live: McpRunningCall;
+  connected: boolean;
   onCall: McpInvokeFormProps['onCall'];
   getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, unknown> | undefined;
   onArgumentsChange?: ((args: Record<string, unknown>) => void) | undefined;
 }) {
-  const fields = useMemo(() => flattenMcpArgumentFields(tool?.inputSchema), [tool]);
-  const forceRaw = needsRawArguments(tool?.inputSchema);
+  const fields = useMemo(() => flattenMcpArgumentFields(tool.inputSchema), [tool]);
+  const forceRaw = needsRawArguments(tool.inputSchema);
   const [values, setValues] = useState<Record<string, string>>({});
   // Raw JSON mode: edit the whole arguments object as JSON (complex/unknown schemas).
   const [rawMode, setRawMode] = useState(false);
@@ -247,10 +258,6 @@ function InvokeToolForm({
     editedFieldsRef.current = new Set();
     setRawMode(false);
     setRawError(null);
-    if (!tool) {
-      setValues({});
-      return;
-    }
     const saved = initialArgumentsRef.current;
     if (isArgumentRecord(saved)) savedArgumentsRef.current = saved;
     const source: unknown = saved ?? generateMcpTemplate(tool.inputSchema);
@@ -314,7 +321,6 @@ function InvokeToolForm({
   };
 
   const handleCall = async () => {
-    if (!tool) return;
     // One scope snapshot per call, so every argument resolves against the same values.
     const resolve = getResolver?.() ?? passThroughMcpResolver;
     if (useRaw) {
@@ -367,32 +373,25 @@ function InvokeToolForm({
     );
   };
 
-  if (!tool) return <EmptyMcpInvokeForm tab="tools" />;
-
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 shrink-0">
         <InvokeTitle name={mcpToolDisplayName(tool)} />
-        <InvokeActions live={live} onInvoke={handleCall} />
+        <InvokeActions live={live} label="Call tool" connected={connected} onInvoke={handleCall} />
       </div>
       <ScrollArea fitWidth className="flex-1 min-h-0">
-        <div className="p-3 space-y-3">
+        <div className="space-y-4 px-3 pb-3">
           <McpToolHintBadges tool={tool} />
           {tool.description && <p className="text-sp-12 text-sp-muted">{tool.description}</p>}
           {!forceRaw && fields.length > 0 && (
-            <div className="flex items-center gap-2 text-sp-11-5 text-sp-muted">
+            <div className="flex items-center gap-2 text-sp-12 text-sp-muted">
               <Switch aria-label="Raw JSON" checked={rawMode} onCheckedChange={toggleRawMode} />
               <span aria-hidden="true">Raw JSON</span>
             </div>
           )}
           {useRaw ? (
             <div className="space-y-1.5">
-              {forceRaw && (
-                <p className="text-sp-11-5 text-sp-muted">
-                  This tool&rsquo;s schema doesn&rsquo;t list argument fields. Enter the arguments
-                  as a JSON object (leave <code>{'{}'}</code> for none).
-                </p>
-              )}
+              {forceRaw && <p className="sp-label">Arguments as a JSON object</p>}
               <CodeEditorFrame gutter={false} className="min-h-[120px]">
                 <textarea
                   aria-label="Arguments (JSON)"
@@ -415,7 +414,7 @@ function InvokeToolForm({
               )}
             </div>
           ) : fields.length === 0 ? (
-            <div className="text-sp-12 text-sp-muted">This tool takes no arguments.</div>
+            <p className="text-sp-12 text-sp-muted">This tool takes no arguments.</p>
           ) : (
             fields.map((field) => (
               <McpArgumentField
@@ -443,9 +442,9 @@ function InvokeToolForm({
         onOpenChange={(open) => {
           if (!open) setPendingArgs(null);
         }}
-        title={`Invoke destructive tool "${mcpToolDisplayName(tool)}"?`}
-        description="This server marks the tool as destructive (it may modify or delete data). Hints come from the server and are not verified. Continue only if you trust this server."
-        confirmText="Invoke"
+        title={`Call destructive tool "${mcpToolDisplayName(tool)}"?`}
+        description="The server marks this tool as destructive: it may change or delete data. Restura does not verify what the server says. Continue only if you trust it."
+        confirmText="Call tool"
         variant="destructive"
         onConfirm={() => {
           const call = pendingArgs;
@@ -460,30 +459,24 @@ function InvokeToolForm({
 function InvokePromptForm({
   prompt,
   live,
+  connected,
   onGet,
   getResolver,
   initialArguments,
   onArgumentsChange,
   onComplete,
 }: {
-  prompt: McpPromptDescriptor | null;
+  prompt: McpPromptDescriptor;
   live: McpRunningCall;
+  connected: boolean;
   onGet: McpInvokeFormProps['onGet'];
   getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, string> | undefined;
   onArgumentsChange?: ((args: Record<string, string>) => void) | undefined;
   onComplete?: McpInvokeFormProps['onCompletePrompt'] | undefined;
 }) {
-  const [args, setArgs] = useState<Record<string, string>>({});
-  const initialArgumentsRef = useRef(initialArguments);
-  initialArgumentsRef.current = initialArguments;
+  const [args, setArgs] = useState<Record<string, string>>(initialArguments ?? {});
 
-  const promptName = prompt?.name;
-  useEffect(() => {
-    setArgs(promptName !== undefined ? (initialArgumentsRef.current ?? {}) : {});
-  }, [promptName]);
-
-  if (!prompt) return <EmptyMcpInvokeForm tab="prompts" />;
   const fields = prompt.arguments ?? [];
 
   const handleGet = () => {
@@ -496,56 +489,41 @@ function InvokePromptForm({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 shrink-0">
         <InvokeTitle name={prompt.name} />
-        <InvokeActions live={live} onInvoke={handleGet} />
+        <InvokeActions live={live} label="Get prompt" connected={connected} onInvoke={handleGet} />
       </div>
       <ScrollArea fitWidth className="flex-1 min-h-0">
-        <div className="p-3 space-y-3">
+        <div className="space-y-4 px-3 pb-3">
           {prompt.description && <p className="text-sp-12 text-sp-muted">{prompt.description}</p>}
           {fields.length === 0 ? (
             <div className="text-sp-12 text-sp-muted">This prompt takes no arguments.</div>
           ) : (
             fields.map((argument) => (
-              <div key={argument.name} className="space-y-1.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono font-bold text-sp-12 text-sp-text">
-                    {argument.name}
-                  </span>
-                  <span className="font-mono text-sp-11 text-sp-dim">string</span>
-                  {argument.required && (
-                    <span
-                      className="inline-flex items-center px-1.5 h-4 rounded-sp-chip font-mono font-bold text-sp-9"
-                      style={{
-                        color: 'var(--color-danger)',
-                        background: 'color-mix(in srgb, var(--color-danger) 14%, transparent)',
-                      }}
-                    >
-                      REQUIRED
-                    </span>
-                  )}
-                </div>
-                {argument.description && (
-                  <div className="text-sp-11-5 text-sp-muted">{argument.description}</div>
-                )}
-                <McpCompletableTextField
-                  label={argument.name}
-                  value={args[argument.name] ?? ''}
-                  onChange={(value) => {
-                    const next = { ...args, [argument.name]: value };
-                    setArgs(next);
-                    onArgumentsChange?.(next);
-                  }}
-                  complete={
-                    onComplete
-                      ? (value) => {
-                          const { [argument.name]: _self, ...context } = args;
-                          return onComplete(prompt.name, { name: argument.name, value }, context);
-                        }
-                      : undefined
-                  }
-                />
-              </div>
+              <McpArgumentField
+                key={argument.name}
+                field={{
+                  name: argument.name,
+                  type: 'string',
+                  required: argument.required === true,
+                  isComplex: false,
+                  ...(argument.description ? { description: argument.description } : {}),
+                }}
+                value={args[argument.name] ?? ''}
+                onChange={(value) => {
+                  const next = { ...args, [argument.name]: value };
+                  setArgs(next);
+                  onArgumentsChange?.(next);
+                }}
+                {...(onComplete
+                  ? {
+                      complete: (value: string) => {
+                        const { [argument.name]: _self, ...context } = args;
+                        return onComplete(prompt.name, { name: argument.name, value }, context);
+                      },
+                    }
+                  : {})}
+              />
             ))
           )}
         </div>
@@ -554,32 +532,36 @@ function InvokePromptForm({
   );
 }
 
-/** Cancel for the call in flight, plus Invoke where there is a form to send. */
-function InvokeActions({ live, onInvoke }: { live: McpRunningCall; onInvoke?: () => void }) {
+/** Cancel for the call in flight, plus the call itself where there is a form to send. */
+function InvokeActions({
+  live,
+  label,
+  connected = false,
+  onInvoke,
+}: {
+  live: McpRunningCall;
+  label?: string;
+  connected?: boolean;
+  onInvoke?: () => void;
+}) {
   const running = live.name !== null;
   return (
     <div className="flex items-center gap-1.5 shrink-0">
       {running && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={live.cancel}
-          className="h-7 px-3 text-sp-12 rounded-sp-btn"
-        >
-          <X className="h-3.5 w-3.5" />
+        <Button variant="outline" size="sm" onClick={live.cancel}>
           Cancel
         </Button>
       )}
       {onInvoke && (
+        // Connect is the one filled button until there is a session to call.
         <Button
-          variant="outline"
+          variant={connected ? 'default' : 'outline'}
           size="sm"
           onClick={onInvoke}
+          disabled={!connected}
           loading={running}
-          className="h-7 px-3 text-sp-12 rounded-sp-btn"
         >
-          <Play className="h-3.5 w-3.5" />
-          Invoke
+          {label}
         </Button>
       )}
     </div>
@@ -588,26 +570,27 @@ function InvokeActions({ live, onInvoke }: { live: McpRunningCall; onInvoke?: ()
 
 function InvokeTitle({ name }: { name: string }) {
   return (
-    <div className="min-w-0 flex items-center gap-2">
-      <span className="font-mono font-semibold text-sp-13 text-sp-text truncate">{name}</span>
-    </div>
+    <span className="min-w-0 truncate font-mono font-semibold text-sp-13 text-sp-text">{name}</span>
   );
 }
 
-function EmptyMcpInvokeForm({ tab }: { tab: McpInvokeTab }) {
-  const hint =
-    tab === 'resources'
-      ? 'Select a resource from the list and press Read'
-      : tab === 'templates'
-        ? 'Select a resource template to fill in its parameters'
-        : tab === 'log'
-          ? 'The latest call appears in the Result panel'
-          : tab === 'events'
-            ? 'Server notifications stream into the Events list'
-            : 'Choose a tool or prompt from the catalog';
+function EmptyMcpInvokeForm({
+  tab,
+  connected,
+  listOpen,
+}: {
+  tab: McpInvokeTab;
+  connected: boolean;
+  listOpen: boolean;
+}) {
+  if (!connected) {
+    const noun = tab === 'resources' || tab === 'prompts' ? tab : 'tools';
+    return <LogEmpty>Connect to a server to list its {noun}</LogEmpty>;
+  }
+  if (!listOpen) return <LogEmpty>Show the list to choose a tool or prompt</LogEmpty>;
   return (
-    <LogEmpty icon={<MousePointerClick className="h-4 w-4 text-sp-muted" aria-hidden="true" />}>
-      {hint}
+    <LogEmpty>
+      {tab === 'resources' ? 'Choose a resource to read' : 'Choose a tool or prompt'}
     </LogEmpty>
   );
 }

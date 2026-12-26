@@ -19,7 +19,7 @@ describe('untrustedUrlTransform', () => {
 describe('MarkdownPreview', () => {
   it('shows a placeholder for blank source', () => {
     render(<MarkdownPreview source={'  \n '} />);
-    expect(screen.getByText('Nothing to preview yet.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing to preview')).toBeInTheDocument();
   });
 
   it('trusted: renders links in a new tab and images as images', () => {

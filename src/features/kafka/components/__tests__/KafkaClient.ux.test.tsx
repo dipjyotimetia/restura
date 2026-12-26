@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import type { KafkaConnection } from '../../store/useKafkaStore';
 import { useKafkaStore } from '../../store/useKafkaStore';
 import KafkaClient from '../KafkaClient';
@@ -17,6 +16,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../hooks/useKafkaConnection', () => ({
   useKafkaConnection: () => ({
     isDesktop: true,
+    activeTabId: 'tab-1',
+    ensureConnectionForTab: vi.fn(),
     activeConnectionId: mocks.connection?.id ?? null,
     connection: mocks.connection,
     removeConnection: mocks.removeConnection,
@@ -46,9 +47,12 @@ function Panel({ id }: { id: string }) {
   const [paused, setPaused] = useState(false);
   const conn = useKafkaStore((s) => s.connections[id]) as KafkaConnection;
   return (
-    <Tabs defaultValue="messages">
-      <KafkaMessagesPanel connection={conn} paused={paused} onPausedChange={setPaused} />
-    </Tabs>
+    <KafkaMessagesPanel
+      connection={conn}
+      paused={paused}
+      onPausedChange={setPaused}
+      compose={null}
+    />
   );
 }
 
@@ -90,6 +94,18 @@ describe('KafkaClient connection bar', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Broker unreachable');
   });
 
+  it('connects on Ctrl+Enter while disconnected, and only then', () => {
+    const conn = makeConnection();
+    mocks.connection = conn;
+    const { rerender } = render(<KafkaClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    expect(mocks.connect).toHaveBeenCalledOnce();
+    mocks.connection = { ...conn, status: 'connected' };
+    rerender(<KafkaClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    expect(mocks.connect).toHaveBeenCalledOnce();
+  });
+
   it('disables Connect while connecting (S3)', () => {
     const conn = makeConnection();
     mocks.connection = { ...conn, status: 'connecting' };
@@ -103,7 +119,7 @@ describe('KafkaClient connection bar', () => {
     render(<KafkaClient />);
     fireEvent.click(screen.getByRole('button', { name: 'Delete connection' }));
     expect(mocks.removeConnection).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete connection' }));
     await waitFor(() => expect(mocks.removeConnection).toHaveBeenCalledWith(conn.id));
     expect(mocks.disconnect).toHaveBeenCalled();
   });
@@ -116,7 +132,7 @@ describe('KafkaMessagesPanel', () => {
       useKafkaStore.getState().addMessage(conn.id, record('first'));
     });
     render(<Panel id={conn.id} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     act(() => {
       useKafkaStore
         .getState()
@@ -127,7 +143,7 @@ describe('KafkaMessagesPanel', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: 'zzz' },
     });
-    expect(screen.getByText('No messages match the current filter.')).toBeTruthy();
+    expect(screen.getByText('No messages match the current filter')).toBeTruthy();
   });
 
   it('reports messages dropped by the cap and labels its controls (S8, S9)', () => {
@@ -139,7 +155,9 @@ describe('KafkaMessagesPanel', () => {
       );
     });
     render(<Panel id={conn.id} />);
-    expect(screen.getByText('Showing last 1,000 — 1 older dropped')).toBeTruthy();
+    expect(
+      screen.getByText('Showing the last 1,000 messages. Older ones removed: 1.')
+    ).toBeTruthy();
     expect(screen.getByRole('log', { name: 'Kafka messages' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Filter messages' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear messages' }));

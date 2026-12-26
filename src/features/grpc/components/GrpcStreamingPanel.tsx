@@ -1,4 +1,3 @@
-import { ArrowDown, ArrowUp, Play, Send, Square, StopCircle } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { LogEmpty, LogTag } from '@/components/shared/messageLog/LogParts';
@@ -9,7 +8,6 @@ import {
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
-import { ConnectionBadge } from '@/components/ui/spatial';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { createActiveRequestTextResolver } from '@/lib/shared/activeRequestScopes';
 import { formatClockTime } from '@/lib/shared/console-format';
@@ -202,7 +200,7 @@ export function GrpcStreamingPanel({
         return;
       }
       handleRef.current = handle;
-      runFrame('system', `stream opened — ${request.methodType}`);
+      runFrame('system', `stream opened: ${request.methodType}`);
 
       void (async () => {
         try {
@@ -221,7 +219,7 @@ export function GrpcStreamingPanel({
           const statusName = GrpcStatusCodeName[final.status as GrpcStatusCode] ?? 'UNKNOWN';
           recordStream(startedAt, received, final.status, final.statusMessage || statusName);
           if (final.status === 0) {
-            runFrame('system', 'stream completed — OK');
+            runFrame('system', 'stream completed: OK');
             if (isCurrent()) setStatus((cur) => (cur === 'error' ? cur : 'closed'));
           } else if (run.cancelled && final.status === GrpcStatusCode_CANCELLED) {
             // The user pressed Cancel: CANCELLED is the expected clean close.
@@ -230,12 +228,12 @@ export function GrpcStreamingPanel({
           } else {
             // A non-OK trailer is a failed call, not a clean close.
             const description = describeGrpcFinalStatus(final.status, final.statusMessage);
-            runFrame('system', `stream closed — ${description}`, true);
+            runFrame('system', `stream closed: ${description}`, true);
             fail(description);
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Stream failed';
-          runFrame('system', `stream error — ${message}`, true);
+          runFrame('system', `stream error: ${message}`, true);
           mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
           fail(message);
         }
@@ -243,7 +241,7 @@ export function GrpcStreamingPanel({
     } catch (err) {
       if (run.cancelled) return;
       const message = err instanceof Error ? err.message : 'Failed to start stream';
-      runFrame('system', `stream error — ${message}`, true);
+      runFrame('system', `stream error: ${message}`, true);
       mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
       fail(message);
     }
@@ -293,75 +291,40 @@ export function GrpcStreamingPanel({
     };
   }, []);
 
-  const statusLabel =
-    status === 'streaming'
-      ? 'Streaming'
-      : status === 'awaiting-response'
-        ? 'Awaiting response'
-        : status === 'error'
-          ? 'Error'
-          : status === 'closed'
-            ? 'Closed'
-            : 'Idle';
-
   const streaming = status === 'streaming' || status === 'awaiting-response';
   // `awaiting-response` only applies to client-streaming — after closeSend()
   // outbound is finished, but the call is still alive waiting for the single
   // server response. So we only accept new sends while the stream is active.
   const sendAllowed = status === 'streaming' && !sendEnded;
-  const inboundCount = frames.filter((f) => f.direction === 'in').length;
-  const outboundCount = frames.filter((f) => f.direction === 'out').length;
 
   return (
     <div className="flex flex-col h-full" aria-label="gRPC streaming panel">
-      <div className="flex items-center gap-3 border-b border-sp-line px-3 min-h-10 py-1.5 text-sp-12">
-        <ConnectionBadge
-          tone={streaming ? 'success' : status === 'error' ? 'danger' : 'neutral'}
-          label={statusLabel}
-        />
-        <span
-          className="text-sp-muted inline-flex items-center gap-1"
-          aria-label="received message count"
-        >
-          <ArrowDown className="size-3" />
-          {inboundCount}
-        </span>
-        {interactive && (
-          <span
-            className="text-sp-muted inline-flex items-center gap-1"
-            aria-label="sent message count"
-          >
-            <ArrowUp className="size-3" />
-            {outboundCount}
+      <div className="flex min-h-10 items-center gap-3 px-3 py-1.5 text-sp-12">
+        {streaming ? (
+          <Button size="sm" variant="outline" onClick={cancel}>
+            Cancel stream
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" onClick={start}>
+            Start stream
+          </Button>
+        )}
+        {status === 'awaiting-response' && (
+          <span role="status" className="text-sp-muted">
+            Waiting for the server's response
           </span>
-        )}
-        <div className="flex-1" />
-        {!streaming && (
-          <Button size="sm" variant="default" onClick={start} aria-label="start stream">
-            <Play className="size-4" />
-            <span className="ml-1">Start</span>
-          </Button>
-        )}
-        {streaming && (
-          <Button size="sm" variant="destructive" onClick={cancel} aria-label="cancel stream">
-            <Square className="size-4" />
-            <span className="ml-1">Cancel</span>
-          </Button>
         )}
       </div>
 
       {interactive && streaming && (
         <div className="border-b border-sp-line px-3 py-2.5 space-y-2">
           <label className="sp-label" htmlFor="streaming-message-input">
-            Outbound message
-            {clientStream && sendEnded && (
-              <span className="ml-2">— send closed, waiting for server reply</span>
-            )}
+            Message
           </label>
           <textarea
             id="streaming-message-input"
             aria-label="Streaming message JSON"
-            className="block w-full font-mono text-sp-12 border border-sp-line rounded-sp-card px-3 py-2 resize-none bg-sp-code min-h-[60px] disabled:opacity-50"
+            className="block w-full font-mono text-sp-12 rounded-sp-card px-3 py-2 resize-none bg-sp-code min-h-[60px] disabled:opacity-50"
             value={outboundDraft}
             onChange={(e) => setOutboundDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -382,25 +345,11 @@ export function GrpcStreamingPanel({
             </p>
           )}
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={send}
-              disabled={!sendAllowed}
-              aria-label="send message"
-            >
-              <Send className="size-3 mr-1" />
-              Send
+            <Button size="sm" variant="outline" onClick={send} disabled={!sendAllowed}>
+              Send message
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={end}
-              disabled={!sendAllowed}
-              aria-label="end outbound stream"
-            >
-              <StopCircle className="size-3 mr-1" />
-              {clientStream ? 'Done sending' : 'End'}
+            <Button size="sm" variant="ghost" onClick={end} disabled={!sendAllowed}>
+              Finish sending
             </Button>
           </div>
         </div>
@@ -428,19 +377,13 @@ export function GrpcStreamingPanel({
         <div
           ref={stick.ref}
           onScroll={stick.onScroll}
-          className="h-full overflow-y-auto p-3 font-mono text-sp-12 space-y-2"
+          className="h-full overflow-y-auto p-3 text-sp-12 space-y-2"
         >
           {dropped > 0 && <StreamDroppedNotice dropped={dropped} />}
           {frames.length > 0 && visibleFrames.length === 0 && (
             <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
           )}
-          {frames.length === 0 && status !== 'error' && (
-            <LogEmpty>
-              {interactive
-                ? 'No frames yet. Click Start, then send a message.'
-                : 'No messages yet. Click Start.'}
-            </LogEmpty>
-          )}
+          {frames.length === 0 && status !== 'error' && <LogEmpty>No messages yet</LogEmpty>}
           <LogRows items={visibleFrames} Row={GrpcFrameRow} rowHeight={80} className="space-y-2" />
           {error && (
             <div role="alert" className="rounded-sp-btn bg-danger/10 px-3 py-2 text-sp-text">
@@ -464,9 +407,9 @@ const GrpcFrameRow = memo(function GrpcFrameRow({ item: frame }: LogRowProps<Fra
     >
       <div className="mb-1.5 flex items-center gap-2 text-sp-11 text-sp-muted">
         <LogTag color={outbound ? 'var(--color-proto-ws)' : 'var(--color-success)'}>
-          {outbound ? '→ tx' : '← rx'}
+          {outbound ? 'Sent' : 'Received'}
         </LogTag>
-        <span>{`${outbound ? 'Sent' : 'Received'} #${frame.seq}`}</span>
+        <span className="tabular-nums">{frame.seq}</span>
         <time dateTime={new Date(frame.timestamp).toISOString()} className="ml-auto tabular-nums">
           {formatClockTime(frame.timestamp)}
         </time>
@@ -488,7 +431,7 @@ function FrameBody({ body }: { body: string }) {
     collapsible && !expanded ? body.split('\n').slice(0, COLLAPSE_LINES).join('\n') : body;
   return (
     <>
-      <pre className="whitespace-pre-wrap break-all">
+      <pre className="whitespace-pre-wrap break-all font-mono">
         {shown}
         {collapsible && !expanded && <span className="text-sp-muted">{'\n…'}</span>}
       </pre>

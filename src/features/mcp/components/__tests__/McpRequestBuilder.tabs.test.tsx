@@ -27,8 +27,9 @@ function openTab(url: string): string {
 const show = (tabId: string) => act(() => useRequestStore.setState({ activeTabId: tabId }));
 
 async function saveRoot(uri: string) {
-  const panel = screen.getByRole('button', { name: /^Roots/ });
-  if (panel.getAttribute('aria-expanded') === 'false') fireEvent.click(panel);
+  const options = screen.getByRole('button', { name: /^Options/ });
+  if (options.getAttribute('aria-expanded') === 'false') fireEvent.click(options);
+  fireEvent.click(screen.getByRole('tab', { name: /^Roots/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
   fireEvent.change(screen.getByLabelText('Root 1 URI'), { target: { value: uri } });
   fireEvent.click(screen.getByRole('button', { name: 'Save roots' }));
@@ -79,9 +80,8 @@ describe('MCP tabs', () => {
     await screen.findByRole('button', { name: 'Disconnect' });
     expect(rootsAtConnect()).toEqual([{ uri: 'file:///home/me/private' }]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(await screen.findByText(/answer for the first tab/)).toBeInTheDocument();
     const firstConnection = useMcpStore.getState().connectionByTabId[first] ?? '';
     act(() =>
@@ -119,10 +119,9 @@ describe('MCP tabs', () => {
     render(<McpRequestBuilder />);
     await showWithTools(second);
     await showWithTools(first);
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     const filter = () => screen.getByRole('searchbox', { name: 'Filter tools' });
     fireEvent.change(filter(), { target: { value: 'nothing' } });
-    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    expect(screen.getByText('No tools match')).toBeInTheDocument();
     await showWithTools(second);
     expect(filter()).toHaveValue('');
     expect(screen.getByText('tool-3')).toBeInTheDocument();
@@ -175,10 +174,9 @@ it('keeps Cancel while a call runs and another catalog tab is open', async () =>
   render(<McpRequestBuilder />);
   fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
   await screen.findByRole('button', { name: 'Disconnect' });
-  fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
   fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
   bridge.mcp.request.mockImplementation(() => new Promise(() => undefined));
-  fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
 
   fireEvent.click(screen.getByRole('tab', { name: /Events/ }));
   expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();

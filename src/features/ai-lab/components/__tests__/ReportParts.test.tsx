@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiLabReportEnvelope } from '../../run-engine/reportEnvelope';
 import type { Dataset, EvalRun } from '../../types';
 import { ReportMatrix } from '../ReportMatrix';
 import { ReportRunList } from '../ReportRunList';
 import {
-  judgeStats,
+  judgeCriteria,
   labelForModel,
   type ModelStats,
   ReportSummary,
@@ -39,7 +39,6 @@ const RUN: EvalRun = {
           passed: true,
           score: 1,
           detail: 'complete',
-          variance: 0.04,
           perCriterion: [
             { name: 'Correctness', score: 1, pass: true, reasoning: 'yes' },
             { name: 'Style', score: 0, pass: false, reasoning: 'no' },
@@ -154,14 +153,10 @@ describe('report components', () => {
         expect.objectContaining({ key: 'provider-c:model-c', total: 0, passed: 0, passRate: 0 }),
       ])
     );
-    expect(judgeStats(runWithOnlyUnevaluatedModel)).toEqual({
-      judged: 2,
-      avgVariance: 0.04,
-      criteria: [
-        { name: 'Correctness', passed: 1, total: 1 },
-        { name: 'Style', passed: 0, total: 1 },
-      ],
-    });
+    expect(judgeCriteria(runWithOnlyUnevaluatedModel)).toEqual([
+      { name: 'Correctness', passed: 1, total: 1 },
+      { name: 'Style', passed: 0, total: 1 },
+    ]);
   });
 
   it('marks batched models instead of reporting a 0ms latency', () => {
@@ -180,14 +175,12 @@ describe('report components', () => {
         run={batched}
         stats={stats}
         previousStatsByKey={new Map()}
-        judge={{ judged: 0, avgVariance: null, criteria: [] }}
+        criteria={[]}
         hasPreviousRun={false}
-        onExport={vi.fn()}
-        onDelete={vi.fn()}
       />
     );
-    expect(screen.getAllByText('batched')).toHaveLength(2);
-    expect(screen.getByText(/batch mode/)).toBeVisible();
+    expect(screen.getAllByText('Batch mode')).toHaveLength(2);
+    expect(screen.queryByText('0ms')).not.toBeInTheDocument();
     cleanup();
   });
 
@@ -222,21 +215,23 @@ describe('report components', () => {
         run={RUN}
         stats={STATS}
         previousStatsByKey={new Map()}
-        judge={{ judged: 0, avgVariance: null, criteria: [] }}
+        criteria={[]}
         splits={splits}
         hasPreviousRun={false}
-        onExport={vi.fn()}
-        onDelete={vi.fn()}
       />
     );
-    expect(screen.getByRole('table', { name: 'Pass rate by split' })).toBeVisible();
-    expect(screen.getByText('100% (1/1)')).toBeVisible();
-    expect(screen.getByText(/Train up with test flat/)).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: 'Train' })).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: /^Test/ })).toBeVisible();
+    // Model A: all of the run, nothing scored in train, one of one in test.
+    const cells = within(screen.getByRole('row', { name: /^Alpha/ })).getAllByRole('cell');
+    expect(cells.slice(1, 4).map((cell) => cell.textContent)).toEqual([
+      '100% (2/2)',
+      'Not scored',
+      '100% (1/1)',
+    ]);
   });
 
-  it('renders report actions, deltas, costs, judge criteria, and the previous-run explanation', () => {
-    const onExport = vi.fn();
-    const onDelete = vi.fn();
+  it('renders actions, deltas, costs and judge criteria', () => {
     render(
       <ReportSummary
         run={RUN}
@@ -248,38 +243,32 @@ describe('report components', () => {
             ['provider-c:model-c', { ...STATS[2]! }],
           ])
         }
-        judge={{
-          judged: 2,
-          avgVariance: 0.125,
-          criteria: [
-            { name: 'Correctness', passed: 1, total: 1 },
-            { name: 'Style', passed: 0, total: 1 },
-            { name: 'Completeness', passed: 1, total: 2 },
-          ],
-        }}
+        criteria={[
+          { name: 'Correctness', passed: 1, total: 1 },
+          { name: 'Style', passed: 0, total: 1 },
+          { name: 'Completeness', passed: 1, total: 2 },
+        ]}
         hasPreviousRun
-        onExport={onExport}
-        onDelete={onDelete}
+        actions={<button type="button">Export</button>}
       >
         <p>Case matrix</p>
       </ReportSummary>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /csv/i }));
-    fireEvent.click(screen.getByRole('button', { name: /json/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'MD' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
-
-    expect(onExport).toHaveBeenCalledWith('csv');
-    expect(onExport).toHaveBeenCalledWith('json');
-    expect(onExport).toHaveBeenCalledWith('md');
-    expect(onDelete).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
     expect(screen.getByText('$1.2346')).toBeInTheDocument();
-    expect(screen.getByText('free')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThan(1);
-    expect(screen.getByText('Avg variance')).toBeInTheDocument();
+    expect(screen.getByText('Free')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Since last run' })).toBeInTheDocument();
+    const change = (model: RegExp) =>
+      within(screen.getByRole('row', { name: model })).getAllByRole('cell')[2]?.textContent;
+    expect(change(/^Alpha/)).toBe('Up50%');
+    expect(change(/^Beta/)).toBe('Down50%');
+    expect(change(/^Gamma/)).toBe('No change');
+    expect(change(/^Delta/)).toBe('');
+    expect(screen.getByText('Style').nextSibling).toHaveClass('text-destructive');
+    expect(screen.getByText('Completeness').nextSibling).toHaveTextContent('50% (1/2)');
     expect(screen.getByText('Case matrix')).toBeInTheDocument();
-    expect(screen.getByText(/Δ compares against the previous run/i)).toBeInTheDocument();
   });
 
   it('shows the case matrix fallback labels, result details, and selection controls', () => {
@@ -294,18 +283,41 @@ describe('report components', () => {
       />
     );
 
-    expect(screen.getAllByText(/Case 1 — region=au/)).toHaveLength(2);
-    expect(screen.getByText(/Case 2 \(case-b\)/)).toBeInTheDocument();
-    expect(screen.getByText('HTTP 201 · 12ms')).toBeInTheDocument();
+    const first = screen.getByRole('button', { name: /^Case 1\s*region=au/ });
+    const second = screen.getByRole('button', { name: /^Case 2\s*case-b/ });
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('HTTP 201')).toBeInTheDocument();
+    expect(screen.getByText('12ms')).toBeInTheDocument();
     expect(screen.getByText('accepted')).toBeInTheDocument();
-    expect(screen.getByText('(empty)')).toBeInTheDocument();
+    expect(screen.getByText('Empty')).toBeInTheDocument();
     expect(screen.getByText('complete')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByText(/Case 1 — region=au/)[0]!);
-    fireEvent.click(screen.getByText(/Case 2 \(case-b\)/));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear case selection' }));
+    fireEvent.click(first);
+    fireEvent.click(second);
     expect(onDrillCaseChange).toHaveBeenNthCalledWith(1, null);
     expect(onDrillCaseChange).toHaveBeenNthCalledWith(2, 'case-b');
-    expect(onDrillCaseChange).toHaveBeenNthCalledWith(3, null);
+  });
+
+  it('puts cases with a failure first and caps the rest', () => {
+    const cells = Array.from({ length: 30 }, (_, i) => ({
+      ...RUN.cells[0]!,
+      caseId: `c${i}`,
+      passed: i !== 29,
+    }));
+    render(
+      <ReportMatrix
+        run={{ ...RUN, cells }}
+        stats={STATS.slice(0, 1)}
+        drillCaseId={null}
+        onDrillCaseChange={vi.fn()}
+      />
+    );
+    const names = () => screen.getAllByRole('button', { name: /^Case/ }).map((b) => b.textContent);
+    expect(names()).toHaveLength(25);
+    expect(names()[0]).toContain('Case 30');
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (5 left)' }));
+    expect(names()).toHaveLength(30);
   });
 
   it('does not render an empty matrix and distinguishes selected eval and agent-suite reports', () => {
@@ -358,9 +370,13 @@ describe('report components', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /agent report/i }));
-    expect(screen.getAllByText('3/4')).toHaveLength(2);
-    expect(screen.getByText('1/2')).toBeInTheDocument();
-    expect(screen.getByText(/Agent suite/)).toBeInTheDocument();
+    // Only the run that failed says so.
+    expect(screen.getByRole('button', { name: /agent report/i })).toHaveTextContent('Failed');
+    expect(screen.getAllByText('Failed')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Eval report/ })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
     expect(onSelect).toHaveBeenCalledWith('agent-report');
   });
 
@@ -370,20 +386,14 @@ describe('report components', () => {
         run={{ ...RUN, datasetName: undefined }}
         stats={[]}
         previousStatsByKey={new Map()}
-        judge={{
-          judged: 1,
-          avgVariance: null,
-          criteria: [{ name: 'No samples', passed: 0, total: 0 }],
-        }}
+        criteria={[{ name: 'No samples', passed: 0, total: 0 }]}
         hasPreviousRun={false}
-        onExport={vi.fn()}
-        onDelete={vi.fn()}
       />
     );
 
     expect(screen.queryByText('Checkout cases')).not.toBeInTheDocument();
     expect(screen.getByText('No samples')).toBeInTheDocument();
-    expect(screen.queryByText('Avg variance')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Δ compares against the previous run/i)).not.toBeInTheDocument();
+    expect(screen.getByText('No samples').nextSibling).not.toHaveClass('text-destructive');
+    expect(screen.queryByText('Since last run')).not.toBeInTheDocument();
   });
 });

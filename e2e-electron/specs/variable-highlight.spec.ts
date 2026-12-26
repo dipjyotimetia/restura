@@ -23,12 +23,17 @@ test.describe('Desktop variable highlighting', () => {
     const manage = page.getByRole('menuitem', { name: 'Manage environments…' });
     await expect(envDialog.or(manage)).toBeVisible();
     if (await manage.isVisible()) await manage.click();
-    await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
+    await envDialog.getByRole('button', { name: 'New environment', exact: true }).click();
+    const envName = envDialog.getByRole('textbox', { name: 'Environment name' });
+    await envName.fill('Local');
+    await envName.press('Enter');
     await envDialog.getByRole('button', { name: 'Add variable' }).click();
     await envDialog.getByPlaceholder('Variable name').last().fill('baseUrl');
     await envDialog.getByPlaceholder('Variable value').last().fill(servers.http.url);
-    await envDialog.getByRole('button', { name: 'Set as active' }).click();
-    await envDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    // The first environment made is active already.
+    const setActive = envDialog.getByRole('button', { name: 'Set as active' });
+    if (await setActive.isVisible()) await setActive.click();
+    await envDialog.getByRole('button', { name: 'Close environments' }).click();
     await expect(envDialog).not.toBeVisible();
 
     await switchMode(page, 'http');
@@ -53,12 +58,12 @@ test.describe('Desktop variable highlighting', () => {
       .first()
       .click();
     const rows = page.getByTestId('param-rows').filter({ visible: true }).first();
-    await page.getByPlaceholder('Key', { exact: true }).last().fill('q');
-    const ghostValue = page.getByPlaceholder('Value', { exact: true }).last();
+    await page.getByLabel('New entry key').filter({ visible: true }).first().fill('q');
+    const ghostValue = page.getByLabel('New entry value').filter({ visible: true }).first();
     await ghostValue.fill('{{baseUrl}}-{{missing}}');
     await ghostValue.press('Enter');
     // The committed row input goes transparent; only the overlay paints tokens.
-    await expect(page.getByPlaceholder('value', { exact: true }).first()).toHaveClass(
+    await expect(page.getByRole('textbox', { name: 'Parameter value, row 1' })).toHaveClass(
       /text-transparent/
     );
     await expect(rows.locator('.sp-variable')).toHaveText('{{baseUrl}}');

@@ -1,10 +1,11 @@
 'use client';
 
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
-import { ChevronDown, Code2, FileText, RotateCcw } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Segmented } from '@/components/ui/spatial';
 import { AiActionButton } from '@/features/ai/components/AiActionButton';
 import { PRE_REQUEST_TEMPLATE, TEST_SCRIPT_TEMPLATE } from '@/features/scripts/lib/scriptTemplates';
@@ -49,6 +50,30 @@ const TEST_API: ReadonlyArray<{ code: string; desc: string }> = [
   { code: 'rs.response.responseTime', desc: 'Response time (ms)' },
 ];
 
+/** A segment with a mark when it holds something. */
+function SegmentLabel({
+  text,
+  mark,
+  markLabel,
+}: {
+  text: string;
+  mark: boolean;
+  markLabel: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {text}
+      {mark && (
+        <span
+          role="img"
+          className="size-1.5 rounded-full bg-current opacity-70"
+          aria-label={markLabel}
+        />
+      )}
+    </span>
+  );
+}
+
 export default function ScriptsEditor({
   preRequestScript,
   testScript,
@@ -59,7 +84,6 @@ export default function ScriptsEditor({
   fill = false,
 }: ScriptsEditorProps) {
   const [activeTab, setActiveTab] = useState<ScriptTab>('pre-request');
-  const [refOpen, setRefOpen] = useState(false);
 
   const isPre = activeTab === 'pre-request';
   const script = isPre ? preRequestScript : testScript;
@@ -82,48 +106,27 @@ export default function ScriptsEditor({
             {
               value: 'pre-request',
               label: (
-                <span className="inline-flex items-center gap-1.5">
-                  Pre-request
-                  {preRequestScript && (
-                    <span
-                      role="img"
-                      className="h-1.5 w-1.5 rounded-full bg-warning"
-                      aria-label="has script"
-                    />
-                  )}
-                </span>
+                <SegmentLabel
+                  text="Pre-request"
+                  mark={preRequestScript !== ''}
+                  markLabel="has script"
+                />
               ),
             },
             {
               value: 'test',
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  Test
-                  {testScript && (
-                    <span
-                      role="img"
-                      className="h-1.5 w-1.5 rounded-full bg-warning"
-                      aria-label="has script"
-                    />
-                  )}
-                </span>
-              ),
+              label: <SegmentLabel text="Test" mark={testScript !== ''} markLabel="has script" />,
             },
             ...(onResponseVariablesChange
               ? [
                   {
                     value: 'variables' as const,
                     label: (
-                      <span className="inline-flex items-center gap-1.5">
-                        Response variables
-                        {hasResponseVariables({ responseVariables }) && (
-                          <span
-                            role="img"
-                            className="h-1.5 w-1.5 rounded-full bg-warning"
-                            aria-label="has variables"
-                          />
-                        )}
-                      </span>
+                      <SegmentLabel
+                        text="Response variables"
+                        mark={hasResponseVariables({ responseVariables })}
+                        markLabel="has variables"
+                      />
                     ),
                   },
                 ]
@@ -136,26 +139,39 @@ export default function ScriptsEditor({
         />
 
         {activeTab !== 'variables' && (
-          <div className="flex items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-1.5">
+            {/* First, so the others stay in place when it comes and goes. */}
+            {script && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleClearScript}
+                aria-label="Clear script"
+                title="Clear script"
+              >
+                <Trash2 />
+              </Button>
+            )}
             {activeTab === 'test' && <AiActionButton action="generate-tests" showLabel />}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleInsertTemplate}
-              className="h-7 text-xs"
-            >
-              <FileText className="mr-1.5 h-3 w-3" />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  API reference
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-auto max-w-[min(560px,calc(100vw-16px))]">
+                <ul className="space-y-2 text-sp-12">
+                  {apiRef.map((row) => (
+                    <li key={row.code}>
+                      <code className="font-mono text-sp-text">{row.code}</code>
+                      <div className="text-sp-muted">{row.desc}</div>
+                    </li>
+                  ))}
+                </ul>
+              </PopoverContent>
+            </Popover>
+            <Button variant="ghost" size="sm" onClick={handleInsertTemplate}>
               Insert template
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearScript}
-              disabled={!script}
-              className="h-7 text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
-            >
-              <RotateCcw className="mr-1.5 h-3 w-3" />
-              Clear
             </Button>
           </div>
         )}
@@ -164,61 +180,25 @@ export default function ScriptsEditor({
       {activeTab === 'variables' && onResponseVariablesChange ? (
         <ResponseVariablesEditor rows={responseVariables} onChange={onResponseVariablesChange} />
       ) : (
-        <>
-          <div className="shrink-0 rounded-sp-card border border-sp-line bg-sp-surface overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setRefOpen((v) => !v)}
-              aria-expanded={refOpen}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Code2 size={13} />
-                <span className="font-medium">{isPre ? 'Pre-request' : 'Test'} API reference</span>
-                <span className="text-sp-dim text-sp-11">· {apiRef.length} snippets</span>
-              </span>
-              <ChevronDown
-                size={14}
-                className={cn('transition-transform', refOpen && 'rotate-180')}
-              />
-            </button>
-            {refOpen && (
-              <ul className="border-t border-sp-line divide-y divide-sp-line">
-                {apiRef.map((row) => (
-                  <li
-                    key={row.code}
-                    className="flex items-center justify-between gap-3 px-3 py-1.5 text-sp-11"
-                  >
-                    <code className="font-mono text-sp-text bg-sp-hover px-1.5 py-0.5 rounded-sp-chip">
-                      {row.code}
-                    </code>
-                    <span className="text-sp-dim text-right">{row.desc}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div
-            className={cn(
-              'rounded-sp-card border border-sp-line bg-sp-code overflow-hidden',
-              fill && 'flex-1 min-h-[240px]'
-            )}
-          >
-            <CodeEditor
-              frameless
-              value={script}
-              onChange={setScript}
-              language="javascript"
-              height={fill ? '100%' : '350px'}
-              onEditorMount={() =>
-                void import('@/features/scripts/lib/scriptApiTypes').then((m) =>
-                  m.registerScriptIntellisense()
-                )
-              }
-            />
-          </div>
-        </>
+        <div
+          className={cn(
+            'rounded-sp-card bg-sp-code overflow-hidden',
+            fill && 'flex-1 min-h-[240px]'
+          )}
+        >
+          <CodeEditor
+            frameless
+            value={script}
+            onChange={setScript}
+            language="javascript"
+            height={fill ? '100%' : '350px'}
+            onEditorMount={() =>
+              void import('@/features/scripts/lib/scriptApiTypes').then((m) =>
+                m.registerScriptIntellisense()
+              )
+            }
+          />
+        </div>
       )}
     </div>
   );

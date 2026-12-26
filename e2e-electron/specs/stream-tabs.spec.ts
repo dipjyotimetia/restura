@@ -47,10 +47,10 @@ test.describe('Desktop connection tabs', () => {
     await page.keyboard.press('Control+s');
     const save = page.getByRole('dialog', { name: 'Save to collection' });
     await save.getByLabel('Request name').fill('Reopen me');
-    const newCollection = save.getByRole('button', { name: 'New', exact: true });
+    const newCollection = save.getByRole('radio', { name: 'New', exact: true });
     if (await newCollection.isVisible()) await newCollection.click();
-    await save.getByPlaceholder('New collection name').fill('Connection tabs');
-    await save.getByRole('button', { name: 'Save', exact: true }).click();
+    await save.getByLabel('New collection name').fill('Connection tabs');
+    await save.getByRole('button', { name: 'Save request' }).click();
     await expect(save).toBeHidden();
 
     await fileMenu(_electronApp.electronApp, 'Close Tab');
@@ -77,12 +77,12 @@ test.describe('Desktop connection tabs', () => {
     await switchMode(page, 'ws');
     await openOptions(page, 'WebSocket subprotocols');
     await page.getByRole('button', { name: 'Bulk edit' }).click();
-    await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toBeVisible();
 
     await switchMode(page, 'ws');
     await openOptions(page, 'WebSocket subprotocols');
     await expect(page.getByLabel('WebSocket subprotocols')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Apply changes', exact: true })).toHaveCount(0);
   });
 
   test('a handshake the server refuses is reported once, not retried', async ({

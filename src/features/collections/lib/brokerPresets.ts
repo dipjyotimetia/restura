@@ -100,12 +100,12 @@ export async function openBrokerPreset(
       if (Object.keys(secrets).length > 0 && !(await credentialsMatchPreset(preset))) {
         secrets = {};
         toast.warning(
-          'Saved credentials were not applied because the broker address changed — re-enter them before connecting'
+          'Saved credentials were not applied because the broker address changed. Enter them again before connecting.'
         );
       }
     } catch {
       // Keychain unavailable: still open the preset, without credentials.
-      toast.error('Could not read the saved credentials — re-enter them before connecting');
+      toast.error('Could not read the saved credentials. Enter them again before connecting.');
     }
   }
 
@@ -123,7 +123,7 @@ export async function openBrokerPreset(
         // Handle copy preset → connection happens in main (SEC-K3).
         await applyKafkaPresetSecrets(preset.id, connectionId, secrets as KafkaPresetSecrets);
       } catch {
-        toast.error('Could not read the saved credentials — re-enter them before connecting');
+        toast.error('Could not read the saved credentials. Enter them again before connecting.');
       }
     }
   } else {
@@ -246,7 +246,7 @@ export function snapshotBrokerTab(
 }
 
 export const USERINFO_STRIPPED_WARNING =
-  'A broker / registry address may have held credentials, so they were not saved. If an address is now blank, re-enter it without them and use the password fields';
+  'A broker or registry address may have held credentials, so they were not saved. If an address is now blank, re-enter it without them and use the password fields';
 
 function walkPresets(items: CollectionItem[], visit: (preset: BrokerRequest) => void): void {
   for (const item of items) {
@@ -296,7 +296,7 @@ export async function copyBrokerPresetSecrets(
 }
 
 export const DUPLICATE_CREDENTIALS_FAILED =
-  'Duplicated without some credentials — re-enter them after opening the copy';
+  'Duplicated without some credentials. Enter them again after opening the copy.';
 
 function findItemById(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {

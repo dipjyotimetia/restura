@@ -109,7 +109,7 @@ describe('ArazzoWorkflowList', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('summarises each document: workflow count and issue counts', () => {
+  it('lists each document, with its errors when it has any', () => {
     const mini = imported([{ name: 'mini.arazzo.yaml', text: MINI }]);
     const untitled = { ...complete(), id: 'untitled', fileName: 'shop.arazzo.yaml' };
     untitled.document = { ...untitled.document, info: undefined as never };
@@ -120,18 +120,11 @@ describe('ArazzoWorkflowList', () => {
       imported([file('cross-protocol.arazzo.yaml')]),
       untitled
     );
-    expect(screen.getByText('Arazzo')).toBeInTheDocument();
-    const [clean, missingSources] = screen.getAllByText(
-      'Order to shipment across HTTP, Kafka and MQTT'
-    );
-    expect(clean?.nextSibling).toHaveTextContent(/^Arazzo 1\.1\.0 · 1 workflow$/);
-    expect(missingSources?.nextSibling).toHaveTextContent('1 workflow · 3 errors, 2 warnings');
-    expect(screen.getByText('Mini').nextSibling).toHaveTextContent(
-      '1 workflow · 1 error, 1 warning'
-    );
-    expect(screen.getByText('Petstore - Apply Coupons').nextSibling).toHaveTextContent(
-      '3 workflows · 4 errors, 1 warning'
-    );
+    expect(screen.getByText('Imported workflows')).toBeInTheDocument();
+    // Only a document with errors says so; the untitled one lacks its `info`.
+    expect(
+      screen.getAllByRole('button', { name: /validation errors? in/ }).map((b) => b.textContent)
+    ).toEqual(['1 error', '4 errors', '3 errors', '1 error']);
     // A document without info is listed by its file name.
     expect(screen.getByText('shop.arazzo.yaml')).toBeInTheDocument();
   });
@@ -146,8 +139,8 @@ describe('ArazzoWorkflowList', () => {
       'listitem'
     );
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent('Warning · source-not-imported/sourceDescriptions/0');
-    expect(items[1]).toHaveTextContent('Error · unresolved-operation · ping');
+    expect(items[0]).toHaveTextContent('Warningsource-not-imported/sourceDescriptions/0');
+    expect(items[1]).toHaveTextContent('Errorunresolved-operationin ping');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -204,9 +197,9 @@ describe('ArazzoWorkflowList', () => {
 
     await openMenu(user, 'Mini', /Delete/);
     confirm = await screen.findByRole('alertdialog');
-    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Delete file' }));
     expect(useArazzoWorkflowStore.getState().documents).toEqual([]);
-    expect(env.toast.success).toHaveBeenCalledWith('Arazzo description deleted');
+    expect(env.toast.success).toHaveBeenCalledWith('Imported file deleted');
     // Web has no stored broker passwords to remove.
     expect(env.removeSecret).not.toHaveBeenCalled();
   });
@@ -231,7 +224,7 @@ describe('ArazzoWorkflowList', () => {
     await openMenu(user, 'shop.yaml', /Delete/);
     const confirm = await screen.findByRole('alertdialog');
     expect(confirm).toHaveTextContent('“shop.yaml” will be permanently deleted.');
-    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Delete file' }));
     await waitFor(() =>
       expect(env.removeSecret).toHaveBeenCalledWith(`arazzo:${stored.id}:shopEvents.kafka:password`)
     );
@@ -263,13 +256,13 @@ describe('ArazzoWorkflowList run dialog', () => {
     const stored = imported([file('pet-coupons.arazzo.yaml')]);
     show(stored);
     const dialog = await openRun(user);
-    expect(dialog).toHaveTextContent('Kafka, MQTT and SSE steps run in the desktop app');
+    expect(dialog).toHaveTextContent('Kafka, MQTT and SSE steps run only in the desktop app');
     await user.selectOptions(within(dialog).getByRole('combobox'), 'place-order');
     const [inputs, servers] = within(dialog).getAllByRole('textbox') as HTMLTextAreaElement[];
     await user.clear(inputs as HTMLTextAreaElement);
     await user.type(inputs as HTMLTextAreaElement, '{{"pet":1}');
     await user.type(servers as HTMLTextAreaElement, 'pet-coupons=https://staging.test');
-    await user.click(within(dialog).getByRole('button', { name: 'Run' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Run workflow' }));
     expect(env.hook.run).toHaveBeenCalledWith({
       stored,
       workflowId: 'place-order',
@@ -283,7 +276,7 @@ describe('ArazzoWorkflowList run dialog', () => {
     show(imported([file('pet-coupons.arazzo.yaml')]));
     const dialog = await openRun(user);
     const [inputs, servers] = within(dialog).getAllByRole('textbox') as HTMLTextAreaElement[];
-    const run = within(dialog).getByRole('button', { name: 'Run' });
+    const run = within(dialog).getByRole('button', { name: 'Run workflow' });
 
     await user.clear(inputs as HTMLTextAreaElement);
     await user.click(run);
@@ -316,15 +309,15 @@ describe('ArazzoWorkflowList run dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('describes desktop message steps and disables Run without a workflow', async () => {
+  it('says nothing of message steps on desktop and disables Run without a workflow', async () => {
     env.messageSteps = true;
     const user = userEvent.setup();
     const stored = imported([file('pet-coupons.arazzo.yaml')]);
     stored.document = { ...stored.document, workflows: [] };
     show(stored);
     const dialog = await openRun(user);
-    expect(dialog).toHaveTextContent('HTTP, Kafka, MQTT and SSE steps run here');
-    expect(within(dialog).getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(dialog).not.toHaveTextContent('Kafka, MQTT and SSE steps');
+    expect(within(dialog).getByRole('button', { name: 'Run workflow' })).toBeDisabled();
   });
 
   it('shows Stop while running and the step-by-step result', async () => {
@@ -365,15 +358,15 @@ describe('ArazzoWorkflowList run dialog', () => {
     const dialog = await openRun(user);
 
     const result = within(dialog).getByRole('region', { name: 'Arazzo run result' });
-    expect(result).toHaveTextContent('apply-coupon: failed — step find-coupons failed');
+    expect(result).toHaveTextContent('apply-coupon: failedstep find-coupons failed');
     const steps = within(result).getAllByRole('listitem');
     expect(steps.map((step) => step.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      '✓ apply-coupon/find-pet [http] 200',
-      '✓ apply-coupon/find-pet [http]',
-      '✗ apply-coupon/find-coupons [http] — HTTP 500',
+      '✓apply-coupon/find-petsuccess200',
+      '✓apply-coupon/find-petsuccess',
+      '✗apply-coupon/find-couponsfailedHTTP 500',
     ]);
     expect(result).toHaveTextContent('"orderId": "o-1"');
-    expect(within(dialog).getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Run workflow' })).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
     expect(env.hook.stop).toHaveBeenCalled();
   });
