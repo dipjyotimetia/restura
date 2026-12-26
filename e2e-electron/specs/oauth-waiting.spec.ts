@@ -42,7 +42,7 @@ test('OAuth 2.0 device code with a confidential client', async ({
   await typeInto(page, 'Token URL', `${base}/oauth/token`);
 
   // Give up on the first try.
-  const getToken = page.getByRole('button', { name: 'Get New Access Token' });
+  const getToken = page.getByRole('button', { name: 'Get access token' });
   await getToken.click();
   await page.getByRole('link', { name: `${base}/oauth/device_verification` }).click();
   await expect.poll(opened).toEqual([`${base}/oauth/device_verification`]);

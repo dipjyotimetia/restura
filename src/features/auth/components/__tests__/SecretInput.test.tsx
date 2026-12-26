@@ -64,8 +64,8 @@ describe('SecretInput', () => {
 
     await user.type(screen.getByPlaceholderText('Token'), 'abc');
     expect(onChange).toHaveBeenCalledWith({ kind: 'inline', value: 'a' });
-    expect(screen.queryByRole('button', { name: 'Store' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'External' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save as secret' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use external secret' })).not.toBeInTheDocument();
   });
 
   it('renders an inline SecretRef value in the password input', () => {
@@ -80,7 +80,7 @@ describe('SecretInput', () => {
     const api = platformMock.api as ElectronAPI;
 
     render(<SecretInput value="top-secret" onChange={onChange} storageLabel="Prod API key" />);
-    await user.click(screen.getByRole('button', { name: 'Store' }));
+    await user.click(screen.getByRole('button', { name: 'Save as secret' }));
 
     expect(api.secrets.store).toHaveBeenCalledWith({ value: 'top-secret', label: 'Prod API key' });
     expect(onChange).toHaveBeenCalledWith({
@@ -88,7 +88,7 @@ describe('SecretInput', () => {
       id: 'stored-handle',
       label: 'Prod API key',
     });
-    expect(toastMock.success).toHaveBeenCalledWith('Secret stored securely');
+    expect(toastMock.success).toHaveBeenCalledWith('Secret saved');
     await waitFor(() => expect(api.secrets.list).toHaveBeenCalled());
   });
 
@@ -97,7 +97,7 @@ describe('SecretInput', () => {
     const api = platformMock.api as ElectronAPI;
 
     render(<SecretInput value="top-secret" onChange={vi.fn()} scope="kafka" />);
-    await user.click(screen.getByRole('button', { name: 'Store' }));
+    await user.click(screen.getByRole('button', { name: 'Save as secret' }));
 
     expect(api.secrets.store).toHaveBeenCalledWith({ value: 'top-secret', scope: 'kafka' });
   });
@@ -108,7 +108,7 @@ describe('SecretInput', () => {
     const api = platformMock.api as ElectronAPI;
 
     render(<SecretInput value="top-secret" onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'Store' }));
+    await user.click(screen.getByRole('button', { name: 'Save as secret' }));
 
     expect(api.secrets.store).toHaveBeenCalledWith({ value: 'top-secret' });
     expect(onChange).toHaveBeenCalledWith({ kind: 'handle', id: 'stored-handle' });
@@ -120,10 +120,8 @@ describe('SecretInput', () => {
     platformMock.api = undefined;
     const { rerender } = render(<SecretInput value="top-secret" onChange={onChange} />);
 
-    await user.click(screen.getByRole('button', { name: 'Store' }));
-    expect(toastMock.error).toHaveBeenCalledWith(
-      'Secret storage is not available on this platform'
-    );
+    await user.click(screen.getByRole('button', { name: 'Save as secret' }));
+    expect(toastMock.error).toHaveBeenCalledWith('Saving secrets needs the desktop app');
 
     platformMock.api = createApi();
     (platformMock.api.secrets.store as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
@@ -131,9 +129,9 @@ describe('SecretInput', () => {
       error: 'keychain unavailable',
     });
     rerender(<SecretInput value="top-secret" onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'Store' }));
+    await user.click(screen.getByRole('button', { name: 'Save as secret' }));
 
-    expect(toastMock.error).toHaveBeenCalledWith('Failed to store secret: keychain unavailable');
+    expect(toastMock.error).toHaveBeenCalledWith('Could not save the secret: keychain unavailable');
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -166,7 +164,7 @@ describe('SecretInput', () => {
     await user.click(handlePicker);
 
     await waitFor(() => expect(api.secrets.list).toHaveBeenCalled());
-    expect(screen.getByRole('option', { name: '(no stored handles)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'No saved secrets' })).toBeInTheDocument();
   });
 
   it('replaces stored handles only when the input is enabled', async () => {
@@ -187,15 +185,15 @@ describe('SecretInput', () => {
     const user = userEvent.setup();
 
     render(<SecretInput value="" onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'External' }));
+    await user.click(screen.getByRole('button', { name: 'Use external secret' }));
     const profilePicker = screen.getAllByRole('combobox')[1];
     if (!profilePicker) throw new Error('Expected the external profile picker');
     await user.click(profilePicker);
     await user.click(await screen.findByRole('option', { name: 'Production AWS' }));
     await user.type(screen.getByPlaceholderText('Secret name'), ' service-token ');
-    await user.type(screen.getByPlaceholderText('Version / stage (optional)'), ' AWSCURRENT ');
-    await user.type(screen.getByPlaceholderText('Display label (optional)'), ' Service token ');
-    await user.click(screen.getByRole('button', { name: 'Use external secret' }));
+    await user.type(screen.getByPlaceholderText('Version (optional)'), ' AWSCURRENT ');
+    await user.type(screen.getByPlaceholderText('Label (optional)'), ' Service token ');
+    await user.click(screen.getByRole('button', { name: 'Add external secret' }));
 
     expect(onChange).toHaveBeenCalledWith({
       kind: 'external',
@@ -212,13 +210,13 @@ describe('SecretInput', () => {
     const user = userEvent.setup();
 
     render(<SecretInput value="" onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'External' }));
+    await user.click(screen.getByRole('button', { name: 'Use external secret' }));
     const profilePicker = screen.getAllByRole('combobox')[1];
     if (!profilePicker) throw new Error('Expected the external profile picker');
     await user.click(profilePicker);
     await user.click(await screen.findByRole('option', { name: 'Production AWS' }));
     await user.type(screen.getByPlaceholderText('Secret name'), 'service-token');
-    await user.click(screen.getByRole('button', { name: 'Use external secret' }));
+    await user.click(screen.getByRole('button', { name: 'Add external secret' }));
 
     expect(onChange).toHaveBeenCalledWith({
       kind: 'external',
@@ -233,10 +231,10 @@ describe('SecretInput', () => {
     const user = userEvent.setup();
 
     render(<SecretInput value="" onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'External' }));
     await user.click(screen.getByRole('button', { name: 'Use external secret' }));
+    await user.click(screen.getByRole('button', { name: 'Add external secret' }));
 
-    expect(toastMock.error).toHaveBeenCalledWith('Choose a profile and enter a secret identifier');
+    expect(toastMock.error).toHaveBeenCalledWith('Choose a profile and enter a secret name');
     expect(onChange).not.toHaveBeenCalled();
   });
 

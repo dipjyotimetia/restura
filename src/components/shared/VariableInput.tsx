@@ -1,4 +1,3 @@
-import { Braces, Variable } from 'lucide-react';
 import type * as React from 'react';
 import { useRef, useState } from 'react';
 import {
@@ -152,13 +151,13 @@ export const VariableInput = ({
         {/* Keys handed over from the field must not reach its ancestors a second time. */}
         <Command ref={listRef} onKeyDown={(e) => e.stopPropagation()}>
           <CommandInput
-            placeholder="Search variables..."
+            placeholder="Search variables"
             value={search}
             onValueChange={setSearch}
             className="h-9"
           />
           <CommandList>
-            <CommandEmpty>No variables found.</CommandEmpty>
+            <CommandEmpty>No variables found</CommandEmpty>
             {variables.length > 0 && (
               <CommandGroup heading="Variables">
                 {variables.map((v) => (
@@ -169,10 +168,9 @@ export const VariableInput = ({
                     className="flex justify-between items-center"
                   >
                     {/* The name keeps its width: similar names differ at the end. */}
-                    <div className="flex max-w-[75%] shrink-0 items-center gap-2">
-                      <Variable className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="min-w-0 font-mono text-xs break-all">{v.name}</span>
-                    </div>
+                    <span className="max-w-[75%] shrink-0 font-mono text-xs break-all">
+                      {v.name}
+                    </span>
                     <span className="flex items-center gap-1.5 ml-2 min-w-0 text-xs text-muted-foreground">
                       <span className="truncate max-w-[100px]">
                         {v.secret ? '••••••' : (v.value ?? '')}
@@ -183,18 +181,15 @@ export const VariableInput = ({
                 ))}
               </CommandGroup>
             )}
-            <CommandGroup heading="Dynamic Variables">
+            <CommandGroup heading="Dynamic variables">
               {POSTMAN_VARIABLES.map((v) => (
                 <CommandItem
                   key={v.name}
                   value={v.name}
                   onSelect={() => insertVariable(v.name)}
-                  className="flex justify-between items-center"
+                  className="font-mono text-xs"
                 >
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <Braces className="h-3.5 w-3.5 text-warning shrink-0" />
-                    <span className="font-mono text-xs text-warning truncate">{v.name}</span>
-                  </div>
+                  {v.name}
                 </CommandItem>
               ))}
             </CommandGroup>

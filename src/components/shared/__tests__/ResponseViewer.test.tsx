@@ -183,7 +183,7 @@ describe('ResponseViewer HTML preview', () => {
     render(<ResponseViewer />);
 
     fireEvent.click(screen.getByRole('tab', { name: /Headers/ }));
-    const filter = screen.getByRole('textbox', { name: 'Filter response headers' });
+    const filter = screen.getByRole('textbox', { name: 'Filter headers' });
     fireEvent.change(filter, { target: { value: 'x-header-2' } });
     expect(screen.getByText('x-header-2')).toBeInTheDocument();
     expect(screen.queryByText('x-header-3')).toBeNull();
@@ -257,7 +257,7 @@ describe('ResponseViewer HTML preview', () => {
       isLoading: false,
     });
     render(<ResponseViewer />);
-    expect(await screen.findByText('No body content returned')).toBeInTheDocument();
+    expect(await screen.findByText('No body')).toBeInTheDocument();
     expect(screen.queryByText('Could not parse CSV content')).not.toBeInTheDocument();
   });
 
@@ -427,12 +427,12 @@ describe('ResponseViewer HTML preview', () => {
     });
     render(<ResponseViewer />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(/shown unformatted/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Not formatted because/);
     expect(screen.getByTestId('lazy-component')).toHaveAttribute('data-multiline', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Format anyway' }));
 
-    expect(screen.queryByText(/shown unformatted/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Not formatted because/)).not.toBeInTheDocument();
     expect(screen.getByTestId('lazy-component')).toHaveAttribute('data-multiline', 'true');
   });
 
@@ -466,7 +466,7 @@ describe('ResponseViewer HTML preview', () => {
     expect(alert).toHaveTextContent(/Settings tab/);
     expect(alert).toHaveTextContent('{{missingHost}}');
     expect(alert).toHaveTextContent('Request timeout after 30000ms');
-    expect(screen.queryByText(/shown unformatted/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Not formatted because/)).not.toBeInTheDocument();
   });
 
   it('does not show the failure card for a normal upstream error response', () => {

@@ -1,20 +1,7 @@
-import {
-  Cable,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  HardDrive,
-  Network,
-  Pause,
-  Play,
-  Terminal,
-  Trash2,
-  Waypoints,
-} from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ChevronDown, Download, Pause, Play, Trash2 } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -34,19 +21,19 @@ import { filterEntries } from '@/lib/shared/console-filter';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
-import type { ConsoleLog, ConsoleTabId, ConsoleTest } from '@/store/useConsoleStore';
+import type { ConsoleLog, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { type ConsoleTabId, useConsoleTab } from './consoleTab';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
 import { isCapturedOn, shownScriptOutput } from './scriptOutput';
 
-const CLEAR_LABELS: Record<ConsoleTabId, string> = {
-  network: 'network logs',
-  frames: 'frames',
-  timeline: 'timeline',
-  disk: 'disk log',
-  scripts: 'script output',
+const CLEAR_LABELS: Record<Exclude<ConsoleTabId, 'disk'>, string> = {
+  network: 'Clear requests',
+  messages: 'Clear messages',
+  streams: 'Clear stream events',
+  scripts: 'Clear script output',
 };
 
 const EXPORT_FORMATS = [
@@ -64,8 +51,8 @@ const TAB_LOADING = (
 // Loaded when a tab is first opened, keeping them out of the entry chunk. The
 // Disk tab is desktop-only, so the web app never fetches it.
 const DiskTab = lazyComponent(() => import('./DiskTab'), TAB_LOADING);
-const FramesTab = lazyComponent(() => import('./FramesTab'), TAB_LOADING);
-const TimelineTab = lazyComponent(() => import('./TimelineTab'), TAB_LOADING);
+const MessagesTab = lazyComponent(() => import('./MessagesTab'), TAB_LOADING);
+const StreamsTab = lazyComponent(() => import('./StreamsTab'), TAB_LOADING);
 
 // Vertical space reserved for app chrome (top bar, tab strip, status bar) plus
 // a minimum usable request/response workspace. The console may not grow past
@@ -79,6 +66,14 @@ const PHONE_HEIGHT = 'calc(100dvh - min(250px, 40dvh))';
 
 function maxConsoleHeight(): number {
   return Math.max(CONSOLE_MIN_PX, window.innerHeight - WORKSPACE_RESERVE_PX);
+}
+
+function ConsoleTab({ value, children }: { value: ConsoleTabId; children: ReactNode }) {
+  return (
+    <TabsTrigger value={value} className="text-sp-12 px-2 rounded-sp-chip">
+      {children}
+    </TabsTrigger>
+  );
 }
 
 interface NetworkConsoleProps {
@@ -97,16 +92,14 @@ export default function NetworkConsole({
 }: NetworkConsoleProps) {
   // Scoped subscriptions — an unscoped useConsoleStore() here would re-render
   // the whole panel (header, toolbar, resize handle, both tab portals) on
-  // every streamed frame. FramesTab owns rendering; export additionally reads
+  // every streamed frame. MessagesTab owns rendering; export additionally reads
   // the current safe frame evidence when the user explicitly requests NDJSON.
   const framesCount = useConsoleStore((s) => s.frames.length);
   const timelineCount = useStreamTimelineStore((s) => s.events.length);
   const clearTimeline = useStreamTimelineStore((s) => s.clear);
   const {
     entries,
-    isExpanded,
     panelHeight,
-    activeTab: storedTab,
     selectedEntryId,
     preserveOnSend,
     captureEnabled,
@@ -116,7 +109,6 @@ export default function NetworkConsole({
     runFilter,
     setExpanded,
     setPanelHeight,
-    setActiveTab,
     setPreserveOnSend,
     setCaptureEnabled,
     clearEntries,
@@ -125,9 +117,7 @@ export default function NetworkConsole({
   } = useConsoleStore(
     useShallow((s) => ({
       entries: s.entries,
-      isExpanded: s.isExpanded,
       panelHeight: s.panelHeight,
-      activeTab: s.activeTab,
       selectedEntryId: s.selectedEntryId,
       preserveOnSend: s.preserveOnSend,
       captureEnabled: s.captureEnabled,
@@ -137,7 +127,6 @@ export default function NetworkConsole({
       runFilter: s.runFilter,
       setExpanded: s.setExpanded,
       setPanelHeight: s.setPanelHeight,
-      setActiveTab: s.setActiveTab,
       setPreserveOnSend: s.setPreserveOnSend,
       setCaptureEnabled: s.setCaptureEnabled,
       clearEntries: s.clearEntries,
@@ -146,8 +135,9 @@ export default function NetworkConsole({
     }))
   );
 
+  const [storedTab, setActiveTab] = useConsoleTab();
   const showDiskTab = hasCapability('console.diskLog');
-  // The tab is persisted; a stored Disk tab means nothing outside the desktop app.
+  // A link to the Disk tab means nothing outside the desktop app.
   const activeTab = storedTab === 'disk' && !showDiskTab ? 'network' : storedTab;
   const liveScripts = useMemo(
     () => ({ logs: scriptLogs, tests: tests ?? [] }),
@@ -200,7 +190,6 @@ export default function NetworkConsole({
   // height down on mount, and re-clamps when the window shrinks. Reads the live
   // height via getState() so the effect doesn't re-run on every resize tick.
   useEffect(() => {
-    if (!isExpanded) return;
     const clamp = () => {
       const max = maxConsoleHeight();
       if (useConsoleStore.getState().panelHeight > max) setPanelHeight(max);
@@ -208,14 +197,14 @@ export default function NetworkConsole({
     clamp();
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
-  }, [isExpanded, setPanelHeight]);
+  }, [setPanelHeight]);
 
   const handleClear = () => {
     if (activeTab === 'network') {
       clearEntries();
-    } else if (activeTab === 'frames') {
+    } else if (activeTab === 'messages') {
       clearFrames();
-    } else if (activeTab === 'timeline') {
+    } else if (activeTab === 'streams') {
       clearTimeline();
     } else {
       // The same output lives in two places: the request tab and the captured entry.
@@ -226,8 +215,8 @@ export default function NetworkConsole({
 
   const clearDisabled =
     (activeTab === 'network' && entries.length === 0) ||
-    (activeTab === 'frames' && framesCount === 0) ||
-    (activeTab === 'timeline' && timelineCount === 0) ||
+    (activeTab === 'messages' && framesCount === 0) ||
+    (activeTab === 'streams' && timelineCount === 0) ||
     (activeTab === 'scripts' && scripts.logs.length === 0 && scripts.tests.length === 0);
 
   // Filtered set mirrors what NetworkTab currently shows. Computed here too so
@@ -267,18 +256,17 @@ export default function NetworkConsole({
     }
     downloadExportFile(file);
     toast.success(
-      `Exported ${list.length - file.excludedEntries} ${scope === 'filtered' ? 'filtered ' : ''}entries to ${file.filename}` +
-        (file.excludedEntries > 0 ? ` (${file.excludedEntries} incompatible entries excluded)` : '')
+      `Exported ${list.length - file.excludedEntries} ${scope === 'filtered' ? 'filtered ' : ''}requests to ${file.filename}` +
+        (file.excludedEntries > 0 ? ` (${file.excludedEntries} left out: not HTTP or GraphQL)` : '')
     );
   };
 
-  const passedTests = scripts.tests.filter((t) => t.passed).length;
-  const failedTests = scripts.tests.length - passedTests;
+  const failedTests = scripts.tests.filter((t) => !t.passed).length;
 
   const renderActiveTab = () => {
     if (activeTab === 'network') return <NetworkTab />;
-    if (activeTab === 'frames') return <FramesTab />;
-    if (activeTab === 'timeline') return <TimelineTab />;
+    if (activeTab === 'messages') return <MessagesTab />;
+    if (activeTab === 'streams') return <StreamsTab />;
     if (activeTab === 'disk') return <DiskTab />;
     return <ScriptsTab output={scripts} />;
   };
@@ -288,11 +276,11 @@ export default function NetworkConsole({
       <div
         ref={containerRef}
         className="flex flex-col relative z-10"
-        style={{ height: isExpanded ? expandedHeight : 28 }}
+        style={{ height: expandedHeight }}
       >
         {/* Resize handle — wider hit zone, visible grip. The padding is what
             makes the handle easy to grab; the visible thumb is purely cosmetic. */}
-        {isExpanded && !isPhone && (
+        {!isPhone && (
           <div
             className="absolute top-0 left-0 right-0 h-1.5 cursor-row-resize z-20 flex items-center justify-center group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onMouseDown={handleResizeStart}
@@ -320,109 +308,48 @@ export default function NetworkConsole({
 
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-3 h-10 border-b border-sp-line shrink-0 max-sm:overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-3">
-            <span className="sp-label select-none">Console</span>
-            {isExpanded && (
-              <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ConsoleTabId)}>
-                <TabsList className="h-8 rounded-sp-btn p-0.5">
-                  <TabsTrigger value="network" className="text-sp-11 px-2 rounded-sp-chip">
-                    <Network className="h-3 w-3" />
-                    Network
-                    {entries.length > 0 && (
-                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
-                        {entries.length}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger value="frames" className="text-sp-11 px-2 rounded-sp-chip">
-                    <Cable className="h-3 w-3" />
-                    Frames
-                    {framesCount > 0 && (
-                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
-                        {framesCount}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  <TabsTrigger value="timeline" className="text-sp-11 px-2 rounded-sp-chip">
-                    <Waypoints className="h-3 w-3" />
-                    Timeline
-                    {timelineCount > 0 && (
-                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
-                        {timelineCount}
-                      </Badge>
-                    )}
-                  </TabsTrigger>
-                  {showDiskTab && (
-                    <TabsTrigger value="disk" className="text-sp-11 px-2 rounded-sp-chip">
-                      <HardDrive className="h-3 w-3" />
-                      Disk
-                    </TabsTrigger>
-                  )}
-                  <TabsTrigger value="scripts" className="text-sp-11 px-2 rounded-sp-chip">
-                    <Terminal className="h-3 w-3" />
-                    Scripts
-                    {(scripts.logs.length > 0 || scripts.tests.length > 0) && (
-                      <span className="flex items-center gap-1">
-                        {scripts.logs.length > 0 && (
-                          <Badge variant="secondary" className="text-sp-11 h-4 px-1">
-                            {scripts.logs.length}
-                          </Badge>
-                        )}
-                        {scripts.tests.length > 0 && (
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              'text-sp-11 h-4 px-1',
-                              failedTests > 0
-                                ? 'bg-danger/10 text-danger border-danger/30'
-                                : 'bg-success/10 text-success border-success/30'
-                            )}
-                          >
-                            {passedTests}/{scripts.tests.length}
-                          </Badge>
-                        )}
-                      </span>
-                    )}
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-          </div>
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ConsoleTabId)}>
+            <TabsList className="h-8 rounded-sp-btn p-0.5">
+              <ConsoleTab value="network">Network</ConsoleTab>
+              <ConsoleTab value="messages">Messages</ConsoleTab>
+              <ConsoleTab value="streams">Streams</ConsoleTab>
+              {showDiskTab && <ConsoleTab value="disk">Disk</ConsoleTab>}
+              <ConsoleTab value="scripts">
+                Scripts
+                {failedTests > 0 && (
+                  <span className="rounded-sp-chip bg-danger/15 px-1 text-sp-11 text-danger">
+                    {failedTests} failed
+                  </span>
+                )}
+              </ConsoleTab>
+            </TabsList>
+          </Tabs>
 
           <div className="flex items-center gap-1">
-            {!captureEnabled && (
-              <Badge
-                variant="outline"
-                className="text-sp-11 h-4 px-1.5 bg-warning/10 text-warning border-warning/30"
-              >
-                Paused
-              </Badge>
-            )}
-            {isExpanded && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => setCaptureEnabled(!captureEnabled)}
-                    className={cn(!captureEnabled && 'text-warning')}
-                    aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
-                    aria-pressed={!captureEnabled}
-                  >
-                    {captureEnabled ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>
-                    {captureEnabled
-                      ? 'Pause capture. While paused, new requests, frames and timeline events are dropped.'
-                      : 'Resume capture'}
-                  </p>
-                </TooltipContent>
-              </Tooltip>
-            )}
+            {!captureEnabled && <span className="text-sp-12 text-warning">Paused</span>}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setCaptureEnabled(!captureEnabled)}
+                  className={cn(!captureEnabled && 'text-warning')}
+                  aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
+                  aria-pressed={!captureEnabled}
+                >
+                  {captureEnabled ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>
+                  {captureEnabled
+                    ? 'Pause capture. New requests and messages are not recorded while paused.'
+                    : 'Resume capture'}
+                </p>
+              </TooltipContent>
+            </Tooltip>
 
-            {isExpanded && activeTab === 'network' && (
+            {activeTab === 'network' && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <label
@@ -440,28 +367,26 @@ export default function NetworkConsole({
                   </label>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>When off, prior entries are cleared on each new send.</p>
+                  <p>When off, each send clears the earlier requests</p>
                 </TooltipContent>
               </Tooltip>
             )}
 
-            {isExpanded && activeTab === 'network' && (
+            {activeTab === 'network' && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon-sm"
                     disabled={entries.length === 0}
-                    aria-label="Export entries"
-                    title="Export entries"
+                    aria-label="Export requests"
+                    title="Export requests"
                   >
                     <Download className="h-3 w-3" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel className="text-sp-11">
-                    Export all ({entries.length})
-                  </DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-sp-11">Export all</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {EXPORT_FORMATS.map(({ format, label }) => (
                     <DropdownMenuItem key={format} onClick={() => handleExport(format, 'all')}>
@@ -471,9 +396,7 @@ export default function NetworkConsole({
                   {filtersActive && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-sp-11">
-                        Export filtered ({filteredEntries.length})
-                      </DropdownMenuLabel>
+                      <DropdownMenuLabel className="text-sp-11">Export filtered</DropdownMenuLabel>
                       {EXPORT_FORMATS.map(({ format, label }) => (
                         <DropdownMenuItem
                           key={format}
@@ -490,7 +413,7 @@ export default function NetworkConsole({
             )}
 
             {/* The Disk tab clears its file itself, next to its reload button. */}
-            {isExpanded && activeTab !== 'disk' && (
+            {activeTab !== 'disk' && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -498,13 +421,13 @@ export default function NetworkConsole({
                     size="icon-sm"
                     onClick={handleClear}
                     disabled={clearDisabled}
-                    aria-label={`Clear ${CLEAR_LABELS[activeTab]}`}
+                    aria-label={CLEAR_LABELS[activeTab]}
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>Clear {CLEAR_LABELS[activeTab]}</p>
+                  <p>{CLEAR_LABELS[activeTab]}</p>
                 </TooltipContent>
               </Tooltip>
             )}
@@ -514,27 +437,20 @@ export default function NetworkConsole({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={() => setExpanded(!isExpanded)}
-                  aria-label={`${isExpanded ? 'Collapse' : 'Expand'} console`}
-                  aria-expanded={isExpanded}
+                  onClick={() => setExpanded(false)}
+                  aria-label="Close console"
                 >
-                  {isExpanded ? (
-                    <ChevronDown className="h-3 w-3" />
-                  ) : (
-                    <ChevronUp className="h-3 w-3" />
-                  )}
+                  <ChevronDown className="h-3 w-3" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                <p>
-                  {isExpanded ? 'Collapse' : 'Expand'} console ({shortcutHint('toggle-console')})
-                </p>
+                <p>Close console ({shortcutHint('toggle-console')})</p>
               </TooltipContent>
             </Tooltip>
           </div>
         </div>
 
-        {isExpanded && <div className="flex-1 overflow-hidden">{renderActiveTab()}</div>}
+        <div className="flex-1 overflow-hidden">{renderActiveTab()}</div>
       </div>
     </TooltipProvider>
   );

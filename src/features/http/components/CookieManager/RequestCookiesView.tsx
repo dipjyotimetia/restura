@@ -36,8 +36,8 @@ export function RequestCookiesView({ plan, renderRow }: RequestCookiesViewProps)
     <>
       {jarOff && (
         <Note>
-          The cookie jar is off for this request, so no stored cookie is sent and none is kept from
-          the response. Turn it back on in the request’s Settings tab or in Settings → Requests.
+          Cookies are off for this request, so none are sent or kept. Turn on “Store and send
+          cookies” in the request’s Settings tab or in Settings &gt; Requests.
         </Note>
       )}
       <Section title={`Sent to ${host} (${sent.length})`}>

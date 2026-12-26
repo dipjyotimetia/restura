@@ -37,7 +37,7 @@ describe('McpResultPanel', () => {
     render(<McpResultPanel />);
     expect(await screen.findByTestId('editor')).toHaveTextContent('"text": "hello"');
     expect(screen.getByText('isError: false')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download result' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download response' })).toBeInTheDocument();
   });
 
   it('comes forward on a phone when a result arrives, not when the tab changes', () => {

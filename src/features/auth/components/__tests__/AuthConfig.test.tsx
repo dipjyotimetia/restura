@@ -87,12 +87,10 @@ describe('AuthConfiguration — new auth variants', () => {
         oauth1: { consumerKey: '', consumerSecret: '' },
       };
       render(<AuthConfiguration auth={oauth1Auth} onChange={vi.fn()} />);
-      expect(screen.getByText('Consumer Key')).toBeInTheDocument();
-      expect(screen.getByText('Consumer Secret')).toBeInTheDocument();
-      expect(screen.getByText('Signature Method')).toBeInTheDocument();
-      expect(
-        screen.getByText(/Form body fields .* are always included in the/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText('Consumer key')).toBeInTheDocument();
+      expect(screen.getByText('Consumer secret')).toBeInTheDocument();
+      expect(screen.getByText('Signature method')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'About Signature method' })).toBeInTheDocument();
     });
 
     it('persists consumer key edits via onChange with shape {type, oauth1}', async () => {
@@ -103,7 +101,7 @@ describe('AuthConfiguration — new auth variants', () => {
         oauth1: { consumerKey: '', consumerSecret: '' },
       };
       render(<AuthConfiguration auth={oauth1Auth} onChange={onChange} />);
-      const consumerKey = screen.getByPlaceholderText('Enter consumer key');
+      const consumerKey = screen.getByLabelText('Consumer key');
       await user.type(consumerKey, 'k');
       expect(onChange).toHaveBeenCalled();
       const lastCall = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
@@ -132,7 +130,7 @@ describe('AuthConfiguration — new auth variants', () => {
       };
       render(<AuthConfiguration auth={ntlmAuth} onChange={vi.fn()} />);
       expect(screen.getByTestId('ntlm-unimplemented-warning')).toHaveTextContent(
-        /desktop-only.*without authentication/i
+        /needs the desktop app.*without authentication/i
       );
     });
 
@@ -144,7 +142,7 @@ describe('AuthConfiguration — new auth variants', () => {
       };
       render(<AuthConfiguration auth={ntlmAuth} onChange={vi.fn()} />);
       expect(screen.queryByTestId('ntlm-unimplemented-warning')).toBeNull();
-      expect(screen.getByPlaceholderText('Enter username')).toBeInTheDocument();
+      expect(screen.getByLabelText('Username')).toBeInTheDocument();
     });
 
     it('persists username edits via onChange with shape {type, ntlm}', async () => {
@@ -155,7 +153,7 @@ describe('AuthConfiguration — new auth variants', () => {
         ntlm: { username: '', password: '' },
       };
       render(<AuthConfiguration auth={ntlmAuth} onChange={onChange} />);
-      const username = screen.getByPlaceholderText('Enter username');
+      const username = screen.getByLabelText('Username');
       await user.type(username, 'a');
       const lastCall = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(lastCall.type).toBe('ntlm');
@@ -170,7 +168,7 @@ describe('AuthConfiguration — new auth variants', () => {
         wsse: { username: '', password: '' },
       };
       render(<AuthConfiguration auth={wsseAuth} onChange={vi.fn()} />);
-      expect(screen.getByText('Password Type')).toBeInTheDocument();
+      expect(screen.getByText('Password type')).toBeInTheDocument();
     });
 
     it('shows clear-password warning when passwordType is PasswordText', () => {
@@ -180,7 +178,7 @@ describe('AuthConfiguration — new auth variants', () => {
       };
       render(<AuthConfiguration auth={wsseAuth} onChange={vi.fn()} />);
       expect(screen.getByTestId('wsse-password-text-warning')).toHaveTextContent(
-        /sends the password in the clear/i
+        /sends the password unencrypted/
       );
     });
 
@@ -201,7 +199,7 @@ describe('AuthConfiguration — new auth variants', () => {
         wsse: { username: '', password: '' },
       };
       render(<AuthConfiguration auth={wsseAuth} onChange={onChange} />);
-      const username = screen.getByPlaceholderText('Enter username');
+      const username = screen.getByLabelText('Username');
       await user.type(username, 'u');
       const lastCall = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(lastCall.type).toBe('wsse');
@@ -217,7 +215,7 @@ describe('AuthConfiguration — new auth variants', () => {
 
     it('says where the auth comes from when a folder inherits it', () => {
       render(<AuthConfiguration auth={noneAuth} inherited onChange={vi.fn()} />);
-      expect(screen.getByText('Inherited from the parent')).toBeInTheDocument();
+      expect(screen.getByText(/^Inherited from the folder above/)).toBeInTheDocument();
       expect(screen.queryByText('No authentication')).toBeNull();
     });
   });
@@ -246,7 +244,7 @@ describe('AuthConfiguration — new auth variants', () => {
       vi.mocked(oauth2.fetchClientCredentialsToken).mockClear();
       render(<AuthConfiguration auth={withSecret(secret)} onChange={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(/client secret.*can't be read/i);
       expect(oauth2.fetchClientCredentialsToken).not.toHaveBeenCalled();
@@ -279,7 +277,7 @@ describe('AuthConfiguration — new auth variants', () => {
         },
       } as AuthConfigType;
       const { unmount } = render(<AuthConfiguration auth={device} onChange={onChange} />);
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
       await vi.waitFor(() => expect(oauth2.pollForDeviceToken).toHaveBeenCalled());
 
       unmount();
@@ -314,7 +312,7 @@ describe('AuthConfiguration — new auth variants', () => {
       } as AuthConfigType;
       render(<AuthConfiguration auth={templated} onChange={onChange} />);
 
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
 
       await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
       expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalledWith(
@@ -340,7 +338,7 @@ describe('AuthConfiguration — new auth variants', () => {
       const onChange = vi.fn();
       render(<AuthConfiguration auth={withSecret('inline-secret')} onChange={onChange} />);
 
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
 
       await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
       expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalledWith(
@@ -378,7 +376,7 @@ describe('AuthConfiguration — new auth variants', () => {
       } as never);
       const onChange = vi.fn();
       render(<AuthConfiguration auth={withSecret('inline-secret')} onChange={onChange} />);
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
       await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
 
       const [, transport] = vi.mocked(oauth2.fetchClientCredentialsToken).mock.calls[0] ?? [];
@@ -425,7 +423,7 @@ describe('AuthConfiguration — new auth variants', () => {
       });
       const { rerender } = render(<AuthConfiguration auth={oauth2Auth} onChange={onChange} />);
 
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
       await vi.waitFor(() => expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalled());
 
       rerender(
@@ -454,7 +452,7 @@ describe('AuthConfiguration — new auth variants', () => {
         () => new Promise((resolve) => (finish = resolve))
       );
       const { rerender } = render(<AuthConfiguration auth={base} onChange={onChange} />);
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
       await vi.waitFor(() => expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalled());
 
       const edited = { ...base, oauth2: { ...base.oauth2!, scope: 'edited' } } as AuthConfigType;
@@ -480,7 +478,7 @@ describe('AuthConfiguration — new auth variants', () => {
           bindTokenTarget={() => write}
         />
       );
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
       await vi.waitFor(() => expect(write).toHaveBeenCalled());
       expect(onChange).not.toHaveBeenCalled();
       const apply = write.mock.calls[0]?.[0] as (current: AuthConfigType) => AuthConfigType | null;
@@ -504,7 +502,7 @@ describe('AuthConfiguration — new auth variants', () => {
       render(<AuthConfiguration auth={clientCredentials()} onChange={onChange} />);
 
       try {
-        await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+        await user.click(screen.getByRole('button', { name: 'Get access token' }));
         await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
       } finally {
         nowSpy.mockRestore();
@@ -528,7 +526,7 @@ describe('AuthConfiguration — new auth variants', () => {
         />
       );
 
-      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await user.click(screen.getByRole('button', { name: 'Get access token' }));
 
       await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
       const next = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
@@ -558,7 +556,7 @@ describe('AuthConfiguration — new auth variants', () => {
       );
 
       expect(screen.getByTestId('oauth2-authcode-unavailable')).toBeInTheDocument();
-      const button = screen.getByRole('button', { name: 'Get New Access Token' });
+      const button = screen.getByRole('button', { name: 'Get access token' });
       expect(button).toBeDisabled();
       await user.click(button);
       expect(oauth2.buildAuthorizationUrl).not.toHaveBeenCalled();
@@ -585,7 +583,7 @@ describe('AuthConfiguration — new auth variants', () => {
         />
       );
 
-      await user.type(screen.getByPlaceholderText('Enter username'), 'a');
+      await user.type(screen.getByLabelText('Username'), 'a');
 
       const last = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(last.basic).toEqual({ username: 'a', password });
@@ -595,7 +593,7 @@ describe('AuthConfiguration — new auth variants', () => {
       const onChange = vi.fn();
       const user = userEvent.setup();
       render(<AuthConfiguration auth={{ type: 'basic' }} onChange={onChange} />);
-      await user.type(screen.getByPlaceholderText('Enter username'), 'a');
+      await user.type(screen.getByLabelText('Username'), 'a');
       const last = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(last.basic).toEqual({ username: 'a', password: '' });
     });
@@ -604,7 +602,7 @@ describe('AuthConfiguration — new auth variants', () => {
       const onChange = vi.fn();
       const user = userEvent.setup();
       render(<AuthConfiguration auth={{ type: 'api-key' }} onChange={onChange} />);
-      await user.type(screen.getByPlaceholderText('e.g., X-API-Key'), 'a');
+      await user.type(screen.getByLabelText('Key'), 'a');
       const last = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(last.apiKey).toEqual({ key: 'a', value: '', in: 'header' });
     });
@@ -615,7 +613,7 @@ describe('AuthConfiguration — new auth variants', () => {
       render(
         <AuthConfiguration auth={{ type: 'aws-signature', awsSignature }} onChange={onChange} />
       );
-      fireEvent.change(screen.getByLabelText('Session Token (optional)'), {
+      fireEvent.change(screen.getByLabelText('Session token (temporary credentials)'), {
         target: { value: 'ST' },
       });
       expect(onChange.mock.calls.at(-1)?.[0].awsSignature).toEqual({
@@ -628,7 +626,7 @@ describe('AuthConfiguration — new auth variants', () => {
       const onChange = vi.fn();
       const user = userEvent.setup();
       render(<AuthConfiguration auth={{ type: 'aws-signature' }} onChange={onChange} />);
-      await user.type(screen.getByPlaceholderText('Enter AWS access key'), 'a');
+      await user.type(screen.getByLabelText('Access key'), 'a');
       const last = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(last.awsSignature).toEqual({
         accessKey: 'a',

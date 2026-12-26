@@ -341,7 +341,7 @@ function HttpStreamEventRow({
         <span className="font-mono text-sp-11 tabular-nums text-sp-dim">
           {formatClockTime(row.timestamp)}
         </span>
-        <span className="truncate">▾ {row.body}</span>
+        <span className="truncate">{row.body}</span>
       </div>
     );
   }

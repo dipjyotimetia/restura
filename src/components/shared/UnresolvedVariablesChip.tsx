@@ -52,9 +52,9 @@ export function UnresolvedVariablesChip({ names, className }: UnresolvedVariable
       data-testid="unresolved-vars"
       role="img"
       aria-label={`Unresolved variables: ${list.join(', ')}`}
-      title={`These variables won't resolve with the active environment and will be sent as-is:\n${list.join('\n')}`}
+      title={`These variables have no value in the active environment and are sent as they are:\n${list.join('\n')}`}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 h-7 px-2 rounded-sp-chip border border-warning/30 bg-warning/10 text-sp-11 font-mono text-warning',
+        'inline-flex shrink-0 items-center gap-1 h-7 px-2 rounded-sp-chip bg-warning/10 text-sp-11 text-warning',
         className
       )}
     >

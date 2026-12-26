@@ -104,7 +104,7 @@ describe('ResponseViewer usability', () => {
     render(<ResponseViewer />);
     fireEvent.click(screen.getByRole('radio', { name: 'Tree' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy response body' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy response' }));
     });
     expect(writeText).toHaveBeenCalledWith('{"a":1}');
     expect(toastMocks.success).toHaveBeenCalled();
@@ -120,7 +120,7 @@ describe('ResponseViewer usability', () => {
       size: big.length,
     });
     render(<ResponseViewer />);
-    expect(screen.getByRole('status')).toHaveTextContent(/Large body/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/body is large/);
     expect(screen.getByTestId('lazy-component')).toHaveAttribute('data-language', 'plaintext');
   });
 
@@ -129,7 +129,7 @@ describe('ResponseViewer usability', () => {
     showResponse({ ...okResponse, id: 'resp-big-json', body: big, size: big.length });
     render(<ResponseViewer />);
     fireEvent.click(screen.getByRole('radio', { name: 'Raw' }));
-    expect(screen.getByRole('status')).toHaveTextContent(/Large body/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/body is large/);
     expect(screen.getByTestId('lazy-component')).toHaveAttribute('data-language', 'plaintext');
   });
 });

@@ -145,7 +145,7 @@ describe('planRequestCookies', () => {
     expect(notSentText(c, 'host-only')).toContain('example.com only');
     expect(notSentText(c, 'path')).toContain('/admin');
     expect(notSentText(c, 'secure')).toContain('https');
-    expect(notSentText(c, 'jar-off')).toContain('jar is off');
+    expect(notSentText(c, 'jar-off')).toContain('cookies are off');
     expect(notSentText(c, 'own-header')).toContain('own Cookie header sets sid');
     expect(notSentText(c, 'shadowed')).toContain('another sid cookie');
   });

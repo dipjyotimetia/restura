@@ -15,6 +15,8 @@ export interface SubTab<T extends string> {
   label: string;
   /** Shown as a pill only when greater than 0. */
   count?: number;
+  /** A mark for a hidden tab that holds something with no count; say what in `title`. */
+  dot?: boolean;
   badge?: string;
   /** The badge reports a failure. */
   badgeFailed?: boolean;
@@ -185,6 +187,9 @@ export function SubTabBar<T extends string>({
                 >
                   {t.count}
                 </span>
+              )}
+              {t.dot && (
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-current opacity-70" />
               )}
               {t.badge && (
                 <span

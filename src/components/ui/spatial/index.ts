@@ -55,4 +55,4 @@ export { ToggleField } from './ToggleField';
 export type { VariableStatus, VariableTextProps } from './VariableText';
 export { hasVariableToken, VariableText } from './VariableText';
 export type { WaterfallBarProps, WaterfallSegment } from './WaterfallBar';
-export { makeSegments, WaterfallBar } from './WaterfallBar';
+export { WaterfallBar } from './WaterfallBar';

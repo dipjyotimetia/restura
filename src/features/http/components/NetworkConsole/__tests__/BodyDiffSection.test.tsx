@@ -11,7 +11,7 @@ const lines = (count: number, word = 'line') =>
 describe('BodyDiffSection', () => {
   it('says when nothing differs', () => {
     show('a\nb', 'a\nb');
-    expect(screen.getByText('No differences.')).toBeInTheDocument();
+    expect(screen.getByText('No differences')).toBeInTheDocument();
   });
 
   it('shows a change with a few lines around it and folds the rest', () => {
@@ -32,7 +32,7 @@ describe('BodyDiffSection', () => {
     const kept = `${'a'.repeat(64 * 1024)}…[truncated 9 chars]`;
     show(kept, 'a'.repeat(64 * 1024 + 9));
     expect(screen.getByText(/Only the first 64 KB are compared/)).toBeInTheDocument();
-    expect(screen.getByText('No differences.')).toBeInTheDocument();
+    expect(screen.getByText('No differences')).toBeInTheDocument();
   });
 
   it('says when it gave up, and draws no more rows than a window can hold', () => {

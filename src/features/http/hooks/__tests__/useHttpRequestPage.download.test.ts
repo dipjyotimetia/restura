@@ -113,7 +113,7 @@ describe('useHttpRequestPage — Send and download', () => {
     const [entry] = useHistoryStore.getState().history;
     const [logged] = useConsoleStore.getState().entries;
     for (const kept of [entry?.response, logged?.response]) {
-      expect(kept?.bodyNotice).toBe('Saved to a file: export.csv (10 Bytes).');
+      expect(kept?.bodyNotice).toBe('Saved to a file: export.csv (10 B).');
       expect(JSON.stringify(kept)).not.toContain('/home/me');
     }
   });

@@ -111,15 +111,15 @@ async function prepare(
     const picker = visible(page.getByRole('group', { name: 'gRPC authentication type' }));
     if (call.auth.kind === 'bearer') {
       await picker.getByRole('button', { name: 'Bearer', exact: true }).click();
-      await visible(page.getByPlaceholder('Enter bearer token')).fill(call.auth.token);
+      await visible(page.getByLabel('Token', { exact: true })).fill(call.auth.token);
     } else if (call.auth.kind === 'basic') {
       await picker.getByRole('button', { name: 'Basic', exact: true }).click();
-      await visible(page.getByPlaceholder('Enter username')).fill(call.auth.username);
-      await visible(page.getByPlaceholder('Enter password')).fill(call.auth.password);
+      await visible(page.getByLabel('Username', { exact: true })).fill(call.auth.username);
+      await visible(page.getByLabel('Password', { exact: true })).fill(call.auth.password);
     } else {
       await picker.getByRole('button', { name: 'API Key', exact: true }).click();
-      await visible(page.getByPlaceholder('e.g., X-API-Key')).fill(call.auth.key);
-      await visible(page.getByPlaceholder('Enter API key value')).fill(call.auth.value);
+      await visible(page.getByLabel('Key', { exact: true })).fill(call.auth.key);
+      await visible(page.getByLabel('Value', { exact: true })).fill(call.auth.value);
     }
   }
   await visible(page.getByRole('tab', { name: 'Settings' })).click();

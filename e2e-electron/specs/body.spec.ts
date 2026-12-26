@@ -25,7 +25,7 @@ test.describe('Desktop HTTP form-data body', () => {
 
     await page.getByRole('tab', { name: 'Body', exact: true }).click();
     await page
-      .getByRole('radio', { name: 'form-data', exact: true })
+      .getByRole('radio', { name: 'Form data', exact: true })
       .filter({ visible: true })
       .first()
       .click();

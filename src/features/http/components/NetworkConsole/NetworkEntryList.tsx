@@ -1,4 +1,4 @@
-import { HelpCircle, ListChecks, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,9 +12,10 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { protocolLabel } from '@/components/ui/spatial';
+import { HelpTip, protocolLabel } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry, ConsoleProtocol, ConsoleStatusFilter } from '@/store/useConsoleStore';
+import { filterChip } from './filterChip';
 import RequestEntryItem from './RequestEntryItem';
 import { type NetworkSort, SORT_OPTIONS, STATUS_FILTERS } from './useNetworkFilters';
 
@@ -23,7 +24,6 @@ interface NetworkEntryListProps {
   compareIds: string[];
   filtersActive: boolean;
   filteredEntries: ConsoleEntry[];
-  maxTime: number;
   protocolFilter: ConsoleProtocol | 'all';
   protocolsPresent: ConsoleProtocol[];
   removeEntry: (id: string) => void;
@@ -44,13 +44,23 @@ interface NetworkEntryListProps {
   selectEntry: (id: string) => void;
 }
 
+const FILTER_EXAMPLES = [
+  '"quoted phrase"',
+  'status:5xx or status:200',
+  'method:POST protocol:graphql',
+  'host:api.example.com',
+  'url:/users or url:~regex',
+  'body:orderId or body:~regex',
+  'has:body, cookie, test or script',
+  '-url:health (leaves out)',
+];
+
 /** Renderer-only list boundary. It deliberately remains a plain mapped list. */
 export default function NetworkEntryList({
   classCounts,
   compareIds,
   filtersActive,
   filteredEntries,
-  maxTime,
   protocolFilter,
   protocolsPresent,
   removeEntry,
@@ -76,6 +86,11 @@ export default function NetworkEntryList({
     setProtocolFilter('all');
     setRunFilter('all');
   };
+
+  // Only classes that hold something, plus the active one so it can be switched off.
+  const statusFilters = STATUS_FILTERS.filter(
+    ({ value }) => value === 'all' || value === statusFilter || (classCounts[value] ?? 0) > 0
+  );
 
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -139,23 +154,11 @@ export default function NetworkEntryList({
           <div className="relative flex-1">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <Input
-              placeholder="Filter… try status:5xx -url:health"
+              placeholder="Filter requests"
               value={searchFilter}
               onChange={(event) => setSearchFilter(event.target.value)}
-              className="h-7 pl-7 pr-12 text-xs"
-              title={
-                'Filter DSL\n' +
-                '  plain text         → match anywhere\n' +
-                '  "quoted phrase"    → preserves spaces\n' +
-                '  status:5xx | 200   → status class or number\n' +
-                '  method:POST        → HTTP method\n' +
-                '  url:/users         url:~regex\n' +
-                '  body:orderId       body:~regex\n' +
-                '  host:api.foo.com   protocol:graphql\n' +
-                '  has:body | cookie | test | script\n' +
-                '  -<token>           → negate\n' +
-                'Multiple tokens AND together.'
-              }
+              className="h-7 pl-7 pr-7 text-xs"
+              aria-label="Filter requests"
             />
             {searchFilter ? (
               <Button
@@ -168,10 +171,14 @@ export default function NetworkEntryList({
                 <X className="h-3 w-3" />
               </Button>
             ) : (
-              <HelpCircle
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-sp-dim pointer-events-none"
-                aria-hidden="true"
-              />
+              <HelpTip label="filters" className="absolute right-1 top-1/2 -translate-y-1/2">
+                Type any text, or narrow it down with these. Combine several with spaces.
+                <span className="mt-1 grid gap-0.5 font-mono">
+                  {FILTER_EXAMPLES.map((example) => (
+                    <span key={example}>{example}</span>
+                  ))}
+                </span>
+              </HelpTip>
             )}
           </div>
           <DropdownMenu>
@@ -181,7 +188,7 @@ export default function NetworkEntryList({
                 size="icon"
                 className="h-7 w-7 shrink-0"
                 aria-label="Sort and protocol filters"
-                title="Sort & filter"
+                title="Sort and protocol"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
               </Button>
@@ -221,52 +228,30 @@ export default function NetworkEntryList({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {STATUS_FILTERS.map((filter) => {
-            const count = classCounts[filter.value] ?? 0;
-            return (
+        {(statusFilters.length > 2 || statusFilter !== 'all') && (
+          <div className="flex flex-wrap gap-1">
+            {statusFilters.map((filter) => (
               <button
                 key={filter.value}
                 type="button"
                 onClick={() => setStatusFilter(filter.value)}
-                className={cn(
-                  'inline-flex items-center gap-1 text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                  statusFilter === filter.value
-                    ? 'sp-lozenge border-transparent text-sp-text'
-                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground',
-                  filter.value !== 'all' && count === 0 && 'text-sp-dim'
-                )}
+                className={filterChip(statusFilter === filter.value)}
                 aria-pressed={statusFilter === filter.value}
               >
-                <span>{filter.label}</span>
-                {count > 0 && (
-                  <span
-                    className={cn(
-                      'text-sp-11 tabular-nums px-1 rounded-sp-chip',
-                      statusFilter === filter.value ? 'bg-sp-active' : 'bg-sp-surface-lo'
-                    )}
-                  >
-                    {count}
-                  </span>
-                )}
+                {filter.label}
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
         {runs.length > 0 && (
           <div className="flex flex-wrap items-center gap-1">
-            <ListChecks className="h-3 w-3 text-muted-foreground" />
             <button
               type="button"
               onClick={() => setRunFilter('all')}
-              className={cn(
-                'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                runFilter === 'all'
-                  ? 'sp-lozenge border-transparent text-sp-text'
-                  : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-              )}
+              aria-pressed={runFilter === 'all'}
+              className={filterChip(runFilter === 'all')}
             >
-              All
+              All runs
             </button>
             {runs.map((run) => (
               <button
@@ -274,12 +259,8 @@ export default function NetworkEntryList({
                 type="button"
                 onClick={() => setRunFilter(run.id)}
                 title={run.label}
-                className={cn(
-                  'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors max-w-[90px] truncate',
-                  runFilter === run.id
-                    ? 'sp-lozenge border-transparent text-sp-text'
-                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-                )}
+                aria-pressed={runFilter === run.id}
+                className={cn(filterChip(runFilter === run.id), 'max-w-40 truncate')}
               >
                 {run.label}
               </button>
@@ -292,8 +273,8 @@ export default function NetworkEntryList({
         <div className="flex items-center justify-between border-b border-border px-3 py-1 text-sp-11 text-muted-foreground">
           <span className="tabular-nums">
             Showing {filteredEntries.length} of {totalCount}
-            {protocolFilter !== 'all' && ` · ${protocolLabel(protocolFilter)} only`}
           </span>
+          {protocolFilter !== 'all' && <span>{protocolLabel(protocolFilter)} only</span>}
           <button type="button" className="text-primary underline" onClick={clearFilters}>
             Clear filters
           </button>
@@ -312,7 +293,6 @@ export default function NetworkEntryList({
         >
           {filteredEntries.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground px-4 text-center">
-              <Search className="h-6 w-6 mb-2 text-sp-dim" />
               <p className="text-xs">
                 {filtersActive ? 'No matching requests' : 'No requests yet'}
               </p>
@@ -341,8 +321,6 @@ export default function NetworkEntryList({
                   onClick={() => selectEntry(entry.id)}
                   isCompareChecked={compareIds.includes(entry.id)}
                   onToggleCompare={() => toggleCompare(entry.id)}
-                  onPinForCompare={() => toggleCompare(entry.id)}
-                  maxTime={maxTime}
                 />
               </div>
             ))

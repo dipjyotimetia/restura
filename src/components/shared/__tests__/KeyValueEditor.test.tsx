@@ -49,7 +49,7 @@ describe('KeyValueEditor', () => {
   it('shows an empty state naming the item type and calls onAdd', async () => {
     const onAdd = vi.fn();
     render(<Harness initial={[]} itemType="variable" addButtonText="Add Variable" onAdd={onAdd} />);
-    expect(screen.getByText('No variables added')).toBeInTheDocument();
+    expect(screen.getByText('No variables yet')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Add Variable/ }));
     expect(onAdd).toHaveBeenCalledOnce();
   });
@@ -59,7 +59,7 @@ describe('KeyValueEditor', () => {
     expect(screen.getByRole('button', { name: /Add item/ })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Key')).toHaveValue('token');
     expect(screen.getByPlaceholderText('Value')).toHaveValue('s3cret');
-    expect(screen.queryByText(/No items added/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No items yet/)).not.toBeInTheDocument();
   });
 
   it('edits key and value through onUpdate', () => {
@@ -139,7 +139,7 @@ describe('KeyValueEditor', () => {
     render(<Harness initial={[row({ private: true })]} enablePrivate />);
     await userEvent.hover(screen.getByRole('button', { name: 'Keep local (exclude from export)' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Local only — excluded from export and Git sync'
+      'Kept local: not exported or synced to Git'
     );
   });
 
@@ -148,17 +148,15 @@ describe('KeyValueEditor', () => {
     render(<Harness initial={[row({ id: 'gone' })]} itemType="cookie" onDelete={onDelete} />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete cookie' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('Delete Cookie')).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/Are you sure you want to delete this cookie\?/)
-    ).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('Delete “token”?');
+    expect(dialog).toHaveTextContent('This cannot be undone.');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(onDelete).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete cookie' }));
     await userEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete cookie' })
     );
     expect(onDelete).toHaveBeenCalledWith('gone');
   });

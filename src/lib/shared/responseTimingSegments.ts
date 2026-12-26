@@ -4,7 +4,6 @@ export interface TimingSegment {
   label: string;
   ms: number;
   color: string;
-  emphasised?: boolean;
 }
 
 /**
@@ -20,9 +19,7 @@ export function timingSegments(
 ): TimingSegment[] {
   const t = response.timings;
   if (!t) {
-    return [
-      { label: 'Total', ms: response.time, color: 'var(--color-proto-http)', emphasised: true },
-    ];
+    return [{ label: 'Total', ms: response.time, color: 'var(--color-proto-http)' }];
   }
   const dns = t.dns ?? 0;
   const connect = t.connect ?? 0;
@@ -41,7 +38,7 @@ export function timingSegments(
           },
         ]
       : []),
-    { label: 'Waiting', ms: waiting, color: 'var(--color-proto-http)', emphasised: true },
+    { label: 'Waiting', ms: waiting, color: 'var(--color-proto-http)' },
     { label: 'Download', ms: t.download, color: 'var(--color-warning)' },
     ...(overhead > 0
       ? [{ label: options.desktop ? 'App' : 'Proxy', ms: overhead, color: 'var(--color-neutral)' }]
@@ -49,14 +46,14 @@ export function timingSegments(
   ];
 }
 
-/** One-line explanation of a segment, for the Timeline breakdown. */
+/** What a segment measures, for the help tips of the Timeline breakdown. */
 export const SEGMENT_HELP: Record<string, string> = {
   DNS: 'Resolving the host name.',
   Connect: 'Opening the TCP connection.',
   'Connect + TLS': 'Opening the TCP connection and the TLS handshake.',
-  Waiting: 'Request sent until the response headers arrived (includes any redirects).',
+  Waiting: 'From sending the request to receiving the response headers, redirects included.',
   Download: 'Receiving the response body.',
   Proxy: 'Round trip between the app and the Restura proxy.',
-  App: 'Time in the app itself (scripts, IPC, processing).',
+  App: 'Time spent in the app itself, such as running scripts.',
   Total: 'End-to-end time. A breakdown isn’t available for this response.',
 };

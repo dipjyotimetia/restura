@@ -6,7 +6,7 @@ describe('ResponseStats', () => {
   it('shows time and size, and no HTTP version when none was negotiated', () => {
     render(<ResponseStats response={{ time: 251, size: 378 }} />);
     expect(screen.getByText('251ms')).toBeInTheDocument();
-    expect(screen.getByText('378 Bytes')).toBeInTheDocument();
+    expect(screen.getByText('378 B')).toBeInTheDocument();
     expect(screen.queryByText('HTTP')).toBeNull();
   });
 

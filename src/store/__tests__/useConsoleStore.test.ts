@@ -22,7 +22,6 @@ describe('useConsoleStore', () => {
       selectedEntryId: null,
       isExpanded: true,
       panelHeight: 250,
-      activeTab: 'network',
       searchFilter: '',
       statusFilter: 'all',
       protocolFilter: 'all',
@@ -224,18 +223,6 @@ describe('useConsoleStore', () => {
 
       const state = useConsoleStore.getState();
       expect(state.panelHeight).toBe(400);
-    });
-  });
-
-  describe('setActiveTab', () => {
-    it('should set active tab', () => {
-      const { setActiveTab } = useConsoleStore.getState();
-
-      setActiveTab('scripts');
-      expect(useConsoleStore.getState().activeTab).toBe('scripts');
-
-      setActiveTab('network');
-      expect(useConsoleStore.getState().activeTab).toBe('network');
     });
   });
 

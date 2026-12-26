@@ -113,7 +113,9 @@ describe('SettingsDrawer', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
     // mTLS is desktop-only (`http.mtls`): no key/.pfx editor on web (ADR-0007).
     expect(screen.queryByText(/PFX \/ P12/i)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/only work in the Restura desktop app/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Client certificates need the desktop app/).length).toBeGreaterThan(
+      0
+    );
     expect(screen.getByLabelText(/paste a PEM bundle/i)).toBeInTheDocument();
   });
 

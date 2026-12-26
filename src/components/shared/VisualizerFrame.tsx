@@ -122,7 +122,7 @@ export function VisualizerFrame({ template, data, className }: VisualizerFramePr
   if (html.length > MAX_HTML_BYTES) {
     return (
       <div className={`p-4 text-sm text-muted-foreground ${className ?? ''}`}>
-        Visualization payload exceeds the 1 MB safety cap; rendering skipped.
+        Not shown because this visualization is larger than 1 MB.
       </div>
     );
   }

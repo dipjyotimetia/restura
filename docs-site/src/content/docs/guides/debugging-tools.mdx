@@ -9,26 +9,26 @@ When a request doesn't behave the way you expect, these tools show what Restura 
 
 ## Console
 
-Click **Console** in the status bar to open it (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web). It has these tabs:
+Click **Console** in the top bar to open it (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web). It has these tabs:
 
-- **Network**: every HTTP, GraphQL, gRPC and MCP request Restura sends, from the editor or a collection run, including the ones that fail before reaching a server. Each entry has the full URL with its query string, the headers, the body, the response and a timing breakdown. Bodies and gRPC metadata keep `{{variables}}` as you typed them. Form fields are listed by name, and an uploaded file shows its name only. A gRPC or GraphQL stream gets its messages in **Frames** and **Timeline**. Credentials are redacted in what the console shows and exports: credential and cookie headers, secret-looking query parameters and JSON fields, and recognisable tokens in bodies appear as `[REDACTED]`.
-- **Frames**: messages from WebSocket, Socket.IO, SSE, Kafka and MQTT connections, gRPC streams and GraphQL subscriptions. You can search them, filter by protocol, group them by connection and export what is shown as NDJSON.
-- **Timeline**: the same traffic across every connection in one arrival-ordered view. A Kafka record shows when Restura received it, and its own timestamp is in the event details. See [Streaming timeline](/guides/streaming-timeline/).
-- **Disk** <Badge text="desktop only" variant="caution" />: the persistent request log kept on disk (HTTP, GraphQL, gRPC, Kafka and MQTT, newest first), so you can look back at requests from earlier sessions. It records the method, URL, status, duration, and any error, but not headers or bodies. Reopening an HTTP entry therefore gives a safe draft with only the method and URL. Entries for other protocols can't be reopened. A Kafka or MQTT connection shows **OK** once the broker accepted it, otherwise the error.
+- **Network**: every HTTP, GraphQL, gRPC and MCP request Restura sends, from the editor or a collection run, including the ones that fail before reaching a server. Each one has the full URL with its query string, the headers, the body, the response and a timing breakdown. Bodies and gRPC metadata keep `{{variables}}` as you typed them. Form fields are listed by name, and an uploaded file shows its name only. A gRPC or GraphQL stream gets its messages in **Messages** and **Streams**. Credentials are redacted in what the console shows and exports: credential and cookie headers, secret-looking query parameters and JSON fields, and recognisable tokens in bodies appear as `[REDACTED]`.
+- **Messages**: messages from WebSocket, Socket.IO, SSE, Kafka and MQTT connections, gRPC streams and GraphQL subscriptions. You can search them, filter by protocol, group them by connection and export what is shown as NDJSON.
+- **Streams**: the same traffic across every connection in one arrival-ordered view. A Kafka record shows when Restura received it, and its own timestamp is in the event details. See [Streaming timeline](/guides/streaming-timeline/).
+- **Disk** <Badge text="desktop only" variant="caution" />: the persistent request log kept on disk (HTTP, GraphQL, gRPC, Kafka and MQTT, newest first), so you can look back at requests from earlier sessions. It records the method, URL, status, duration, and any error, but not headers or bodies. A copy opened from an HTTP entry therefore has only the method and URL. Entries for other protocols can't be reopened. A Kafka or MQTT connection shows **OK** once the broker accepted it, otherwise the error.
 - **Scripts**: the logs and test results of the request selected in **Network**, or of the latest send while it is still running or capture is paused.
 
-From the console toolbar you can pause capture (new entries, frames and timeline events are dropped while paused, and the status bar says so), toggle **Preserve log** (when off, earlier entries are cleared on each send), clear the log, and export all or only the filtered entries as **HAR**, **NDJSON** or **cURL**. HAR and cURL hold HTTP and GraphQL requests only.
+From the console toolbar you can pause capture (new requests and messages are not recorded while paused), toggle **Preserve log** (when off, earlier entries are cleared on each send), clear the log, and export all or only the filtered requests as **HAR**, **NDJSON** or **cURL**. HAR and cURL hold HTTP and GraphQL requests only.
 
 The filter box in **Network** takes plain text or fields such as `status:5xx`, `host:api.example.com`, `url:/users` and `body:orderId`. A `~` after `url:`, `host:` or `body:` makes it a regular expression, and a leading `-` excludes matches. URLs match both as you typed them and as they were sent, so a request to `{{baseUrl}}/users` is found by its real host too.
 
-**Open safe draft** opens a copy of a captured request in a new tab without sending it. It works for HTTP, GraphQL, gRPC and MCP entries, including those from a collection run. Credentials are left out, and a redacted header or HTTP query parameter is kept as a disabled row so you can see what to fill in again. A secret that was part of the URL itself shows as `[REDACTED]` there.
+**Open copy in new tab** opens a copy of a captured request in a new tab without sending it. It works for HTTP, GraphQL, gRPC and MCP entries, including those from a collection run. Credentials are left out, and a redacted header or HTTP query parameter is kept as a disabled row so you can see what to fill in again. A secret that was part of the URL itself shows as `[REDACTED]` there.
 
 ## Comparing responses
 
 There are two ways to diff responses:
 
 - **Compare with previous**: once a request has an earlier response in history, the response toolbar's **Compare with previous response** button diffs the two. The button is hidden when there is nothing to compare. See [HTTP / REST](/protocols/http/#history--timing).
-- **Compare two console entries**: in the **Network** tab, tick the compare checkbox on two entries (or use **Select for compare** in an entry's context menu), then choose **Compare (2)** in the entry detail pane.
+- **Compare two requests in the console**: in the **Network** tab, tick the checkbox on two requests (or use **Select for compare** in a request's context menu), then choose **Compare selected**.
 
 Both open the same dialog: request and response headers side by side with differences highlighted, and request and response bodies as a unified line diff.
 

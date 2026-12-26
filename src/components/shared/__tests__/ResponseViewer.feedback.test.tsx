@@ -73,7 +73,7 @@ describe('ResponseViewer feedback states', () => {
     );
     render(<ResponseViewer />);
     expect(
-      screen.getByText('Cancelled after 1.2s — showing previous response')
+      screen.getByText('Cancelled after 1.2s. This is the previous response.')
     ).toBeInTheDocument();
   });
 
@@ -103,6 +103,6 @@ describe('ResponseViewer feedback states', () => {
       });
     });
     render(<ResponseViewer />);
-    expect(screen.getByRole('status', { name: 'Waiting for response' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for response');
   });
 });

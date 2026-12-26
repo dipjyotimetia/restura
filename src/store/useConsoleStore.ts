@@ -180,15 +180,12 @@ const LIVE_BODY_LIMIT = 5 * 1024 * 1024;
  */
 const REDACTION_MARGIN = 64 * 1024;
 
-export type ConsoleTabId = 'network' | 'scripts' | 'frames' | 'timeline' | 'disk';
-
 interface ConsoleState {
   entries: ConsoleEntry[];
   frames: ConsoleFrame[];
   selectedEntryId: string | null;
   isExpanded: boolean;
   panelHeight: number;
-  activeTab: ConsoleTabId;
   searchFilter: string;
   statusFilter: ConsoleStatusFilter;
   protocolFilter: ConsoleProtocol | 'all';
@@ -215,7 +212,6 @@ interface ConsoleState {
   selectEntry: (id: string | null) => void;
   setExpanded: (expanded: boolean) => void;
   setPanelHeight: (height: number) => void;
-  setActiveTab: (tab: ConsoleTabId) => void;
   setSearchFilter: (filter: string) => void;
   setStatusFilter: (filter: ConsoleStatusFilter) => void;
   setProtocolFilter: (filter: ConsoleProtocol | 'all') => void;
@@ -390,7 +386,6 @@ export const useConsoleStore = create<ConsoleState>()(
       selectedEntryId: null,
       isExpanded: false,
       panelHeight: 250,
-      activeTab: 'network',
       searchFilter: '',
       statusFilter: 'all',
       protocolFilter: 'all',
@@ -484,8 +479,6 @@ export const useConsoleStore = create<ConsoleState>()(
 
       setPanelHeight: (height) => set({ panelHeight: height }),
 
-      setActiveTab: (tab: ConsoleTabId) => set({ activeTab: tab }),
-
       setSearchFilter: (filter) => set({ searchFilter: filter }),
 
       setStatusFilter: (filter) => set({ statusFilter: filter }),
@@ -515,7 +508,6 @@ export const useConsoleStore = create<ConsoleState>()(
         partialize: (state) => ({
           isExpanded: state.isExpanded,
           panelHeight: state.panelHeight,
-          activeTab: state.activeTab,
           searchFilter: state.searchFilter,
           statusFilter: state.statusFilter,
           protocolFilter: state.protocolFilter,

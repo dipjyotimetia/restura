@@ -1,30 +1,20 @@
 'use client';
 
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Cable,
-  Copy,
-  Download,
-  Info,
-  Layers,
-  Search,
-  X,
-} from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Download, Info, Layers, Search, X } from 'lucide-react';
 import { memo, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import { JumpToLatestPill } from '@/components/shared/messageLog/MessageLogControls';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { protocolLabel } from '@/components/ui/spatial';
+import { ProtoChip, protocolLabel } from '@/components/ui/spatial';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
 import { downloadExportFile, entriesToNdjson } from '@/lib/shared/console-export';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
 import { type ConsoleFrame, type FrameProtocol, useConsoleStore } from '@/store/useConsoleStore';
+import { ConsoleEmpty } from './ConsoleEmpty';
 import { filterChip } from './filterChip';
 
 const frameBytes = (frame: ConsoleFrame): number =>
@@ -45,7 +35,7 @@ function directionColor(direction: ConsoleFrame['direction']) {
 // Row reused by both the flat list and the grouped buckets. System frames
 // (connect / disconnect / errors) get a subtle background tint so lifecycle
 // events are scannable amid normal traffic.
-const FrameRow = memo(function FrameRow({
+const MessageRow = memo(function MessageRow({
   item: frame,
   selected,
   onSelect,
@@ -57,7 +47,7 @@ const FrameRow = memo(function FrameRow({
       type="button"
       onClick={() => onSelect(frame.id)}
       aria-pressed={selected}
-      aria-label={`${frame.direction} ${frame.protocol} frame${frame.label ? `: ${frame.label}` : ''}`}
+      aria-label={`${frame.direction} ${frame.protocol} message${frame.label ? `: ${frame.label}` : ''}`}
       className={cn(
         'w-full text-left px-3 py-1.5 border-b border-border/50 hover:bg-sp-hover transition-colors',
         selected && 'bg-sp-active hover:bg-sp-active',
@@ -66,9 +56,7 @@ const FrameRow = memo(function FrameRow({
     >
       <div className="flex items-center gap-2 mb-0.5">
         {directionIcon(frame.direction)}
-        <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase">
-          {protocolLabel(frame.protocol)}
-        </Badge>
+        <ProtoChip protocol={frame.protocol} className="shrink-0" />
         {frame.label && (
           <span className="text-sp-11 font-mono text-sp-muted truncate max-w-[120px]">
             {frame.label}
@@ -97,7 +85,7 @@ function useArrivals(newestId: string | undefined): number {
   return seen.current.count;
 }
 
-export default function FramesTab() {
+export default function MessagesTab() {
   // Scoped subscription — keeps entry-list churn (and search-filter keystrokes
   // in the Network tab) from re-rendering this tab.
   const frames = useConsoleStore((s) => s.frames);
@@ -160,21 +148,17 @@ export default function FramesTab() {
 
   if (frames.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8 px-4 text-center">
-        <Cable className="h-6 w-6 mb-2.5 text-sp-dim" />
-        <p className="font-medium text-sm">No frames yet</p>
-        <p className="text-xs mt-1">
-          WebSocket, Socket.IO, SSE, Kafka and MQTT messages, gRPC streams and GraphQL subscriptions
-          appear here as they're sent or received. Frames last until you reload; they aren't saved.
-        </p>
-      </div>
+      <ConsoleEmpty
+        message="No messages yet"
+        help="Messages from WebSocket, Socket.IO, SSE, Kafka and MQTT connections, gRPC streams and GraphQL subscriptions. They are gone after a reload."
+      />
     );
   }
 
   const handleCopy = async (frame: ConsoleFrame) => {
     try {
       await navigator.clipboard.writeText(frame.payload);
-      toast.success('Frame copied');
+      toast.success('Message copied');
     } catch {
       toast.error('Failed to copy');
     }
@@ -183,12 +167,12 @@ export default function FramesTab() {
   const handleExport = () => {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     downloadExportFile({
-      filename: `restura-frames-${stamp}.ndjson`,
+      filename: `restura-messages-${stamp}.ndjson`,
       mimeType: 'application/x-ndjson',
       contents: entriesToNdjson([], filtered),
       excludedEntries: 0,
     });
-    toast.success(`Exported ${filtered.length} frames`);
+    toast.success(`Exported ${filtered.length} messages`);
   };
 
   return (
@@ -202,7 +186,8 @@ export default function FramesTab() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter frames..."
+                placeholder="Filter messages"
+                aria-label="Filter messages"
                 className="h-7 pl-7 pr-7 text-xs"
               />
               {search && (
@@ -237,8 +222,8 @@ export default function FramesTab() {
               className="h-7 w-7 shrink-0"
               onClick={handleExport}
               disabled={filtered.length === 0}
-              aria-label="Export frames"
-              title="Export the frames shown (NDJSON)"
+              aria-label="Export messages"
+              title="Export the messages shown (NDJSON)"
             >
               <Download className="h-3.5 w-3.5" />
             </Button>
@@ -262,32 +247,25 @@ export default function FramesTab() {
         <div className="relative min-h-0 flex-1">
           <div ref={follow.ref} onScroll={follow.onScroll} className="h-full overflow-y-auto">
             {filtered.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 text-muted-foreground text-center px-4">
-                <Search className="h-5 w-5 mb-2 text-sp-dim" />
-                <p className="text-sp-11">No matching frames</p>
-              </div>
+              <ConsoleEmpty message="No matching messages" />
             ) : grouped ? (
               grouped.map((group) => (
                 <div key={group.id}>
                   <div
                     role="heading"
                     aria-level={3}
-                    className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-y border-border/60 text-sp-11 font-mono uppercase text-muted-foreground"
+                    className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-b border-border/60 text-sp-11 text-muted-foreground"
                   >
-                    <Cable className="h-3 w-3" aria-hidden="true" />
                     <span className="shrink-0">
                       {group.items[0] ? protocolLabel(group.items[0].protocol) : ''}
                     </span>
-                    <span className="truncate" title={group.id}>
+                    <span className="truncate font-mono" title={group.id}>
                       {group.id}
                     </span>
-                    <Badge variant="secondary" className="ml-auto text-sp-11 h-4 px-1 tabular-nums">
-                      {group.items.length}
-                    </Badge>
                   </div>
                   <LogRows
                     items={group.items}
-                    Row={FrameRow}
+                    Row={MessageRow}
                     rowHeight={48}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
@@ -297,7 +275,7 @@ export default function FramesTab() {
             ) : (
               <LogRows
                 items={filtered}
-                Row={FrameRow}
+                Row={MessageRow}
                 rowHeight={48}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
@@ -318,7 +296,7 @@ export default function FramesTab() {
               {selectedFrame.label && (
                 <span className="font-mono text-muted-foreground">{selectedFrame.label}</span>
               )}
-              <span className="text-muted-foreground ml-2">
+              <span className="text-muted-foreground ">
                 {formatClockTime(selectedFrame.timestamp)}
               </span>
               {/* System frames are lifecycle markers (connect / disconnect /
@@ -332,11 +310,10 @@ export default function FramesTab() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-sp-11 ml-auto"
+                className="ml-auto"
                 onClick={() => handleCopy(selectedFrame)}
               >
-                <Copy className="h-3 w-3" />
-                Copy
+                Copy message
               </Button>
             </div>
             <ScrollArea className="flex-1">
@@ -346,17 +323,14 @@ export default function FramesTab() {
                 )}
               </pre>
               {selectedFrame.connectionId && (
-                <div className="px-4 pb-4 text-sp-11 text-muted-foreground font-mono">
-                  connection: {selectedFrame.connectionId}
+                <div className="px-4 pb-4 text-sp-11 text-muted-foreground">
+                  Connection <span className="font-mono">{selectedFrame.connectionId}</span>
                 </div>
               )}
             </ScrollArea>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <Cable className="h-5 w-5 mb-2 text-sp-dim" />
-            <p className="text-xs">Select a frame to view its payload</p>
-          </div>
+          <ConsoleEmpty message="Select a message to see it in full" />
         )}
       </div>
     </div>

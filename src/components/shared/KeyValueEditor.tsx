@@ -1,9 +1,9 @@
-import { ListPlus, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { type EditableKeyValue, KeyValueRow } from '@/components/shared/KeyValueRow';
 import { Button } from '@/components/ui/button';
 import { Stagger } from '@/components/ui/motion';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface KeyValueEditorProps {
   items: EditableKeyValue[];
@@ -55,12 +55,7 @@ export default function KeyValueEditor({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="space-y-3">
-        {items.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-8 gap-2 text-sp-dim sp-inset rounded-sp-card">
-            <ListPlus className="h-5 w-5" />
-            <p className="text-xs font-mono">No {itemType}s added</p>
-          </div>
-        )}
+        {items.length === 0 && <p className="py-2 text-sp-12 text-sp-muted">No {itemType}s yet</p>}
         <Stagger show={items.length > 0}>
           {items.map((item) => (
             <KeyValueRow
@@ -78,17 +73,10 @@ export default function KeyValueEditor({
             />
           ))}
         </Stagger>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button onClick={onAdd} variant="outline" size="sm">
-              <Plus className="mr-2 h-4 w-4" />
-              {addButtonText}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>Add new {itemType}</p>
-          </TooltipContent>
-        </Tooltip>
+        <Button onClick={onAdd} variant="outline" size="sm">
+          <Plus className="mr-2 h-4 w-4" />
+          {addButtonText}
+        </Button>
       </div>
     </TooltipProvider>
   );

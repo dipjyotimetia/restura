@@ -72,11 +72,11 @@ async function createCollectionAndSavedRequest(
   const saveDialog = page.getByRole('dialog', { name: 'Save to collection' });
   const requestName = `Workflow ${method}`;
   const collectionName = `Workflow E2E ${Date.now()} ${method}`;
-  await saveDialog.getByPlaceholder('Request name').fill(requestName);
-  const newMode = saveDialog.getByRole('button', { name: 'New' });
+  await saveDialog.getByLabel('Request name').fill(requestName);
+  const newMode = saveDialog.getByRole('radio', { name: 'New' });
   if (await newMode.count()) await newMode.click();
-  await saveDialog.getByPlaceholder('New collection name').fill(collectionName);
-  await saveDialog.getByRole('button', { name: 'Save' }).click();
+  await saveDialog.getByLabel('New collection name').fill(collectionName);
+  await saveDialog.getByRole('button', { name: 'Save request' }).click();
   return { collectionName, requestName };
 }
 
@@ -98,11 +98,11 @@ async function createCollectionAndSavedGraphqlRequest(
   const saveDialog = page.getByRole('dialog', { name: 'Save to collection' });
   const requestName = `Workflow GraphQL ${suffix}`;
   const collectionName = `Workflow GraphQL E2E ${Date.now()} ${suffix}`;
-  await saveDialog.getByPlaceholder('Request name').fill(requestName);
-  const newMode = saveDialog.getByRole('button', { name: 'New' });
+  await saveDialog.getByLabel('Request name').fill(requestName);
+  const newMode = saveDialog.getByRole('radio', { name: 'New' });
   if (await newMode.count()) await newMode.click();
-  await saveDialog.getByPlaceholder('New collection name').fill(collectionName);
-  await saveDialog.getByRole('button', { name: 'Save' }).click();
+  await saveDialog.getByLabel('New collection name').fill(collectionName);
+  await saveDialog.getByRole('button', { name: 'Save request' }).click();
   return { collectionName, requestName };
 }
 
@@ -468,11 +468,11 @@ test.describe('Desktop workflows', () => {
       .click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Save to collection…' }).click();
     const saveDialog = page.getByRole('dialog', { name: 'Save to collection' });
-    await saveDialog.getByPlaceholder('Request name').fill('Use code');
-    await saveDialog.getByRole('button', { name: 'Existing' }).click();
+    await saveDialog.getByLabel('Request name').fill('Use code');
+    await saveDialog.getByRole('radio', { name: 'Existing' }).click();
     await saveDialog.getByRole('combobox').first().click();
     await page.getByRole('option', { name: collectionName }).click();
-    await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await saveDialog.getByRole('button', { name: 'Save request' }).click();
 
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     await page

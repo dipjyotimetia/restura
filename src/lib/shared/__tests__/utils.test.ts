@@ -9,11 +9,11 @@ import {
 } from '../utils';
 
 describe('formatBytes', () => {
-  it('returns "0 Bytes" for 0', () => {
-    expect(formatBytes(0)).toBe('0 Bytes');
+  it('returns "0 B" for 0', () => {
+    expect(formatBytes(0)).toBe('0 B');
   });
   it('formats bytes', () => {
-    expect(formatBytes(512)).toBe('512 Bytes');
+    expect(formatBytes(512)).toBe('512 B');
   });
   it('formats kilobytes', () => {
     expect(formatBytes(1024)).toBe('1 KB');

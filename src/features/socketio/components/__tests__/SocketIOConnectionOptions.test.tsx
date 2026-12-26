@@ -34,6 +34,13 @@ function Harness() {
 
 const kv = (key: string, value: string) => ({ id: key, key, value, enabled: true });
 
+/** Types a row in the table whose blank row has this cue. */
+const addRow = (cue: string) => {
+  const key = screen.getByPlaceholderText(cue);
+  fireEvent.change(key, { target: { value: 'k' } });
+  fireEvent.keyDown(key, { key: 'Enter' });
+};
+
 beforeEach(() => {
   vi.mocked(isElectron).mockReturnValue(false);
   useSocketIOStore.setState({ connections: {}, connectionByTabId: {} });
@@ -73,7 +80,7 @@ describe('SocketIOConnectionOptions — auth', () => {
     const jsonBtn = screen.getByRole('button', { name: 'JSON' });
     expect(kvBtn).toHaveAttribute('aria-pressed', 'true');
     expect(jsonBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('Add auth field')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Add auth field')).toBeInTheDocument();
 
     fireEvent.click(jsonBtn);
     expect(conn().authMode).toBe('json');
@@ -90,7 +97,7 @@ describe('SocketIOConnectionOptions — auth', () => {
   it('adds a kv auth row through the table', () => {
     seed();
     render(<Harness />);
-    fireEvent.click(screen.getByText('Add auth field'));
+    addRow('Add auth field');
     expect(conn().auth).toHaveLength(1);
   });
 
@@ -114,8 +121,8 @@ describe('SocketIOConnectionOptions — query, headers, path, transports', () =>
   it('adds query params and headers', () => {
     seed();
     render(<Harness />);
-    fireEvent.click(screen.getByText('Add query param'));
-    fireEvent.click(screen.getByText('Add header'));
+    addRow('Add query param');
+    addRow('Add header');
     expect(conn().query).toHaveLength(1);
     expect(conn().extraHeaders).toHaveLength(1);
   });

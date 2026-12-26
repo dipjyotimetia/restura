@@ -48,12 +48,22 @@ describe('KeyValueTable', () => {
     useGlobalsStore.setState({ vars: {} });
   });
 
-  it('adds an empty row from the footer button with the given label', async () => {
+  it('cues the blank row with the given label and adds what is typed there', async () => {
+    const user = userEvent.setup();
     render(<Harness initial={[]} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Add header' }));
+    await user.type(screen.getByPlaceholderText('Add header'), 'trace-id{Enter}');
     expect(latest).toHaveLength(1);
-    expect(latest[0]).toMatchObject({ key: '', value: '', enabled: true });
+    expect(latest[0]).toMatchObject({ key: 'trace-id', value: '', enabled: true });
     expect(screen.getByRole('textbox', { name: 'Kafka header key, row 1' })).toBeInTheDocument();
+  });
+
+  it('fills the first known value when a suggested header is picked in the blank row', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} headers />);
+    await user.type(screen.getByRole('combobox', { name: 'New entry key' }), 'content-type{Enter}');
+    expect(screen.getByRole('combobox', { name: 'New entry value' })).toHaveValue(
+      'application/json'
+    );
   });
 
   it('commits the ghost row with its values on Enter', () => {
@@ -83,7 +93,7 @@ describe('KeyValueTable', () => {
     expect(screen.getAllByRole('note').map((note) => note.getAttribute('aria-label'))).toEqual([
       'Not sent: It comes from the URL.',
     ]);
-    expect(screen.getByText('1 of 2 active')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 sent')).toBeInTheDocument();
   });
 
   it('several rows can be typed in a run with Tab and Enter', async () => {
@@ -132,7 +142,7 @@ describe('KeyValueTable', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Bulk edit' }));
     const text = screen.getByRole('textbox', { name: 'Bulk edit Kafka headers' });
     fireEvent.change(text, { target: { value: 'a: 1\n//b: 2' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
     expect(latest.map((r) => [r.key, r.value, r.enabled])).toEqual([
       ['a', '1', true],
       ['b', '2', false],

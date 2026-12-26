@@ -1,12 +1,12 @@
 import type { ContractCheck } from '@shared/contracts/check';
-import { CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 
 interface ResponseContractPanelProps {
   /** Result of validating the response against the attached OpenAPI spec. */
   check: ContractCheck;
 }
 
-/** Pass badge or violation list (JSON path + message) for the latest send. */
+/** Pass line or violation list (JSON path + message) for the latest send. */
 export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
   const operation = check.operationId ? (
     <>
@@ -18,7 +18,6 @@ export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
   if (check.status === 'skipped') {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-1 text-center px-6">
-        <MinusCircle className="h-4 w-4 text-sp-dim" aria-hidden="true" />
         <p className="text-sp-12 text-sp-text">Contract not checked</p>
         <p className="text-sp-12 text-sp-dim">{check.reason}</p>
       </div>

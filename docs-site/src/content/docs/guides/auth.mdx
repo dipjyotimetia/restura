@@ -27,24 +27,24 @@ Choose whether the key goes in a header or a query parameter, and give it a name
 
 Four grants. **PKCE (S256) is always sent on the authorization-code grant** and is not sent on the other three. There is no PKCE toggle:
 
-- **Authorization code**: on the web, **Get token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
+- **Authorization code**: on the web, **Get access token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
 - **Client credentials**: service-to-service.
 - **Resource owner password**: when you must.
-- **Device code**: for CLIs and headless clients. **Get token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.
+- **Device code**: for CLIs and headless clients. **Get access token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.
 
-**Get token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, Restura refreshes it before it sends or connects, for HTTP, GraphQL, gRPC, WebSocket, SSE and MCP requests, collection runs, load tests and workflows.
+**Get access token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, Restura refreshes it before it sends or connects, for HTTP, GraphQL, gRPC, WebSocket, SSE and MCP requests, collection runs, load tests and workflows.
 
 A login is refreshed once at a time. Requests that need the same refresh at the same moment share it, and the new tokens are saved everywhere the login is kept: the collection or folder, saved requests and open tabs. That holds even when you cancel the send that started the refresh, so a server that replaces the refresh token each time (Auth0, Okta, Entra) doesn't see an old one again and end the login. If a refresh fails, the existing token goes out and a message says why.
 
-**Client Authentication** chooses where the client ID and secret go in token requests: in the request body (the default) or in an HTTP Basic header, which some servers insist on. Imports from Postman, Insomnia, Bruno and Hoppscotch set it, exports keep it, and `restura run` follows it.
+**Client authentication** chooses where the client ID and secret go in token requests: in the request body (the default) or in an HTTP Basic header, which some servers insist on. Imports from Postman, Insomnia, Bruno and Hoppscotch set it, exports keep it, and `restura run` follows it.
 
-Token requests (**Get token**, the device-code request, and auto-refresh) go through the app's own HTTP transport rather than a direct browser `fetch`. That's the Worker's `/api/proxy` on web and self-hosted, and the HTTP IPC channel on desktop. As a result:
+Token requests (**Get access token**, the device-code request, and auto-refresh) go through the app's own HTTP transport rather than a direct browser `fetch`. That's the Worker's `/api/proxy` on web and self-hosted, and the HTTP IPC channel on desktop. As a result:
 
 - The SSRF guard applies to the token endpoint like any request you send: on the hosted web app an IdP on `localhost` or a private network is refused unless the server allows private upstreams (local dev, or `ALLOW_PRIVATE_IPS` on a self-hosted server).
 - Redirects from the token endpoint are not followed, so the client secret is never re-posted to wherever a redirect points.
 - IdPs that send no CORS headers work, and on desktop a `http://localhost` IdP is no longer blocked by the renderer's content-security policy.
 
-A client secret or password stored in the desktop keychain or an external secret store can't be read by the renderer, so **Get token** refuses and tells you why. Enter the value directly or paste an access token instead. Auto-refresh is skipped too, so an expired token gets the upstream's `401`.
+A client secret or password stored in the desktop keychain or an external secret store can't be read by the renderer, so **Get access token** refuses and tells you why. Enter the value directly or paste an access token instead. Auto-refresh is skipped too, so an expired token gets the upstream's `401`.
 
 ### OAuth 1.0a
 

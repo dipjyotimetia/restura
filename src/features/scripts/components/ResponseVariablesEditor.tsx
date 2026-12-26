@@ -1,5 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react';
-import { useId } from 'react';
+import { Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -10,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { TextField } from '@/components/ui/spatial';
+import { HelpTip, TextField } from '@/components/ui/spatial';
 import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -64,7 +63,7 @@ function SessionValues() {
   const clear = useRuntimeVariablesStore((s) => s.clear);
   if (!names || Object.keys(names).length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sp-12 text-sp-muted">
+    <div className="ml-3 flex flex-wrap items-center gap-2 text-sp-12 text-sp-muted">
       <span className="min-w-0 break-words">
         Set this session: <span className="font-mono">{Object.keys(names).join(', ')}</span>
       </span>
@@ -77,7 +76,6 @@ function SessionValues() {
 
 /** Rows that set a variable from the response with an expression, no script needed. */
 export function ResponseVariablesEditor({ rows, onChange }: ResponseVariablesEditorProps) {
-  const hintId = useId();
   const notice = useScopeNotice(rows);
   const update = (id: string, patch: Partial<ResponseVariable>) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -89,16 +87,6 @@ export function ResponseVariablesEditor({ rows, onChange }: ResponseVariablesEdi
 
   return (
     <div className="flex flex-col gap-3">
-      <p id={hintId} className="text-sp-12 text-sp-muted">
-        Set variables from the response, before the test script runs. Try{' '}
-        {EXAMPLES.map((example, i) => (
-          <span key={example}>
-            {i > 0 && ', '}
-            <code className="font-mono text-sp-text">{example}</code>
-          </span>
-        ))}
-        .
-      </p>
       {rows.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label="Response variables">
           {rows.map((row, i) => {
@@ -114,7 +102,7 @@ export function ResponseVariablesEditor({ rows, onChange }: ResponseVariablesEdi
                   mono
                   className="min-w-[120px] flex-1"
                   value={row.name}
-                  placeholder="token"
+                  placeholder="Name"
                   aria-label={`Name of ${label}`}
                   onChange={(e) => update(row.id, { name: e.target.value })}
                 />
@@ -125,7 +113,6 @@ export function ResponseVariablesEditor({ rows, onChange }: ResponseVariablesEdi
                   placeholder="res.body.token"
                   spellCheck={false}
                   aria-label={`Expression for ${label}`}
-                  aria-describedby={hintId}
                   onChange={(e) => update(row.id, { expression: e.target.value })}
                 />
                 <Select
@@ -167,11 +154,18 @@ export function ResponseVariablesEditor({ rows, onChange }: ResponseVariablesEdi
           {notice}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={add}>
-          <Plus className="mr-1.5 h-3 w-3" />
+      <div className="flex flex-wrap items-center gap-1">
+        <Button variant="outline" size="sm" onClick={add}>
           Add variable
         </Button>
+        <HelpTip label="response variables">
+          Set from the response, before the test script runs. An expression picks the value:
+          <span className="mt-1 grid gap-0.5 font-mono">
+            {EXAMPLES.map((example) => (
+              <span key={example}>{example}</span>
+            ))}
+          </span>
+        </HelpTip>
         <SessionValues />
       </div>
     </div>

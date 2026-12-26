@@ -6,13 +6,13 @@ import { openCookieManager } from '@/features/http/lib/openCookieManager';
 export interface ParsedCookie {
   name: string;
   value: string;
-  /** Attribute chips in header order, e.g. `Path=/`, `HttpOnly`. */
+  /** Attributes in header order, e.g. `Path=/`, `HttpOnly`. */
   attrs: string[];
   secure: boolean;
   httpOnly: boolean;
 }
 
-/** Parse raw `Set-Cookie` header values into name, value and attribute chips. */
+/** Parse raw `Set-Cookie` header values into name, value and attributes. */
 export function parseSetCookies(raw: readonly string[]): ParsedCookie[] {
   return raw.map((entry) => {
     const [pair = '', ...rest] = entry.split(';');
@@ -29,7 +29,7 @@ export function parseSetCookies(raw: readonly string[]): ParsedCookie[] {
   });
 }
 
-/** Response cookies: one row per Set-Cookie, attributes as chips, copy per row. */
+/** Response cookies: one row per Set-Cookie, with its attributes and a copy button. */
 export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly string[] }) {
   const cookies = useMemo(() => parseSetCookies(setCookies), [setCookies]);
   const [copied, setCopied] = useState<number | null>(null);
@@ -55,7 +55,7 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
   if (cookies.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 h-full">
-        <p className="text-sp-12 text-sp-dim font-mono">No cookies set by this response</p>
+        <p className="text-sp-12 text-sp-muted">No cookies set by this response</p>
         <ManageCookiesButton />
       </div>
     );
@@ -73,12 +73,9 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
           </span>
           <div className="space-y-1 min-w-0">
             <span className="font-mono text-sp-12 text-sp-muted break-all">{c.value}</span>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sp-11">
               {c.attrs.map((a) => (
-                <span
-                  key={a}
-                  className="rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1.5 text-sp-11 font-mono text-sp-dim"
-                >
+                <span key={a} className="font-mono text-sp-dim">
                   {a}
                 </span>
               ))}
@@ -113,17 +110,14 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
 function ManageCookiesButton() {
   return (
     <Button variant="outline" size="sm" onClick={openCookieManager}>
-      Manage stored cookies
+      Manage cookies
     </Button>
   );
 }
 
 function CookieWarning({ label, hint }: { label: string; hint: string }) {
   return (
-    <span
-      title={hint}
-      className="rounded-sp-chip border border-warning/40 bg-warning/10 px-1.5 text-sp-11 font-mono text-warning"
-    >
+    <span title={hint} className="text-warning">
       {label}
     </span>
   );

@@ -47,10 +47,10 @@ test.describe('Desktop connection tabs', () => {
     await page.keyboard.press('Control+s');
     const save = page.getByRole('dialog', { name: 'Save to collection' });
     await save.getByLabel('Request name').fill('Reopen me');
-    const newCollection = save.getByRole('button', { name: 'New', exact: true });
+    const newCollection = save.getByRole('radio', { name: 'New', exact: true });
     if (await newCollection.isVisible()) await newCollection.click();
-    await save.getByPlaceholder('New collection name').fill('Connection tabs');
-    await save.getByRole('button', { name: 'Save', exact: true }).click();
+    await save.getByLabel('New collection name').fill('Connection tabs');
+    await save.getByRole('button', { name: 'Save request' }).click();
     await expect(save).toBeHidden();
 
     await fileMenu(_electronApp.electronApp, 'Close Tab');

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast } from 'sonner';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { type ConsoleFrame, useConsoleStore } from '@/store/useConsoleStore';
-import FramesTab from '../FramesTab';
+import MessagesTab from '../MessagesTab';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -24,38 +24,38 @@ beforeEach(() => {
   useConsoleStore.setState({ frames: [], captureEnabled: true });
 });
 
-it('says so when no frame has arrived', () => {
-  render(<FramesTab />);
-  expect(screen.getByText('No frames yet')).toBeInTheDocument();
+it('says so when no message has arrived', () => {
+  render(<MessagesTab />);
+  expect(screen.getByText('No messages yet')).toBeInTheDocument();
 });
 
-it('opens a frame and copies its payload', async () => {
+it('opens a message and copies its payload', async () => {
   add({ label: 'greeting', connectionId: 'c1' });
-  render(<FramesTab />);
-  expect(screen.getByText('Select a frame to view its payload')).toBeInTheDocument();
-  fireEvent.click(row('in websocket frame: greeting'));
-  expect(screen.getByText('connection: c1')).toBeInTheDocument();
+  render(<MessagesTab />);
+  expect(screen.getByText('Select a message to see it in full')).toBeInTheDocument();
+  fireEvent.click(row('in websocket message: greeting'));
+  expect(screen.getByText('c1')).toBeInTheDocument();
   expect(screen.getByText('5 B')).toBeInTheDocument();
-  fireEvent.click(row('Copy'));
-  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Frame copied'));
+  fireEvent.click(row('Copy message'));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Message copied'));
   expect(writeText).toHaveBeenCalledWith('hello');
   writeText.mockRejectedValue(new Error('denied'));
-  fireEvent.click(row('Copy'));
+  fireEvent.click(row('Copy message'));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to copy'));
 });
 
-it('gives a size to data frames only, and marks an empty payload', () => {
+it('gives a size to data messages only, and marks an empty payload', () => {
   add({ direction: 'system', payload: 'Connected' });
   add({ direction: 'out', payload: '' });
   add({ direction: 'in', payload: 'x'.repeat(90), bytes: 2_048 });
-  render(<FramesTab />);
-  fireEvent.click(row('system websocket frame'));
+  render(<MessagesTab />);
+  fireEvent.click(row('system websocket message'));
   expect(screen.queryByText(/\d B$/)).toBeNull();
-  fireEvent.click(row('out websocket frame'));
+  fireEvent.click(row('out websocket message'));
   expect(screen.getByText('(empty payload)')).toBeInTheDocument();
   expect(screen.getByText('0 B')).toBeInTheDocument();
   expect(screen.getByText(`${'x'.repeat(80)}…`)).toBeInTheDocument();
-  fireEvent.click(row('in websocket frame'));
+  fireEvent.click(row('in websocket message'));
   expect(screen.getByText(/^2(\.0+)? KB$/)).toBeInTheDocument();
 });
 
@@ -63,24 +63,24 @@ it('searches payload, label and connection', () => {
   add({ payload: 'alpha' });
   add({ payload: 'beta', label: 'topic-x' });
   add({ payload: 'gamma', connectionId: 'conn-9' });
-  render(<FramesTab />);
+  render(<MessagesTab />);
   const search = (value: string) =>
-    fireEvent.change(screen.getByPlaceholderText('Filter frames...'), { target: { value } });
+    fireEvent.change(screen.getByLabelText('Filter messages'), { target: { value } });
   search('TOPIC');
   expect(screen.getByText('beta')).toBeInTheDocument();
   expect(screen.queryByText('alpha')).toBeNull();
   search('conn-9');
   expect(screen.getByText('gamma')).toBeInTheDocument();
   search('nothing');
-  expect(screen.getByText('No matching frames')).toBeInTheDocument();
-  expect(row('Export frames')).toBeDisabled();
+  expect(screen.getByText('No matching messages')).toBeInTheDocument();
+  expect(row('Export messages')).toBeDisabled();
   fireEvent.click(row('Clear search'));
   expect(screen.getByText('alpha')).toBeInTheDocument();
 });
 
 it('groups by connection once there is more than one', () => {
   add({ connectionId: 'c1' });
-  render(<FramesTab />);
+  render(<MessagesTab />);
   expect(screen.queryByRole('button', { name: 'Group by connection' })).toBeNull();
   act(() => {
     add({ connectionId: 'c1' });
@@ -88,20 +88,20 @@ it('groups by connection once there is more than one', () => {
   });
   fireEvent.click(row('Group by connection'));
   const headings = screen.getAllByRole('heading', { level: 3 });
-  expect(headings.map((heading) => heading.textContent)).toEqual(['WSc12', 'WS(no connection)1']);
+  expect(headings.map((heading) => heading.textContent)).toEqual(['WSc1', 'WS(no connection)']);
 });
 
 it('keeps the active protocol filter reachable after a clear', () => {
   add();
   add({ protocol: 'mqtt', payload: 'reading' });
-  render(<FramesTab />);
+  render(<MessagesTab />);
   fireEvent.click(row('MQTT'));
   expect(screen.queryByText('hello')).toBeNull();
   act(() => {
     useConsoleStore.getState().clearFrames();
     add();
   });
-  expect(screen.getByText('No matching frames')).toBeInTheDocument();
+  expect(screen.getByText('No matching messages')).toBeInTheDocument();
   fireEvent.click(row('All'));
   expect(screen.getByText('hello')).toBeInTheDocument();
 });

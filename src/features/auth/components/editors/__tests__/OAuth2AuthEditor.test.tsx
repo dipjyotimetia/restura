@@ -53,7 +53,7 @@ const authOf = (oauth: Partial<OAuth2>): AuthConfig =>
     },
   }) as AuthConfig;
 
-const getToken = () => screen.getByRole('button', { name: /Get New Access Token|Getting Token/ });
+const getToken = () => screen.getByRole('button', { name: /Get access token|Getting token/ });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,7 +76,7 @@ describe('OAuth2AuthEditor rendering', () => {
 
   it('shows the device authorization URL only for the device-code grant', () => {
     render(<OAuth2AuthEditor auth={authOf({ grantType: 'device_code' })} onChange={vi.fn()} />);
-    expect(screen.getByLabelText('Device Authorization URL')).toBeInTheDocument();
+    expect(screen.getByLabelText('Device authorization URL')).toBeInTheDocument();
     expect(screen.queryByLabelText('Authorization URL')).toBeNull();
   });
 
@@ -94,7 +94,7 @@ describe('OAuth2AuthEditor rendering', () => {
       ['Token URL', 'tokenUrl', 'https://t'],
       ['Scope (optional)', 'scope', 'a b'],
       ['Username', 'username', 'bob'],
-      ['Token Type (optional)', 'tokenType', 'Bearer'],
+      ['Token type (optional)', 'tokenType', 'Bearer'],
     ];
     for (const [label, key, value] of edits) {
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -118,7 +118,7 @@ describe('OAuth2AuthEditor rendering', () => {
     fireEvent.change(screen.getByLabelText('Redirect URI'), { target: { value: 'https://r' } });
     expect(onChange.mock.calls.at(-1)?.[0].oauth2.redirectUri).toBe('https://r');
     rerender(<OAuth2AuthEditor auth={authOf({ grantType: 'device_code' })} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText('Device Authorization URL'), {
+    fireEvent.change(screen.getByLabelText('Device authorization URL'), {
       target: { value: 'https://d' },
     });
     expect(onChange.mock.calls.at(-1)?.[0].oauth2.deviceAuthorizationUrl).toBe('https://d');
@@ -134,14 +134,12 @@ describe('OAuth2AuthEditor rendering', () => {
   });
 });
 
-describe('OAuth2AuthEditor Get Token', () => {
+describe('OAuth2AuthEditor Get access token', () => {
   it('requires client id, token url and grant type', async () => {
     const user = userEvent.setup();
     render(<OAuth2AuthEditor auth={authOf({ clientId: '' })} onChange={vi.fn()} />);
     await user.click(getToken());
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Client ID, Token URL, and Grant Type are required'
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a client ID and a token URL');
     expect(oauth2.fetchClientCredentialsToken).not.toHaveBeenCalled();
   });
 
@@ -306,7 +304,7 @@ describe('OAuth2AuthEditor Get Token', () => {
     render(<OAuth2AuthEditor auth={authOf({ grantType: 'device_code' })} onChange={onChange} />);
     await user.click(getToken());
     expect(await screen.findByText('WXYZ-1234')).toBeInTheDocument();
-    expect(screen.getByText('Getting Token...')).toBeInTheDocument();
+    expect(screen.getByText('Getting token…')).toBeInTheDocument();
     expect(oauth2.pollForDeviceToken).toHaveBeenCalledWith(
       expect.anything(),
       'dc',
@@ -446,10 +444,10 @@ describe('OAuth2AuthEditor client authentication', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(<OAuth2AuthEditor auth={authOf({})} onChange={onChange} />);
-    const select = screen.getByRole('combobox', { name: 'Client Authentication' });
+    const select = screen.getByRole('combobox', { name: 'Client authentication' });
     expect(select).toHaveTextContent('Send in the request body');
     await user.click(select);
-    await user.click(await screen.findByRole('option', { name: 'Send as Basic Auth header' }));
+    await user.click(await screen.findByRole('option', { name: 'Send as Basic auth header' }));
     const changed = onChange.mock.calls[0]?.[0] as AuthConfig;
     expect(changed.oauth2).toMatchObject({ clientAuthentication: 'basic', clientId: 'cid' });
 

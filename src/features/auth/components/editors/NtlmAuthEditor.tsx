@@ -6,7 +6,7 @@ import { UnappliedAuthNotice } from './UnappliedAuthNotice';
 
 // The NTLM handshake needs a pinned connection only the desktop fetcher has (#1069).
 const NTLM_WEB_MESSAGE =
-  'NTLM is desktop-only — on web and self-host the request is sent without authentication. Credentials below are saved but only used by the desktop app.';
+  'NTLM needs the desktop app. Here the request is sent without authentication.';
 
 export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
   const ntlm = auth.ntlm;
@@ -28,7 +28,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, ntlm: { ...base(), username: event.target.value } })
           }
-          placeholder="Enter username"
         />
       </div>
       <div>
@@ -39,7 +38,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-ntlm-password"
           value={ntlm?.password}
           onChange={(password) => onChange({ ...auth, ntlm: { ...base(), password } })}
-          placeholder="Enter password"
           storageLabel="ntlm.password"
         />
       </div>
@@ -53,7 +51,7 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, ntlm: { ...base(), domain: event.target.value } })
           }
-          placeholder="e.g., CORP"
+          placeholder="CORP"
         />
       </div>
       <div>
@@ -66,7 +64,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, ntlm: { ...base(), workstation: event.target.value } })
           }
-          placeholder="Workstation name"
         />
       </div>
     </div>

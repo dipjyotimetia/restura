@@ -141,7 +141,7 @@ describe('McpRequestBuilder scripts (#899)', () => {
       expect(Object.values(useMcpStore.getState().connections)[0]?.log).toHaveLength(1);
     });
     // The drawer's badge reports the run.
-    fireEvent.click(await screen.findByRole('button', { name: /1\/1 passed/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /1 passed/ }));
     expect(screen.getByText('says hi')).toBeInTheDocument();
   });
 

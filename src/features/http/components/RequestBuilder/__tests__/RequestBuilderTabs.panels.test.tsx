@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings, AuthConfig, HttpRequest } from '@/types';
@@ -131,46 +131,28 @@ afterEach(() => {
   toastError.mockReset();
 });
 
-describe('RequestBuilderTabs tab badges', () => {
+describe('RequestBuilderTabs tab marks', () => {
   it('shows param and header counts on their tabs', () => {
     renderTabs(base, 'params', { activeParams: 3, activeHeaders: 2 });
     expect(screen.getByRole('tab', { name: /Params/ })).toHaveTextContent('3');
     expect(screen.getByRole('tab', { name: /Headers/ })).toHaveTextContent('2');
   });
 
-  it('badges Scripts with Test when only a test script is set', () => {
-    renderTabs({ ...base, testScript: 'pm.test()' });
-    expect(screen.getByRole('tab', { name: /Scripts/ })).toHaveTextContent('Test');
-    expect(screen.getByRole('tab', { name: /Scripts/ })).not.toHaveTextContent('Pre');
-  });
+  it.each(['json', 'form-data', 'graphql', 'text', 'xml', 'binary'] as const)(
+    'marks the Body tab for a %s body',
+    (type) => {
+      renderTabs({ ...base, body: { type } });
+      expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('title', 'Has a body');
+    }
+  );
 
-  it.each([
-    ['json', 'JSON'],
-    ['form-data', 'Form'],
-    ['graphql', 'GQL'],
-    ['text', 'Raw'],
-    ['xml', 'XML'],
-    ['binary', 'Bin'],
-  ] as const)('badges the Body tab for a %s body', (type, badge) => {
-    renderTabs({ ...base, body: { type } });
-    expect(screen.getByRole('tab', { name: /Body/ })).toHaveTextContent(badge);
-  });
-
-  it('badges the Auth tab with the request’s own auth type', () => {
+  it('marks the Auth tab for the request’s own auth and for an inherited one', () => {
     renderTabs({ ...base, auth: { type: 'aws-signature' } as HttpRequest['auth'] });
-    expect(screen.getByRole('tab', { name: /Auth/ })).toHaveTextContent('AWS');
-  });
-
-  it('badges an inherited auth with an up arrow', () => {
+    expect(screen.getByRole('tab', { name: 'Auth' })).toHaveAttribute('title', 'Uses auth');
+    cleanup();
     inherited.current = { auth: { type: 'bearer' } as AuthConfig };
     renderTabs({ ...base, auth: { type: 'none' } });
-    expect(screen.getByRole('tab', { name: /Auth/ })).toHaveTextContent('↑ Bearer');
-  });
-
-  it('falls back to the raw type name for an inherited auth without a badge', () => {
-    inherited.current = { auth: { type: 'none' } as AuthConfig };
-    renderTabs({ ...base, auth: { type: 'none' } });
-    expect(screen.getByRole('tab', { name: /Auth/ })).toHaveTextContent('↑ none');
+    expect(screen.getByRole('tab', { name: 'Auth' })).toHaveAttribute('title', 'Uses auth');
   });
 
   it('reports tab clicks through onTabChange', async () => {
@@ -275,42 +257,29 @@ describe('RequestBuilderTabs headers panel', () => {
 });
 
 describe('RequestBuilderTabs body panel', () => {
-  it('omits the Content-Type label and size footer for an empty body', () => {
+  it('omits the Content-Type line and the format button for an empty body', () => {
     renderTabs(base, 'body');
     expect(screen.queryByTestId('body-content-type')).not.toBeInTheDocument();
-    expect(screen.queryByText(/\d+ B$/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Beautify/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Format JSON' })).not.toBeInTheDocument();
   });
 
-  it('beautifies a valid JSON body', async () => {
+  it('formats a valid JSON body', async () => {
     const { fn } = renderTabs({ ...base, body: { type: 'json', raw: '{"a":1}' } }, 'body');
-    await userEvent.click(screen.getByRole('button', { name: /Beautify/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Format JSON' }));
     expect(fn('changeBodyContent')).toHaveBeenCalledWith('{\n  "a": 1\n}');
     expect(toastError).not.toHaveBeenCalled();
   });
 
   it('toasts instead of changing the body when the JSON is invalid', async () => {
     const { fn } = renderTabs({ ...base, body: { type: 'json', raw: '{nope' } }, 'body');
-    await userEvent.click(screen.getByRole('button', { name: /Beautify/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Format JSON' }));
     expect(toastError).toHaveBeenCalledWith('The body isn’t valid JSON');
     expect(fn('changeBodyContent')).not.toHaveBeenCalled();
   });
 
-  it('disables Beautify for a blank JSON body', () => {
+  it('disables Format JSON for a blank JSON body', () => {
     renderTabs({ ...base, body: { type: 'json', raw: '   ' } }, 'body');
-    expect(screen.getByRole('button', { name: /Beautify/ })).toBeDisabled();
-  });
-
-  it.each([
-    ['form-data', 'multipart/form-data'],
-    ['x-www-form-urlencoded', 'application/x-www-form-urlencoded'],
-    ['graphql', 'application/json'],
-    ['text', 'text/plain'],
-    ['xml', 'application/xml'],
-    ['binary', 'application/octet-stream'],
-  ] as const)('labels a %s body with its default Content-Type', (type, contentType) => {
-    renderTabs({ ...base, body: { type } }, 'body');
-    expect(screen.getByTestId('body-content-type')).toHaveTextContent(contentType);
+    expect(screen.getByRole('button', { name: 'Format JSON' })).toBeDisabled();
   });
 
   it('ignores blank or disabled Content-Type headers and keeps the last enabled one', () => {
@@ -327,9 +296,7 @@ describe('RequestBuilderTabs body panel', () => {
       },
       'body'
     );
-    const label = screen.getByTestId('body-content-type');
-    expect(label).toHaveTextContent('text/second');
-    expect(label).toHaveAttribute('title', 'Overrides the default application/xml');
+    expect(screen.getByTestId('body-content-type')).toHaveTextContent('text/second');
   });
 
   it('passes the body, schema and GraphQL variables through to the editor', () => {
@@ -360,39 +327,6 @@ describe('RequestBuilderTabs body panel', () => {
     const editor = last(captured.body);
     expect(editor).not.toHaveProperty('graphqlSchema');
     expect(editor).not.toHaveProperty('graphqlVariables');
-  });
-
-  it.each([
-    ['x', '1 B'],
-    ['a'.repeat(2048), '2.0 KB'],
-    ['a'.repeat(3 * 1024 * 1024), '3.00 MB'],
-  ])('shows the body size (%#)', (raw, size) => {
-    renderTabs({ ...base, body: { type: 'text', raw } }, 'body');
-    expect(screen.getByText(size)).toBeInTheDocument();
-  });
-
-  it('lists the variables a request references, flagging unresolved ones', () => {
-    renderTabs(
-      {
-        ...base,
-        url: 'https://example.test/{{known}}',
-        params: [{ id: 'p', key: 'q', value: '{{inParam}}', enabled: true }],
-        pathVariables: [{ id: 'pv', key: 'id', value: '{{inPath}}', enabled: true }],
-        headers: [{ id: 'h', key: 'X', value: '{{inHeader}}', enabled: true }],
-        body: { type: 'none' },
-      },
-      'body'
-    );
-    expect(screen.getByText('Vars')).toBeInTheDocument();
-    expect(screen.getByText('{{known}}')).not.toHaveAttribute('title');
-    expect(screen.getByText('{{inParam}}')).toHaveAttribute(
-      'title',
-      'Unresolved variable: inParam'
-    );
-    expect(screen.getByText('{{inPath}}')).toHaveClass('sp-variable-unresolved');
-    expect(screen.getByText('{{inHeader}}')).toBeInTheDocument();
-    // No body text → size reads 0 B while the variable list still shows.
-    expect(screen.getByText('0 B')).toBeInTheDocument();
   });
 });
 

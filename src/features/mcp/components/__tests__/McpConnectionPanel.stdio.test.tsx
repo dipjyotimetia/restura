@@ -137,11 +137,13 @@ describe('MCP stdio transport UI', () => {
     fireEvent.change(screen.getByLabelText('MCP stdio command'), { target: { value: 'npx' } });
     expect(props.onStdioChange).toHaveBeenLastCalledWith({ command: 'npx', args: [] });
     fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    const key = screen.getByLabelText('New entry key');
+    fireEvent.change(key, { target: { value: 'TOKEN' } });
+    fireEvent.keyDown(key, { key: 'Enter' });
     expect(props.onStdioChange).toHaveBeenLastCalledWith({
       command: '',
       args: [],
-      env: [expect.objectContaining({ key: '', value: '', enabled: true })],
+      env: [expect.objectContaining({ key: 'TOKEN', value: '', enabled: true })],
     });
   });
 

@@ -80,14 +80,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Get New Access Token', () => {
+describe('Get access token', () => {
   for (const grant of GRANTS) {
     for (const [field, response] of BAD_RESPONSES) {
       it(`does not store ${field} holding a variable token (${grant})`, async () => {
         tokenEndpoint(response);
         const onChange = vi.fn();
         render(<OAuth2AuthEditor auth={auth(grant)} onChange={onChange} />);
-        fireEvent.click(screen.getByRole('button', { name: /Get New Access Token/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Get access token/ }));
         const shown = await screen.findByText(REFUSAL);
         expect(shown.textContent).not.toContain('{{');
         expect(onChange).not.toHaveBeenCalled();
@@ -98,7 +98,7 @@ describe('Get New Access Token', () => {
       tokenEndpoint({ access_token: 'ordinary', token_type: 'Bearer' });
       const onChange = vi.fn();
       render(<OAuth2AuthEditor auth={auth(grant)} onChange={onChange} />);
-      fireEvent.click(screen.getByRole('button', { name: /Get New Access Token/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Get access token/ }));
       await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
       expect(onChange.mock.calls[0]?.[0].oauth2.accessToken).toEqual({
         kind: 'inline',

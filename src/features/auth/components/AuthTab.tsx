@@ -9,7 +9,7 @@ import type { UnsetAuthChoice } from '../lib/unsetAuthChoice';
 import AuthConfiguration from './AuthConfig';
 import { type AuthTypeGroup, AuthTypePicker } from './AuthTypePicker';
 import type { IssuedTokenWriter } from './editors/types';
-import { InheritedAuthHint, useUnsetAuthChoice } from './InheritedAuthHint';
+import { InheritedAuthHint, useInheritedAuth, useUnsetAuthChoice } from './InheritedAuthHint';
 import { UnsupportedAuthNotice } from './UnsupportedAuthNotice';
 
 export interface AuthTabProps {
@@ -81,6 +81,8 @@ export function AuthTab({
   className,
 }: AuthTabProps) {
   const requestUnset = useUnsetAuthChoice(request);
+  // The hint names the auth that goes out: "No authentication" under it would be wrong.
+  const inheritsAuth = Boolean(useInheritedAuth(request)) && showInheritedHint;
   return (
     <div
       className={cn(
@@ -103,14 +105,16 @@ export function AuthTab({
         {showInheritedHint && <InheritedAuthHint request={request} />}
         {/* Keyed per request: switching tab unmounts the editor, which aborts a
             running OAuth 2.0 flow instead of carrying it to the next request. */}
-        <AuthConfiguration
-          key={request.id}
-          auth={request.auth}
-          // A request says where its auth comes from in the hint above.
-          inherited={unset?.selected === 'inherit'}
-          onChange={onChange}
-          bindTokenTarget={bindTokenTarget ?? (() => bindRequestTokenTarget(request.id))}
-        />
+        {!(inheritsAuth && request.auth.type === 'none') && (
+          <AuthConfiguration
+            key={request.id}
+            auth={request.auth}
+            // A request says where its auth comes from in the hint above.
+            inherited={unset?.selected === 'inherit'}
+            onChange={onChange}
+            bindTokenTarget={bindTokenTarget ?? (() => bindRequestTokenTarget(request.id))}
+          />
+        )}
       </div>
     </div>
   );

@@ -89,7 +89,7 @@ describe('SseClient scripts (#899)', () => {
     expect(manager.connect).not.toHaveBeenCalled();
     expect(await screen.findByText(/Last run:/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /1\/1 passed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /1 passed/ }));
     expect(screen.getByText('two events')).toBeInTheDocument();
   });
 

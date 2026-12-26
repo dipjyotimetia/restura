@@ -104,8 +104,8 @@ describe('SseClient ↔ collections', () => {
     });
 
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    await user.type(screen.getByPlaceholderText('New collection name'), 'Streams');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(screen.getByLabelText('New collection name'), 'Streams');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
 
     expect(savedRequest()).toMatchObject({
       type: 'sse',

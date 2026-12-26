@@ -95,7 +95,7 @@ describe('CertificateOverride overlapping file reads', () => {
     render(<Harness onChange={onChange} />);
 
     pick('.pem,.key', 'client.key');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear Certificate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear certificate' }));
     await act(async () => {
       keyRead.resolve(KEY);
       await Promise.resolve();

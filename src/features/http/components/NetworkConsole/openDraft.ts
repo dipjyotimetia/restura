@@ -5,7 +5,7 @@ import { isMaskedRow } from '@/lib/shared/console-sanitization';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
 
-/** Shown with every opened draft: the console never stored the credentials. */
+/** Shown with every opened copy: the console never stored the credentials. */
 export const DRAFT_CREDENTIALS_NOTE = 'Credentials are left out. Add them again before sending.';
 
 /**
@@ -35,5 +35,5 @@ export function openHttpDraft(
   } else {
     openTab(draft, { switchTo: true });
   }
-  toast.success('Opened safe HTTP draft', { description: DRAFT_CREDENTIALS_NOTE });
+  toast.success('Opened a copy', { description: DRAFT_CREDENTIALS_NOTE });
 }

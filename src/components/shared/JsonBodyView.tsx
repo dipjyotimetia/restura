@@ -2,8 +2,8 @@ import { Braces, Check, Copy, Download, Search } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { IconButton } from '@/components/shared/ResponseToolbarButtons';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Segmented } from '@/components/ui/spatial';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
@@ -13,11 +13,7 @@ import { downloadFileName } from '@/lib/shared/responseFiles';
 // Above this size pretty-printing and the tree are skipped (main-thread cost).
 const PRETTY_MAX_BYTES = 1_000_000;
 
-const skeleton = (
-  <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
-  </div>
-);
+const skeleton = <CodeEditorSkeleton />;
 const CodeEditor = lazyComponent(() => import('@/components/shared/CodeEditor'), skeleton);
 const JsonTree = lazyComponent(() => import('@/components/shared/JsonTree'), skeleton);
 const JsonPathQuery = lazyComponent(() => import('@/components/shared/JsonPathQuery'), skeleton);
@@ -35,7 +31,7 @@ export function parseJsonBody(text: string): { value: unknown } | undefined {
 }
 
 interface JsonBodyViewProps {
-  /** The result as text — JSON is pretty-printable, tree-viewable and queryable. */
+  /** The response as text: JSON is pretty-printable, tree-viewable and queryable. */
   text: string;
   /** Base name for the downloaded file (an extension is added). */
   downloadName: string;
@@ -61,9 +57,9 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
       await navigator.clipboard.writeText(shown);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      toast.success('Result copied');
+      toast.success('Response copied');
     } catch {
-      toast.error('Failed to copy result');
+      toast.error('Failed to copy response');
     }
   };
 
@@ -92,7 +88,7 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
               { value: 'raw', label: 'Raw' },
               ...(parsed ? [{ value: 'tree' as const, label: 'Tree' }] : []),
             ]}
-            ariaLabel="Result format"
+            ariaLabel="Response format"
           />
           {parsed && (
             <IconButton
@@ -105,7 +101,7 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
           {format !== 'tree' && !showJsonPath && (
             <IconButton
               icon={<Search className="h-3.5 w-3.5" />}
-              label="Find in result (Ctrl+F)"
+              label="Find in response (Ctrl+F)"
               onClick={() => editorRef.current?.getAction('actions.find')?.run()}
             />
           )}
@@ -117,12 +113,12 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
                 <Copy className="h-3.5 w-3.5" />
               )
             }
-            label={copied ? 'Copied!' : 'Copy result'}
+            label={copied ? 'Copied' : 'Copy response'}
             onClick={copy}
           />
           <IconButton
             icon={<Download className="h-3.5 w-3.5" />}
-            label="Download result"
+            label="Download response"
             onClick={download}
           />
         </div>

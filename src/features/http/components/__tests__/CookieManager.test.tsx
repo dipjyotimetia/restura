@@ -55,7 +55,7 @@ async function openDialog(cookies: CookieItem[] = []) {
       <CookieManagerHost />
     </>
   );
-  await user.click(button(/^Cookies/));
+  await user.click(button(/^Manage cookies/));
   await screen.findByRole('dialog', { name: 'Cookies' });
   return user;
 }
@@ -87,7 +87,7 @@ describe('Cookies dialog', () => {
       cookie('other', { domain: 'other.org' }),
     ]);
     const sent = screen.getByRole('region', { name: 'Sent to example.com (1)' });
-    expect(sent).toHaveTextContent(/sentSecureHttpOnlyAnd subdomains/);
+    expect(sent).toHaveTextContent(/SecureHttpOnlyAnd subdomains/);
     expect(sent).toHaveTextContent('Session (gone after a restart)');
     const kept = screen.getByRole('region', { name: 'Not sent (1)' });
     expect(kept).toHaveTextContent('Not sent: it is only for paths under /admin');
@@ -103,7 +103,6 @@ describe('Cookies dialog', () => {
     openRequest('https://{{nowhere}}/x');
     const user = await openDialog([cookie('a')]);
     expect(screen.getByText(/Can’t tell which cookies are sent/)).toHaveTextContent('{{nowhere}}');
-    expect(button(/^This request/)).toHaveTextContent('No valid URL yet');
     await user.click(button('Add cookie'));
     expect(field('Domain')).toHaveValue('');
   });
@@ -118,11 +117,11 @@ describe('Cookies dialog', () => {
   it('says when the jar is off', async () => {
     useSettingsStore.getState().updateSettings({ disableCookieJar: true });
     const user = await openDialog([cookie('a')]);
-    expect(screen.getByTitle('The cookie jar is off for this request')).toBeInTheDocument();
-    expect(screen.getByText(/The cookie jar is off for this request, so/)).toBeInTheDocument();
-    expect(screen.getByText(/Not sent: the cookie jar is off/)).toBeInTheDocument();
+    expect(screen.getByTitle('Cookies are off for this request')).toBeInTheDocument();
+    expect(screen.getByText(/Cookies are off for this request, so/)).toBeInTheDocument();
+    expect(screen.getByText(/Not sent: cookies are off/)).toBeInTheDocument();
     await user.click(button('Delete cookie a'));
-    expect(screen.getByText(/cookies its responses set are not kept/)).toBeInTheDocument();
+    expect(screen.getByText(/so its responses add none/)).toBeInTheDocument();
   });
 
   it('groups by domain, narrows to one, and searches names, domains and paths', async () => {
@@ -142,11 +141,11 @@ describe('Cookies dialog', () => {
     const search = screen.getByRole('textbox', { name: 'Search cookies' });
     await user.type(search, 'DEEP');
     expect(listed()).toEqual(['z']);
-    expect(button(/^All cookies/)).toHaveTextContent('1 of 4 cookies');
+    expect(button(/^All cookies/)).toHaveAttribute('aria-current', 'true');
     // A value is never searched: it would be a way to guess it.
     await user.clear(search);
     await user.type(search, 'value-of');
-    expect(screen.getByText(/matches “value-of”/)).toBeInTheDocument();
+    expect(screen.getByText(/match “value-of”/)).toBeInTheDocument();
     // A cookie saved from here is shown, not hidden by the search.
     await user.click(button('Add cookie'));
     await user.type(field('Name'), 'fresh{Enter}');
@@ -223,7 +222,7 @@ describe('Cookies dialog', () => {
     expect(button('Add cookie')).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(button(/^Cookies, 1 sent/)).toHaveFocus());
+    await waitFor(() => expect(button(/^Manage cookies, 1 sent/)).toHaveFocus());
   });
 
   it('deletes with the keyboard moving along the list, and undoes the last delete', async () => {
@@ -246,24 +245,24 @@ describe('Cookies dialog', () => {
       cookie('z', { domain: 'other.org' }),
       cookie('y', { domain: 'third.org' }),
     ]);
-    await user.click(button('Clear expired (2)'));
+    await user.click(button('Delete expired cookies'));
     expect(screen.getByText('Deleted 2 expired cookies.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Clear expired/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Delete expired/ })).not.toBeInTheDocument();
 
     await user.click(button(/^other\.org/));
-    await user.click(button('Clear domain'));
+    await user.click(button('Delete domain cookies'));
     expect(jar().map((c) => c.key)).toEqual(['a', 'y']);
     expect(screen.getByRole('heading', { name: 'All cookies' })).toBeInTheDocument();
 
-    await user.click(button('Clear all…'));
+    await user.click(button('Delete all cookies'));
     const ask = screen.getByRole('alertdialog');
-    expect(ask).toHaveTextContent('This deletes 2 cookies from every domain');
+    expect(ask).toHaveTextContent('Delete all 2 cookies?');
     await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
     expect(jar()).toHaveLength(2);
-    await waitFor(() => expect(button('Clear all…')).toHaveFocus());
-    await user.click(button('Clear all…'));
+    await waitFor(() => expect(button('Delete all cookies')).toHaveFocus());
+    await user.click(button('Delete all cookies'));
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear all' })
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete cookies' })
     );
     expect(jar()).toEqual([]);
     await user.click(button('Undo'));
@@ -275,9 +274,9 @@ describe('Cookies dialog', () => {
     try {
       const soon = new Date(Date.now() + 2000).toISOString();
       await openDialog([cookie('a', { expires: soon })]);
-      expect(screen.queryByRole('button', { name: /Clear expired/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Delete expired/ })).not.toBeInTheDocument();
       act(() => vi.advanceTimersByTime(5000));
-      expect(button('Clear expired (1)')).toBeInTheDocument();
+      expect(button('Delete expired cookies')).toBeInTheDocument();
       expect(screen.getByText(/Not sent: it has expired/)).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -298,7 +297,7 @@ describe('Cookies dialog', () => {
   it('on the web, says that the jar lasts until the page closes', async () => {
     platform.electron = false;
     await openDialog([cookie('a')]);
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/Kept in memory only/);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/lost when you reload or close/);
     expect(screen.getByText('Session')).toBeInTheDocument();
   });
 

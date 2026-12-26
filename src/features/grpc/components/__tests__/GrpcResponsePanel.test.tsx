@@ -42,7 +42,7 @@ describe('GrpcResponsePanel', () => {
   it('shows the body with JSON tools and leading metadata in its own tab', async () => {
     render(<GrpcResponsePanel />);
     expect(await screen.findByTestId('editor')).toHaveTextContent('"message": "hi"');
-    expect(screen.getByRole('button', { name: 'Copy result' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy response' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('tab', { name: /Headers/ }));
     expect(screen.getByText('x-request-id')).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('GrpcResponsePanel', () => {
   it('says so when the response has no headers', async () => {
     show({ headers: {} });
     await userEvent.click(screen.getByRole('tab', { name: /Headers/ }));
-    expect(screen.getByText('The response has no headers.')).toBeInTheDocument();
+    expect(screen.getByText('No headers')).toBeInTheDocument();
   });
 
   it('has no Error details tab when the response carries none', () => {

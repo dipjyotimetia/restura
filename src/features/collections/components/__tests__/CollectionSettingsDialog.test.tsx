@@ -169,7 +169,7 @@ describe('CollectionSettingsDialog', () => {
       renderDialog({ scope: 'collection', collection });
       expect(pressedAuthType()).toEqual(['No Auth']);
       await u.click(screen.getByRole('button', { name: 'Bearer' }));
-      await u.type(screen.getByPlaceholderText(/token/i), 'abc');
+      await u.type(screen.getByLabelText('Token'), 'abc');
       await u.click(screen.getByRole('button', { name: 'Save' }));
       expect(mocks.updateCollection.mock.calls[0]?.[1].auth).toEqual({
         type: 'bearer',
@@ -362,7 +362,9 @@ describe('CollectionSettingsDialog', () => {
       });
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: 'Delete variable' }));
-      await u.click(screen.getByRole('button', { name: 'Delete' }));
+      await u.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete variable' })
+      );
       await waitFor(() => expect(screen.queryByLabelText('variable key')).not.toBeInTheDocument());
       await u.click(screen.getByRole('button', { name: 'Save' }));
       expect(mocks.updateCollection).toHaveBeenCalledWith(
