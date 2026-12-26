@@ -1,25 +1,22 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Check, Globe, Layers, Plus, Search, Trash2, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
+import { Button } from '@/components/ui/button';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
-import {
-  EnvDetailHeader,
-  EnvDot,
-  type EnvStats,
-} from '@/features/environments/components/EnvDetailHeader';
-import { EnvironmentUsageHints } from '@/features/environments/components/EnvironmentUsageHints';
+import { HelpTip } from '@/components/ui/spatial';
+import { EnvDetailHeader, EnvDot } from '@/features/environments/components/EnvDetailHeader';
 import { GlobalsPanel } from '@/features/environments/components/GlobalsPanel';
 import { RailPin } from '@/features/environments/components/RailPin';
 import { ScopeInspector } from '@/features/environments/components/ScopeInspector';
 import { useVariableFileExport } from '@/features/environments/hooks/useVariableFileExport';
 import { envColorFor } from '@/features/environments/lib/envColor';
-import { envHostHint as hostHint } from '@/features/environments/lib/envHint';
+import { envHostHint } from '@/features/environments/lib/envHint';
 import { cn } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { Environment, KeyValue } from '@/types';
@@ -29,14 +26,6 @@ import { useShownEnvironment } from '../lib/showEnvironment';
 interface EnvironmentManagerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-function getStats(env: Environment | undefined): EnvStats {
-  if (!env) return { varCount: 0, secretCount: 0 };
-  return {
-    varCount: env.variables.length,
-    secretCount: env.variables.filter((v) => v.secret).length,
-  };
 }
 
 interface EnvRowProps {
@@ -49,9 +38,7 @@ interface EnvRowProps {
 }
 
 function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelete }: EnvRowProps) {
-  const color = envColorFor(env);
-  const hint = hostHint(env);
-  const stats = getStats(env);
+  const host = envHostHint(env);
 
   return (
     <div
@@ -65,39 +52,19 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
         type="button"
         onClick={onSelect}
         aria-current={isSelected ? 'true' : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-sp-btn px-2.5 py-2 text-left transition-colors"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-sp-btn px-2.5 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
-        <EnvDot color={color} active={isActive} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                'text-sp-12-5 truncate',
-                isSelected ? 'font-semibold text-sp-text' : 'text-sp-text'
-              )}
-            >
-              {env.name}
-            </span>
-            {isSubEnvironment && <span className="text-sp-10 text-sp-dim">sub</span>}
-            {isActive && (
-              <span
-                className="inline-flex items-center px-1.5 h-4 rounded-sp-chip text-[10px] font-semibold text-sp-accent"
-                style={{ background: 'var(--sp-accent-tint-33)' }}
-              >
-                Active
-              </span>
-            )}
-          </div>
-          <div className="text-sp-10-5 text-sp-muted font-mono truncate">
-            {hint
-              ? hint
-              : `${stats.varCount} variable${stats.varCount === 1 ? '' : 's'}${
-                  stats.secretCount > 0
-                    ? ` · ${stats.secretCount} secret${stats.secretCount === 1 ? '' : 's'}`
-                    : ''
-                }`}
-          </div>
-        </div>
+        <EnvDot color={envColorFor(env)} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sp-12-5 text-sp-text">
+            {env.name}
+            {isSubEnvironment && <span className="sr-only"> (sub-environment)</span>}
+          </span>
+          {host && (
+            <span className="block truncate font-mono text-sp-11 text-sp-muted">{host}</span>
+          )}
+        </span>
+        {isActive && <span className="shrink-0 text-sp-11 text-sp-accent">Active</span>}
       </button>
       <button
         type="button"
@@ -116,17 +83,7 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
   );
 }
 
-interface Scaffold {
-  name: string;
-  color: string;
-  hint: string;
-}
-
-const SCAFFOLDS: Scaffold[] = [
-  { name: 'Local', color: '#2e91ff', hint: 'localhost · dev keys' },
-  { name: 'Staging', color: '#f59e0b', hint: 'staging APIs' },
-  { name: 'Production', color: '#22c55e', hint: 'live traffic' },
-];
+const STARTER_NAMES = ['Local', 'Staging', 'Production'];
 
 interface EmptyStateProps {
   onCreate: (name: string, blank?: boolean) => void;
@@ -135,58 +92,26 @@ interface EmptyStateProps {
 
 function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-8 py-10 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-10">
       <h2 className="text-sp-16 font-semibold text-sp-text">No environments yet</h2>
-      <p className="text-sp-12-5 text-sp-muted mt-1 max-w-xs">
-        Environments hold reusable variables — host names, API keys, feature flags — that swap in
-        via <code className="font-mono text-sp-text">{'{{var}}'}</code> at request time.
-      </p>
-      <div className="mt-5 grid grid-cols-3 max-sm:grid-cols-1 gap-2 w-full max-w-md">
-        {SCAFFOLDS.map((s) => (
-          <button
-            key={s.name}
-            type="button"
-            onClick={() => onCreate(s.name)}
-            className={cn(
-              'flex flex-col items-start gap-1.5 p-3 rounded-sp-btn text-left',
-              'bg-sp-surface border border-sp-line',
-              'hover:border-sp-line-strong hover:bg-sp-hover transition-colors',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-            )}
-          >
-            <EnvDot color={s.color} />
-            <span className="text-sp-12-5 font-semibold text-sp-text">{s.name}</span>
-            <span className="text-sp-11 text-sp-muted">{s.hint}</span>
-          </button>
-        ))}
+      <div className="flex flex-col items-center gap-3">
+        <Button onClick={() => onCreate('New environment', true)}>Create blank environment</Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          {STARTER_NAMES.map((name) => (
+            <Button key={name} variant="outline" onClick={() => onCreate(name)}>
+              <EnvDot color={envColorFor({ id: '', name })} />
+              {name}
+            </Button>
+          ))}
+        </div>
       </div>
-      <button
-        type="button"
-        onClick={() => onCreate('New environment', true)}
-        className={cn(
-          'mt-5 shrink-0 inline-flex items-center gap-1.5 h-9 px-4 rounded-sp-btn',
-          'sp-cta text-white text-sp-12-5 font-semibold',
-          'hover:brightness-110 transition-opacity',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-        )}
-      >
-        <Plus size={14} /> Create blank environment
-      </button>
-      <div className="mt-3 flex gap-3 text-sp-12">
-        <button
-          type="button"
-          onClick={() => onOpenView('globals')}
-          className="text-sp-muted underline-offset-2 hover:text-sp-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-        >
+      <div className="flex gap-1">
+        <Button variant="ghost" size="sm" onClick={() => onOpenView('globals')}>
           Edit globals
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenView('scope')}
-          className="text-sp-muted underline-offset-2 hover:text-sp-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-        >
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => onOpenView('scope')}>
           Variables in scope
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -226,13 +151,13 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
   const variableExport = useVariableFileExport();
   // Detail pane: an environment, the workspace globals, or the scope inspector.
   const [view, setView] = useState<'env' | 'globals' | 'scope'>('env');
+  const [envToDelete, setEnvToDelete] = useState<string | null>(null);
   const selectEnv = (id: string) => {
     setSelectedEnvId(id);
     setView('env');
+    setEnvToDelete(null);
   };
   useShownEnvironment(selectEnv);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [envToDelete, setEnvToDelete] = useState<string | null>(null);
 
   // Keep selection in sync when envs change underneath (e.g. delete of selected).
   useEffect(() => {
@@ -309,28 +234,22 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
   const handleDeleteEnvironment = (id: string) => {
     const refusal = subEnvironmentDeleteRefusal(environments, id);
     if (refusal) return void toast.error(refusal);
+    // The question shows above the variables that would go.
+    selectEnv(id);
     setEnvToDelete(id);
-    setDeleteDialogOpen(true);
   };
 
   const confirmDeleteEnvironment = () => {
-    if (envToDelete) {
-      if (!removeEnvironment(envToDelete)) toast.error('Remove its sub-environments first.');
-      setEnvToDelete(null);
+    if (envToDelete && !removeEnvironment(envToDelete)) {
+      toast.error('Remove its sub-environments first.');
     }
-    setDeleteDialogOpen(false);
   };
 
-  const envToDeleteName = environments.find((environment) => environment.id === envToDelete)?.name;
   const handleAddVariable = () => {
     if (!selectedEnvId) return;
     const v: KeyValue = { id: uuidv4(), key: '', value: '', enabled: true };
     addVariable(selectedEnvId, v);
   };
-
-  const stats = getStats(selectedEnv);
-  const isActiveSelected = selectedEnvId !== null && selectedEnvId === activeEnvironmentId;
-  const canSetActive = selectedEnvId !== null && !isActiveSelected;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -343,7 +262,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
           )}
         />
         <ReturnFocusDialogContent
-          aria-label="Environments"
+          aria-describedby={undefined}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             'w-[920px] max-w-[calc(100vw-32px)] h-[640px] max-h-[calc(100dvh-32px)]',
@@ -352,27 +271,10 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         >
-          <DialogPrimitive.Title className="sr-only">Environments</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            Define reusable variables per stage
-          </DialogPrimitive.Description>
-
-          {/* Header */}
-          <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-sp-line shrink-0">
-            <div className="flex items-start gap-3">
-              <div
-                aria-hidden="true"
-                className="shrink-0 flex items-center justify-center size-8 rounded-sp-btn border border-sp-line bg-sp-surface-lo"
-              >
-                <Globe size={16} className="text-sp-accent" />
-              </div>
-              <div className="flex flex-col leading-tight">
-                <h1 className="text-sp-16 font-semibold text-sp-text">Environments</h1>
-                <p className="text-sp-12-5 text-sp-muted mt-0.5">
-                  Reusable variables per stage — dev, staging, production.
-                </p>
-              </div>
-            </div>
+          <div className="flex h-14 items-center justify-between gap-4 px-6 border-b border-sp-line shrink-0">
+            <DialogPrimitive.Title className="text-sp-16 font-semibold text-sp-text">
+              Environments
+            </DialogPrimitive.Title>
             <DialogPrimitive.Close
               aria-label="Close environments"
               className={cn(
@@ -399,46 +301,34 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                 >
                   {(environments.length >= 4 || searchQuery !== '') && (
                     <div className="px-3 pt-3 pb-2">
-                      <div className="relative">
-                        <Search
-                          size={12}
-                          className="absolute left-2 top-1/2 -translate-y-1/2 text-sp-muted pointer-events-none"
-                        />
-                        <input
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search environments…"
-                          aria-label="Search environments"
-                          className={cn(
-                            'w-full h-7 pl-7 pr-2 rounded-sp-btn',
-                            'bg-sp-surface-lo border border-sp-line text-sp-text text-sp-11-5',
-                            'placeholder:text-sp-dim',
-                            'focus:outline-none focus:ring-2 focus:ring-sp-accent'
-                          )}
-                        />
-                      </div>
+                      <input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search environments…"
+                        aria-label="Search environments"
+                        className={cn(
+                          'w-full h-7 px-2 rounded-sp-btn',
+                          'bg-sp-field border border-sp-line text-sp-text text-sp-12',
+                          'placeholder:text-sp-dim',
+                          'focus:outline-none focus:ring-2 focus:ring-sp-accent'
+                        )}
+                      />
                     </div>
                   )}
                   <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
                     <RailPin
-                      icon={Globe}
                       label="Globals"
-                      hint="Every request · pm.globals"
                       selected={view === 'globals'}
                       onSelect={() => setView('globals')}
                     />
                     <RailPin
-                      icon={Layers}
                       label="Variables in scope"
-                      hint="What the active tab resolves"
                       selected={view === 'scope'}
                       onSelect={() => setView('scope')}
                     />
                     <div aria-hidden="true" className="mx-2 my-1 border-t border-sp-line" />
                     {environments.length > 0 && filteredEnvs.length === 0 ? (
-                      <div className="text-center py-6 text-sp-11-5 text-sp-muted font-mono">
-                        No matches
-                      </div>
+                      <div className="py-6 text-center text-sp-12 text-sp-muted">No matches</div>
                     ) : (
                       orderedEnvs.map((env) => (
                         <EnvRow
@@ -453,28 +343,18 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       ))
                     )}
                   </div>
-                  <div className="p-2 border-t border-sp-line max-sm:flex max-sm:gap-1">
-                    <button
-                      type="button"
+                  <div className="flex flex-col gap-1 p-2 border-t border-sp-line max-sm:flex-row">
+                    <Button
+                      variant="outline"
+                      className="w-full"
                       onClick={() => createEnv(`Environment ${environments.length + 1}`, true)}
-                      className={cn(
-                        'inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-sp-btn',
-                        'bg-sp-surface-lo border border-sp-line text-sp-text text-sp-12 font-medium',
-                        'hover:bg-sp-hover hover:border-sp-line-strong transition-colors',
-                        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                      )}
                     >
-                      <Plus size={12} />
                       New environment
-                    </button>
+                    </Button>
                     {selectedEnv && !selectedEnv.parentId && (
-                      <button
-                        type="button"
-                        onClick={createSubEnvironment}
-                        className="mt-1 max-sm:mt-0 inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-sp-btn text-sp-muted text-sp-11-5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                      >
-                        <Plus size={12} /> New sub-environment
-                      </button>
+                      <Button variant="ghost" className="w-full" onClick={createSubEnvironment}>
+                        New sub-environment
+                      </Button>
                     )}
                   </div>
                 </nav>
@@ -490,17 +370,38 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       <EnvDetailHeader
                         env={selectedEnv}
                         isActive={activeEnvironmentId === selectedEnv.id}
-                        stats={stats}
                         startRenaming={renameOnOpenId === selectedEnv.id}
                         onRenameStarted={() => setRenameOnOpenId(null)}
+                        onSetActive={() => setActiveEnvironment(selectedEnv.id)}
                         onRename={(name) => updateEnvironment(selectedEnv.id, { name })}
                         onDuplicate={() => duplicateEnv(selectedEnv)}
                         onExport={() => variableExport.exportEnvironment(selectedEnv, environments)}
                         onDelete={() => handleDeleteEnvironment(selectedEnv.id)}
                       />
-                      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+                        <InlineConfirm
+                          open={envToDelete === selectedEnv.id}
+                          onOpenChange={(open) => !open && setEnvToDelete(null)}
+                          title={`Delete "${selectedEnv.name}"?`}
+                          description="All variables in this environment are deleted. This cannot be undone."
+                          confirmText="Delete environment"
+                          onConfirm={confirmDeleteEnvironment}
+                          variant="destructive"
+                        />
+                        {variableExport.secretsStep}
                         <section>
-                          <div className="sp-label mb-2">Variables</div>
+                          <div className="mb-2 flex min-h-5 items-center gap-1">
+                            <h2 className="text-sp-13 font-semibold text-sp-text">Variables</h2>
+                            <HelpTip label="Variables">
+                              Write <code className="font-mono">{'{{name}}'}</code> anywhere in a
+                              request. A folder variable wins over a collection variable, then the
+                              active environment, then globals.{' '}
+                              <code className="font-mono">{'{{$timestamp}}'}</code>,{' '}
+                              <code className="font-mono">{'{{$guid}}'}</code> and{' '}
+                              <code className="font-mono">{'{{$randomInt}}'}</code> are filled in
+                              when you send.
+                            </HelpTip>
+                          </div>
                           <KeyValueEditor
                             items={selectedEnv.variables}
                             onAdd={handleAddVariable}
@@ -515,68 +416,24 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                             enableSecrets
                           />
                         </section>
-                        <section>
-                          <div className="sp-label mb-2">Usage</div>
-                          <EnvironmentUsageHints />
-                        </section>
+                        {selectedEnv.variables.some((v) => v.secret) && (
+                          <p className="text-sp-12 text-sp-muted">
+                            Secret values are masked on screen and in collection exports, but they
+                            are stored as plain text and scripts can read them. To keep a credential
+                            in the system keychain, enter it in a request&rsquo;s Auth tab instead.
+                          </p>
+                        )}
                       </div>
                     </>
                   ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center text-sp-muted">
-                      <Globe size={20} className="text-sp-dim" />
-                      <p className="text-sp-12 mt-2">Select an environment</p>
-                    </div>
+                    <p className="m-auto text-sp-13 text-sp-muted">Select an environment</p>
                   )}
                 </div>
               </>
             )}
           </div>
-
-          {/* Footer (hidden when no envs — empty-state owns its CTA) */}
-          {environments.length > 0 && (
-            <div className="flex items-center justify-end gap-2 px-6 py-3 border-t border-sp-line shrink-0">
-              <DialogPrimitive.Close
-                className={cn(
-                  'inline-flex items-center h-8 px-4 rounded-sp-btn',
-                  'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-                  'hover:bg-sp-hover hover:border-sp-line-strong transition-colors',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                )}
-              >
-                Close
-              </DialogPrimitive.Close>
-              {view === 'env' && (
-                <button
-                  type="button"
-                  disabled={!canSetActive}
-                  onClick={() => selectedEnvId && setActiveEnvironment(selectedEnvId)}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 h-8 px-4 rounded-sp-btn',
-                    'sp-cta text-white text-sp-12 font-semibold',
-                    'transition-opacity',
-                    canSetActive ? 'hover:brightness-110' : 'opacity-50 cursor-not-allowed'
-                  )}
-                >
-                  <Check size={12} />
-                  {isActiveSelected ? 'Active' : 'Set as active'}
-                </button>
-              )}
-            </div>
-          )}
         </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
-
-      {variableExport.dialog}
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
-        title="Delete environment"
-        description={`Delete "${envToDeleteName ?? 'this environment'}"? This action cannot be undone and all variables in this environment will be lost.`}
-        confirmText="Delete"
-        cancelText="Cancel"
-        onConfirm={confirmDeleteEnvironment}
-        variant="destructive"
-      />
     </DialogPrimitive.Root>
   );
 }

@@ -89,7 +89,7 @@ test.describe('Desktop core', () => {
   });
 });
 
-test('Clear all data reloads the app, and work done afterwards is kept', async () => {
+test('Delete all data reloads the app, and work done afterwards is kept', async () => {
   const { electronApp, page, userDataDir } = await launchApp();
   try {
     await page.getByRole('button', { name: 'New collection' }).click();
@@ -100,8 +100,8 @@ test('Clear all data reloads the app, and work done afterwards is kept', async (
     await page.getByRole('button', { name: 'Open settings' }).click();
     const settings = page.getByRole('dialog', { name: /settings/i });
     await settings.getByRole('button', { name: /^Data/ }).first().click();
-    await settings.getByRole('button', { name: /Clear all data/i }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: /clear/i }).click();
+    await settings.getByRole('button', { name: 'Delete all data', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete data' }).click();
     // A real reload drops the page's globals.
     await expect
       .poll(() =>

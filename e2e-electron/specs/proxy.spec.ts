@@ -41,7 +41,7 @@ async function configureProxy(
     if (opts.port !== undefined) await drawer.getByRole('spinbutton').fill(String(opts.port));
     if (opts.auth) {
       await drawer.getByPlaceholder('proxy-user').fill(opts.auth.username);
-      await drawer.getByPlaceholder('Proxy password').fill(opts.auth.password);
+      await drawer.getByLabel('Password', { exact: true }).fill(opts.auth.password);
     }
   }
   await page.getByRole('button', { name: 'Close settings' }).click();

@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { importOpenCollection } from '@/features/collections/lib/importers/opencollection';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { plural } from '@/lib/shared/plural';
 import { useCollectionStore } from '@/store/useCollectionStore';
 
 interface PendingImport {
@@ -49,7 +50,7 @@ export function CaptureImportListener() {
       const result = importOpenCollection(pending.doc);
       addCollection(result.collection);
       toast.success('Captured collection imported', {
-        description: `${result.collection.name} — ${pending.itemCount} request(s).`,
+        description: `${result.collection.name}, ${plural(pending.itemCount, 'request')}`,
       });
     } catch (err) {
       toast.error('Could not import captured collection', {
@@ -67,9 +68,9 @@ export function CaptureImportListener() {
         if (!open) dismiss(pending);
       }}
       title="Import captured session?"
-      description={`The Restura capture extension sent a session with ${pending?.itemCount ?? 0} request(s). Import it as a new collection?`}
-      confirmText="Import"
-      cancelText="Discard"
+      description={`The Restura capture extension sent ${plural(pending?.itemCount ?? 0, 'request')}. They are added as a new collection.`}
+      confirmText="Import session"
+      cancelText="Discard session"
       onConfirm={confirmImport}
     />
   );

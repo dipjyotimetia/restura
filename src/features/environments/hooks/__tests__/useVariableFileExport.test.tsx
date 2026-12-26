@@ -30,7 +30,7 @@ describe('useVariableFileExport', () => {
         []
       )
     );
-    expect(result.current.dialog).toBeNull();
+    expect(result.current.secretsStep).toBeNull();
     expect(exported().name).toBe('Staging.postman_environment.json');
     expect(m.toast.success).toHaveBeenCalledWith('Exported Staging.postman_environment.json');
   });
@@ -40,10 +40,10 @@ describe('useVariableFileExport', () => {
     act(() => result.current.exportGlobals({ apiToken: 'tok-123' }));
     expect(m.downloadJSON).not.toHaveBeenCalled();
 
-    const { rerender } = render(<div>{result.current.dialog}</div>);
-    expect(screen.getByText(/keep every variable/)).toBeTruthy();
+    const { rerender } = render(<div>{result.current.secretsStep}</div>);
+    expect(screen.getByText(/keeps every variable/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Export redacted' }));
-    rerender(<div>{result.current.dialog}</div>);
+    rerender(<div>{result.current.secretsStep}</div>);
 
     expect(exported().name).toBe('Globals.postman_globals.json');
     expect(exported().file.values).toEqual([
@@ -54,7 +54,7 @@ describe('useVariableFileExport', () => {
   it('writes secrets only when the user includes them', () => {
     const { result } = renderHook(() => useVariableFileExport());
     act(() => result.current.exportGlobals({ apiToken: 'tok-123' }));
-    render(<div>{result.current.dialog}</div>);
+    render(<div>{result.current.secretsStep}</div>);
     fireEvent.click(screen.getByRole('button', { name: 'Include secrets' }));
     expect(exported().file.values[0]?.value).toBe('tok-123');
   });

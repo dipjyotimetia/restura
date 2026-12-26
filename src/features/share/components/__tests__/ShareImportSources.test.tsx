@@ -12,7 +12,7 @@ function setup() {
   const onYaml = vi.fn(async () => undefined);
   const onError = vi.fn();
   render(<ShareFileImport onYaml={onYaml} onError={onError} />);
-  const button = screen.getByRole('button', { name: /Decrypt preview/ });
+  const button = screen.getByRole('button', { name: /Decrypt file/ });
   const pick = (file: File | null) =>
     fireEvent.change(screen.getByLabelText('Encrypted share file'), {
       target: { files: file ? [file] : [] },

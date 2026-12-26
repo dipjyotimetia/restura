@@ -4,10 +4,11 @@
  *
  * Tests are written against the new Spatial-Depth chrome:
  *   - Dialog `aria-label="Environments"` (no longer "ENVIRONMENTS")
- *   - Split footer: separate "Set as active" + "Close" buttons
- *   - Selection vs. active are visually distinct ("Active" pill on the
- *     active row; `aria-current="true"` on the selected row)
+ *   - "Set as active" sits in the header of the environment it activates
+ *   - Selection vs. active are visually distinct ("Active" on the active
+ *     row; `aria-current="true"` on the selected row)
  *   - Empty state ships 3 one-click scaffolds (Local / Staging / Production)
+ *   - Questions (delete, export with secrets) show inside the dialog
  *
  * Each test starts from a clean Dexie + localStorage state via
  * `resetPersistedState` so envs don't bleed across tests
@@ -57,7 +58,7 @@ function renameTrigger(page: Page) {
 async function createScaffoldThenCloseReopen(page: Page, name: 'Local' | 'Staging' | 'Production') {
   await openManager(page);
   await scaffoldButton(page, name).click();
-  await dialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Close environments' }).click();
   await expect(dialog(page)).not.toBeVisible();
   await openManager(page);
 }
@@ -121,7 +122,7 @@ test.describe('Environment Manager', () => {
     await expect(dialog(page).getByRole('button', { name: 'Set as active' })).toBeEnabled();
 
     // Close — the header env pill should still read "Local" as the active env.
-    await dialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await dialog(page).getByRole('button', { name: 'Close environments' }).click();
     await expect(dialog(page)).not.toBeVisible();
     await expect(
       page.getByRole('button', { name: /Switch environment \(current: Local\)/ })
@@ -170,12 +171,10 @@ test.describe('Environment Manager', () => {
       .getByRole('button', { name: 'Delete Local' })
       .click();
 
-    // ConfirmDialog appears outside the manager dialog as an alertdialog.
-    await expect(page.getByRole('alertdialog')).toBeVisible();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Delete', exact: true })
-      .click();
+    // The question shows inside the manager dialog.
+    const question = dialog(page).getByRole('alertdialog');
+    await expect(question).toBeVisible();
+    await question.getByRole('button', { name: 'Delete environment' }).click();
 
     // The deleted row should disappear from the rail.
     await expect(envRow(page, 'Local')).toHaveCount(0);
@@ -199,17 +198,19 @@ test.describe('Environment Manager', () => {
     await expect(envRow(page, 'Environment 2')).toBeVisible();
   });
 
-  test('Usage tabs swap explainer content', async ({ app: page }) => {
+  test('variable syntax is one keypress away, and secret storage is on the page', async ({
+    app: page,
+  }) => {
     await openManager(page);
     await scaffoldButton(page, 'Local').click();
 
-    // Default tab — {{variable}} — explains how variable references work.
-    await expect(dialog(page).getByText(/Reference a variable from anywhere/)).toBeVisible();
+    await dialog(page).getByRole('button', { name: 'About Variables' }).focus();
+    await expect(page.getByRole('tooltip')).toContainText('A folder variable wins');
 
-    await dialog(page).getByRole('tab', { name: '{{$dynamic}}' }).click();
-    await expect(dialog(page).getByText(/Built-in helpers expand at send time/)).toBeVisible();
-
-    await dialog(page).getByRole('tab', { name: 'Secrets', exact: true }).click();
-    await expect(dialog(page).getByText(/OS-keychain/)).toBeVisible();
+    // Marking a variable secret says what that does and does not protect.
+    await expect(dialog(page).getByText(/stored as plain text and scripts/)).toHaveCount(0);
+    await dialog(page).getByRole('button', { name: 'Add variable' }).click();
+    await dialog(page).getByRole('button', { name: 'Mark as secret' }).click();
+    await expect(dialog(page).getByText(/stored as plain text and scripts/)).toBeVisible();
   });
 });

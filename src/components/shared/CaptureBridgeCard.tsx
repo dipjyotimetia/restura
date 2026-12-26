@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI } from '@/lib/shared/platform';
 
@@ -61,14 +62,19 @@ export function CaptureBridgeCard() {
   const pairingCode = port != null && token ? `${port}:${token}` : null;
 
   return (
-    <section className="rounded-sp-card border border-sp-line p-4">
-      <h3 className="text-sm font-medium">Browser capture bridge</h3>
-      <p className="mt-1 text-xs text-sp-muted">
-        Pair the Restura capture extension to import captured browser traffic. Start the bridge,
-        then paste the pairing code into the extension's options page.
-      </p>
+    <section className="mt-8">
+      <div className="flex min-h-5 items-center gap-1">
+        <h2 data-setting-title className="text-sp-13 font-semibold text-sp-text">
+          Browser capture bridge
+        </h2>
+        <HelpTip label="Browser capture bridge">
+          Imports browser traffic captured with the Restura capture extension. Start the bridge,
+          then paste the pairing code into the extension's options page. Each start makes a new
+          code.
+        </HelpTip>
+      </div>
 
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-2 flex items-center gap-3">
         <Button
           variant="outline"
           size="sm"
@@ -77,31 +83,27 @@ export function CaptureBridgeCard() {
         >
           {running ? 'Stop bridge' : 'Start bridge'}
         </Button>
-        <span className="text-xs text-sp-muted">
-          {running ? `Listening on 127.0.0.1:${port ?? '…'}` : 'Stopped'}
-        </span>
+        {running && (
+          <span className="text-sp-12 text-sp-muted">Listening on 127.0.0.1:{port ?? '…'}</span>
+        )}
       </div>
 
       {pairingCode && (
-        <div className="mt-3">
-          <span className="text-xs text-sp-muted">
-            Pairing code (new each time the bridge starts)
-          </span>
-          <div className="mt-1 flex items-center gap-2">
-            <code className="flex-1 truncate rounded-sp-btn bg-sp-surface-lo px-2 py-1 font-mono text-xs">
-              {pairingCode}
-            </code>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(pairingCode);
-                toast.success('Pairing code copied');
-              }}
-            >
-              Copy
-            </Button>
-          </div>
+        <div className="mt-3 flex items-center gap-2">
+          <span className="shrink-0 text-sp-12 text-sp-muted">Pairing code</span>
+          <code className="min-w-0 flex-1 truncate rounded-sp-btn bg-sp-surface-lo px-2 py-1 font-mono text-sp-12">
+            {pairingCode}
+          </code>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void navigator.clipboard.writeText(pairingCode);
+              toast.success('Pairing code copied');
+            }}
+          >
+            Copy code
+          </Button>
         </div>
       )}
     </section>

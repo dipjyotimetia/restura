@@ -13,13 +13,13 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { getMcpServerSettings, useMcpServerSettings } from '../../../lib/settings';
 import { AccessGroups } from '../AccessGroups';
 
-const Group = ({ label, children }: { label: string; children: ReactNode }) => (
+const Group = ({ label, children }: { label?: string; children: ReactNode }) => (
   <section aria-label={label}>{children}</section>
 );
-const Row = ({ label, hint, control }: { label: string; hint?: ReactNode; control: ReactNode }) => (
+const Row = ({ label, note, control }: { label: string; note?: ReactNode; control: ReactNode }) => (
   <div>
     {label}
-    {hint}
+    {note}
     {control}
   </div>
 );

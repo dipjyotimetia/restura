@@ -198,7 +198,7 @@ test.describe('Desktop MCP control server', () => {
       await page.getByRole('button', { name: /Switch environment/ }).click();
       const envDialog = page.getByRole('dialog', { name: 'Environments' });
       await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
-      await envDialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await envDialog.getByRole('button', { name: 'Close environments' }).click();
       await expect(envDialog).toBeHidden();
 
       await openMcpSettings(page);

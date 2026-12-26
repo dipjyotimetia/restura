@@ -1,95 +1,45 @@
-import { Info, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Logo } from '@/components/shared/Logo';
-import { Floater } from '@/components/ui/spatial';
-import { cn } from '@/lib/shared/utils';
-import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
-import { GithubMark } from './ShortcutsSection';
+import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { isElectron } from '@/lib/shared/platform';
+import { GithubMark } from '../components/GithubMark';
+import { SectionHeader } from '../components/SettingsSectionPrimitives';
 
 export function AboutSection() {
   const version = import.meta.env.VITE_APP_VERSION || '0.0.0';
 
   return (
     <>
-      <SectionHeader icon={Info} title="About" description="Build details and project links." />
-
-      {/* Hero card — large logo + brand + version pill + tagline. Anchors
-          the About page so it doesn't read as a settings list. */}
-      <Floater radius="window" elevation="float" className="p-6 mt-2">
-        <div className="flex items-center gap-5">
-          <Logo size={64} />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-sp-22 font-bold text-sp-text leading-none">Restura</span>
-              <span className="inline-flex items-center px-2 h-5 rounded-sp-pill text-sp-11 font-mono font-medium text-sp-muted bg-sp-hover border border-sp-line">
-                v{version}
-              </span>
-            </div>
-            <p className="text-sp-13 text-sp-muted mt-1.5">
-              A modern multi-protocol API client for HTTP, GraphQL, gRPC, WebSocket, and more.
-            </p>
-          </div>
+      <SectionHeader title="About" />
+      <div className="mt-6 flex items-center gap-4">
+        <Logo size={48} />
+        <div>
+          <div className="text-sp-22 font-semibold leading-tight text-sp-text">Restura</div>
+          <div className="text-sp-13 text-sp-muted">Version {version}</div>
         </div>
-      </Floater>
-
-      <section className="mt-5">
-        <SectionLabel>Resources</SectionLabel>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <LinkCard
-            icon={<GithubMark size={16} />}
-            label="GitHub repository"
-            hint="Source code & issues"
-            href="https://github.com/dipjyotimetia/restura"
-          />
-          <LinkCard
-            icon={<Info size={16} />}
-            label="Documentation"
-            hint="docs.restura.dev"
-            href="https://docs.restura.dev"
-          />
-          <LinkCard
-            icon={<ShieldCheck size={16} />}
-            label="Privacy policy"
-            hint="restura.dev/privacy"
-            href="https://restura.dev/privacy"
-          />
-        </div>
-      </section>
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
+        {!isElectron() && <AboutLink href={DESKTOP_RELEASES_URL}>Download desktop app</AboutLink>}
+        <AboutLink href="https://docs.restura.dev">Documentation</AboutLink>
+        <AboutLink href="https://restura.dev/privacy">Privacy policy</AboutLink>
+        <AboutLink href="https://github.com/dipjyotimetia/restura">
+          <GithubMark size={14} />
+          GitHub
+        </AboutLink>
+      </div>
     </>
   );
 }
 
-interface LinkCardProps {
-  icon: ReactNode;
-  label: string;
-  hint: string;
-  href: string;
-}
-
-function LinkCard({ icon, label, hint, href }: LinkCardProps) {
+function AboutLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer noopener"
-      className={cn(
-        'group flex items-center gap-3 p-3 rounded-sp-card',
-        'bg-sp-surface border border-sp-line',
-        'hover:border-sp-line-strong hover:bg-sp-surface-hi transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-      )}
+      className="inline-flex items-center gap-1.5 rounded-sp-chip text-sp-13 text-sp-accent underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
     >
-      <div
-        aria-hidden="true"
-        className="flex items-center justify-center size-9 rounded-sp-btn shrink-0 text-sp-muted group-hover:text-sp-text transition-colors"
-        style={{ background: 'var(--sp-surface-lo)' }}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-sp-13 font-semibold text-sp-text">{label}</div>
-        <div className="text-sp-11-5 text-sp-muted font-mono truncate">{hint}</div>
-      </div>
+      {children}
     </a>
   );
 }

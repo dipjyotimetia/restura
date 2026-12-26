@@ -159,7 +159,7 @@ export function saveScriptEnvironmentWrites(input: {
     `A collection script wants to change the shared environment "${environment.name}"`,
     {
       id: `script-env-write:${pairKey}`,
-      description: `Variables: ${keys.join(', ')}. Not saved yet — they apply to this run only.`,
+      description: `Variables: ${keys.join(', ')}. They apply to this run only and are not saved yet.`,
       duration: Number.POSITIVE_INFINITY,
       action: {
         label: 'Save',

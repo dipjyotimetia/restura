@@ -4,11 +4,11 @@
  * the AppImage / portable launcher, or the dev entry for an unpackaged build.
  */
 
-import { Info, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/spatial';
 import { type AgentLaunch, useMcpServerRuntimeStore } from '../../store/useMcpServerRuntimeStore';
 import { startMcpControlServer } from '../McpControlBridge';
 import { CopyBlock, type SettingsPrimitives } from './primitives';
@@ -55,10 +55,13 @@ export function agentConfigs(launch: AgentLaunch) {
   return { claudeCode, codex, claudeDesktop };
 }
 
+type AgentChoice = 'claude-code' | 'codex' | 'claude-desktop' | 'http';
+
 export function ConnectAgent({ Group }: Pick<SettingsPrimitives, 'Group'>) {
   const { status, token, launch } = useMcpServerRuntimeStore(
     useShallow((s) => ({ status: s.status, token: s.token, launch: s.launch }))
   );
+  const [picked, setPicked] = useState<AgentChoice>('claude-code');
   const [showToken, setShowToken] = useState(false);
   const configs = agentConfigs(launch ?? { command: '/path/to/Restura', args: ['--mcp-server'] });
   const httpCommand =
@@ -67,45 +70,77 @@ export function ConnectAgent({ Group }: Pick<SettingsPrimitives, 'Group'>) {
           showToken ? token : '<token>'
         }"`
       : null;
+  // The HTTP address goes away with the server.
+  const choice = picked === 'http' && !httpCommand ? 'claude-code' : picked;
 
   return (
-    <Group label="Connect an agent">
-      {launch?.warning && (
-        <p className="py-3 text-sp-12 text-warning" role="alert">
-          {launch.warning}
-        </p>
-      )}
-      <CopyBlock label="Claude Code" text={configs.claudeCode} testId="mcp-config-claude-code" />
-      <CopyBlock label="Codex (~/.codex/config.toml)" text={configs.codex} />
-      <CopyBlock label="Claude Desktop (claude_desktop_config.json)" text={configs.claudeDesktop} />
-      {httpCommand && (
-        <div className="py-3">
-          <CopyBlock label="Claude Code over HTTP (advanced)" text={httpCommand} />
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setShowToken((v) => !v)}>
-              {showToken ? 'Hide token' : 'Show token'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void startMcpControlServer().then(() =>
-                  toast.success('Token rotated — reconnect HTTP clients')
-                );
-              }}
-            >
-              <RotateCw /> Rotate token
-            </Button>
-          </div>
-        </div>
-      )}
-      <p className="flex items-start gap-1.5 py-3 text-sp-11-5 text-sp-muted">
-        <Info size={13} className="mt-0.5 shrink-0 text-sp-accent" aria-hidden="true" />
-        The stdio command relays to this running app and reads its token from your user data folder,
-        so no secret goes into the agent&rsquo;s config. Keep Restura open while the agent works.
-        The HTTP token changes every time the server starts. Approvals can take a while: give the
-        agent a long tool timeout (the Codex snippet sets one).
-      </p>
+    <Group
+      label="Connect an agent"
+      help="An approval can take a while, so give the agent a long tool timeout. The Codex config sets one."
+    >
+      <div className="space-y-3 pt-2">
+        {launch?.warning && (
+          <p className="text-sp-12 text-warning" role="alert">
+            {launch.warning}
+          </p>
+        )}
+        <p className="text-sp-12 text-sp-muted">Keep Restura open while the agent works.</p>
+        <Segmented<AgentChoice>
+          ariaLabel="Agent"
+          value={choice}
+          onChange={setPicked}
+          className="max-sm:flex-wrap"
+          options={[
+            { value: 'claude-code', label: 'Claude Code' },
+            { value: 'codex', label: 'Codex' },
+            { value: 'claude-desktop', label: 'Claude Desktop' },
+            ...(httpCommand
+              ? [{ value: 'http' as const, label: 'Claude Code over HTTP (advanced)' }]
+              : []),
+          ]}
+        />
+        {choice === 'claude-code' && (
+          <CopyBlock
+            copyLabel="Copy command"
+            text={configs.claudeCode}
+            testId="mcp-config-claude-code"
+          />
+        )}
+        {choice === 'codex' && (
+          <CopyBlock copyLabel="Copy config" file="~/.codex/config.toml" text={configs.codex} />
+        )}
+        {choice === 'claude-desktop' && (
+          <CopyBlock
+            copyLabel="Copy config"
+            file="claude_desktop_config.json"
+            text={configs.claudeDesktop}
+          />
+        )}
+        {choice === 'http' && httpCommand && (
+          <>
+            <CopyBlock copyLabel="Copy command" text={httpCommand} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowToken((v) => !v)}>
+                {showToken ? 'Hide token' : 'Show token'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void startMcpControlServer().then(() =>
+                    toast.success('New token created. Reconnect HTTP clients.')
+                  );
+                }}
+              >
+                Create new token
+              </Button>
+              <span className="text-sp-12 text-sp-muted">
+                The HTTP token changes each time the server starts.
+              </span>
+            </div>
+          </>
+        )}
+      </div>
     </Group>
   );
 }

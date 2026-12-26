@@ -7,7 +7,6 @@
 
 import { setHistoryConsent } from '@shared/mcp-server/consent';
 import type { McpApprovalMode } from '@shared/mcp-server/settings';
-import { Bot } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import {
   Select,
@@ -17,7 +16,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ToggleField } from '@/components/ui/spatial';
-import { hasCapability } from '@/lib/shared/capabilityHere';
 import {
   getFreshMcpServerSettings,
   updateMcpConsentFresh,
@@ -31,15 +29,7 @@ import { ConnectAgent } from './ConnectAgent';
 import type { SettingsPrimitives } from './primitives';
 
 export interface McpServerSettingsProps extends SettingsPrimitives {
-  Header: (props: { icon: typeof Bot; title: string; description: string }) => ReactNode;
-}
-
-function relativeTime(at: number | undefined): string {
-  if (!at) return 'never';
-  const seconds = Math.round((Date.now() - at) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
-  return new Date(at).toLocaleTimeString();
+  Header: (props: { title: string }) => ReactNode;
 }
 
 export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps) {
@@ -52,43 +42,18 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
   const status = useMcpServerRuntimeStore((s) => s.status);
   const lastError = useMcpServerRuntimeStore((s) => s.lastError);
 
-  const header = (
-    <Header
-      icon={Bot}
-      title="MCP server"
-      description="Let Claude, Codex and other MCP agents build and run your API collections — only what you share, with your approval."
-    />
-  );
-
-  if (!hasCapability('mcp.serverMode')) {
-    return (
-      <>
-        {header}
-        <p className="text-sm text-sp-muted">
-          The MCP server runs inside the Restura desktop app. Install the desktop app to connect an
-          agent.
-        </p>
-      </>
-    );
-  }
-
   return (
     <>
-      {header}
+      <Header title="MCP server" />
 
-      <Group label="Server">
+      <Group>
         <Row
           label="Enable MCP server"
-          hint={
+          note={
             status.running ? (
-              <span data-testid="mcp-server-status">
-                Listening on 127.0.0.1:{status.port} · last call {relativeTime(status.lastCallAt)}
-                {status.inFlight > 0 ? ` · ${status.inFlight} in progress` : ''}
-              </span>
-            ) : lastError ? (
-              <span className="text-danger">{lastError}</span>
+              <span data-testid="mcp-server-status">Listening on 127.0.0.1:{status.port}</span>
             ) : (
-              'Off. Agents see nothing while the server is off.'
+              lastError && <span className="text-danger">{lastError}</span>
             )
           }
           control={
@@ -101,7 +66,7 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
         />
         <Row
           label="Approvals"
-          hint="Deletes, sends and scripts always ask. Every agent change is listed below with Undo."
+          note="Deletes, sends and scripts always ask."
           control={
             <Select
               value={settings.approvalMode}
@@ -125,7 +90,17 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
         />
         <Row
           label="Redact responses"
-          hint="Mask credential headers, token-like fields and JWTs in responses sent to agents."
+          {...(settings.redactResponseBodies
+            ? {
+                help: 'Masks credential headers, token-like fields and JWTs in responses sent to agents.',
+              }
+            : {
+                note: (
+                  <span className="text-warning">
+                    Responses are sent to agents with any tokens and credentials in them.
+                  </span>
+                ),
+              })}
           control={
             <ToggleField
               checked={settings.redactResponseBodies}
@@ -138,7 +113,7 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
         />
         <Row
           label="Request history"
-          hint="Let agents read past requests (URL, status, timing)."
+          help="Agents can read the URL, status and timing of past requests."
           control={
             <ToggleField
               checked={settings.consent.historyLevel === 'read-only'}

@@ -156,13 +156,13 @@ describe('S3SyncDialog bind and pull forms', () => {
   it('binds a collection, encrypted by default, only once both passphrases match', async () => {
     open();
     fillLocation();
-    expect(submit('Bind bucket').disabled).toBe(true);
+    expect(submit('Connect bucket').disabled).toBe(true);
     type('Passphrase (8+ characters)', 'correct horse');
     type('Confirm passphrase', 'something else');
-    expect(submit('Bind bucket').disabled).toBe(true);
+    expect(submit('Connect bucket').disabled).toBe(true);
     type('Confirm passphrase', 'correct horse');
     type('Session token (optional)', 'TOKEN');
-    fireEvent.click(submit('Bind bucket'));
+    fireEvent.click(submit('Connect bucket'));
     await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith(expect.stringMatching(/bkt/)));
     expect(h.bind).toHaveBeenCalledWith({
       collectionId: 'col-team-1',
@@ -212,7 +212,7 @@ describe('S3SyncDialog bind and pull forms', () => {
     fillLocation();
     fireEvent.click(screen.getByRole('switch'));
     expect(screen.queryByLabelText('Confirm passphrase')).toBeNull();
-    fireEvent.click(submit('Bind bucket'));
+    fireEvent.click(submit('Connect bucket'));
     await waitFor(() => expect(h.bind).toHaveBeenCalled());
     const sent = h.bind.mock.calls[0]?.[0];
     expect(sent).toMatchObject({ addressing: 'path', region: 'auto', encrypt: false });
@@ -224,14 +224,14 @@ describe('S3SyncDialog bind and pull forms', () => {
     render(<S3SyncDialog open onOpenChange={onOpenChange} />);
     fillLocation();
     fireEvent.click(screen.getByRole('switch'));
-    expect(submit('Pull').disabled).toBe(true);
+    expect(submit('Pull collection').disabled).toBe(true);
     type(/^Collection id/, ' col-remote ');
     h.pull.mockRejectedValueOnce(new Error('Nothing to pull'));
-    fireEvent.click(submit('Pull'));
+    fireEvent.click(submit('Pull collection'));
     await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith('Nothing to pull'));
     expect(onOpenChange).not.toHaveBeenCalled();
-    await waitFor(() => expect(submit('Pull').disabled).toBe(false));
-    fireEvent.click(submit('Pull'));
+    await waitFor(() => expect(submit('Pull collection').disabled).toBe(false));
+    fireEvent.click(submit('Pull collection'));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(h.pull).toHaveBeenLastCalledWith(
       expect.objectContaining({ collectionId: 'col-remote' })

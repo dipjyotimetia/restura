@@ -1,23 +1,12 @@
-import {
-  ArrowUpCircle,
-  ExternalLink,
-  type LucideIcon,
-  MinusCircle,
-  PlusCircle,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  TriangleAlert,
-  Wrench,
-} from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useReleaseNotes } from '@/components/shared/settings/useReleaseNotes';
 import { Badge } from '@/components/ui/badge';
-import { Floater } from '@/components/ui/spatial';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  type ChangelogSectionTitle,
   parseReleaseNoteContent,
   parseReleaseNoteItems,
   RELEASES_PAGE_URL,
@@ -27,20 +16,15 @@ import {
   stripReleaseBoilerplate,
 } from '@/lib/shared/release-notes';
 import { cn } from '@/lib/shared/utils';
+import { GithubMark } from '../components/GithubMark';
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
 /** Items shown before a long section asks to be expanded. */
 const COLLAPSED_ITEM_COUNT = 8;
 
-const SECTION_STYLE: Record<ChangelogSectionTitle, { icon: LucideIcon; tone: string }> = {
-  Added: { icon: PlusCircle, tone: 'text-success' },
-  Changed: { icon: ArrowUpCircle, tone: 'text-info' },
-  Deprecated: { icon: TriangleAlert, tone: 'text-warning' },
-  Removed: { icon: MinusCircle, tone: 'text-danger' },
-  Fixed: { icon: Wrench, tone: 'text-warning' },
-  Security: { icon: ShieldCheck, tone: 'text-info' },
-};
+/** Releases listed before "Show older releases". */
+const FIRST_RELEASES = 5;
 
 function formatReleaseDate(isoDate: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(isoDate));
@@ -114,17 +98,7 @@ function ChangeItem({ item }: { item: ReleaseNoteItem }) {
   );
 }
 
-function ChangeSection({
-  title,
-  body,
-  icon: Icon,
-  tone,
-}: {
-  title: string;
-  body: string;
-  icon?: LucideIcon;
-  tone?: string;
-}) {
+function ChangeSection({ title, body }: { title: string; body: string }) {
   const [expanded, setExpanded] = useState(false);
   const items = parseReleaseNoteItems(body);
   const collapsible = items != null && items.length > COLLAPSED_ITEM_COUNT;
@@ -132,12 +106,8 @@ function ChangeSection({
 
   return (
     <section>
-      <div className="flex items-center gap-2">
-        {Icon && <Icon size={14} className={cn('shrink-0', tone)} aria-hidden />}
-        <h5 className="text-sp-12-5 font-semibold text-sp-text">{title}</h5>
-        {items && <span className="text-sp-11 tabular-nums text-sp-muted">{items.length}</span>}
-      </div>
-      <div className={cn('mt-2', Icon && 'pl-[22px]')}>
+      <h4 className="text-sp-13 font-semibold text-sp-text">{title}</h4>
+      <div className="mt-2">
         {visible ? (
           <ul className="space-y-2">
             {visible.map((item) => (
@@ -157,36 +127,9 @@ function ChangeSection({
               FOCUS_RING
             )}
           >
-            {expanded ? 'Show fewer' : `Show all ${items.length}`}{' '}
-            <span className="sr-only">in {title}</span>
+            {expanded ? 'Show fewer' : 'Show more'} <span className="sr-only">in {title}</span>
           </button>
         )}
-      </div>
-    </section>
-  );
-}
-
-function Callout({
-  title,
-  body,
-  icon: Icon,
-  tone,
-  className,
-}: {
-  title: string;
-  body: string;
-  icon: LucideIcon;
-  tone: string;
-  className: string;
-}) {
-  return (
-    <section className={cn('rounded-sp-btn border p-3', className)}>
-      <h5 className="flex items-center gap-2 text-sp-12-5 font-semibold text-sp-text">
-        <Icon size={14} className={cn('shrink-0', tone)} aria-hidden />
-        {title}
-      </h5>
-      <div className="mt-2 text-sp-text">
-        <ReleaseNoteMarkdown>{body}</ReleaseNoteMarkdown>
       </div>
     </section>
   );
@@ -199,33 +142,16 @@ function ReleaseBody({ body }: { body: string }) {
   return (
     <div className="mt-4 space-y-5 text-sp-12-5 leading-5 text-sp-muted">
       {content.preamble && <ReleaseNoteMarkdown>{content.preamble}</ReleaseNoteMarkdown>}
-      {content.highlights && (
-        <Callout
-          title="Highlights"
-          body={content.highlights}
-          icon={Sparkles}
-          tone="text-sp-accent"
-          className="border-sp-accent/25 bg-sp-accent/8"
-        />
-      )}
+      {content.highlights && <ChangeSection title="Highlights" body={content.highlights} />}
       {content.upgradeNotes && (
-        <Callout
-          title="Upgrade notes"
-          body={content.upgradeNotes}
-          icon={TriangleAlert}
-          tone="text-warning"
-          className="border-warning/25 bg-warning/8"
-        />
+        <section className="rounded-sp-btn bg-warning/8 p-3">
+          <h4 className="text-sp-13 font-semibold text-sp-text">Upgrade notes</h4>
+          <div className="mt-2 text-sp-text">
+            <ReleaseNoteMarkdown>{content.upgradeNotes}</ReleaseNoteMarkdown>
+          </div>
+        </section>
       )}
-      {content.sections.map((section) => (
-        <ChangeSection
-          key={section.title}
-          title={section.title}
-          body={section.body}
-          {...SECTION_STYLE[section.title]}
-        />
-      ))}
-      {content.extraSections.map((section) => (
+      {[...content.sections, ...content.extraSections].map((section) => (
         <ChangeSection
           key={`${section.title} ${section.body}`}
           title={section.title}
@@ -245,18 +171,26 @@ function ReleaseBody({ body }: { body: string }) {
   );
 }
 
+const PANEL_GRID = 'mt-3 grid grid-cols-[9rem_minmax(0,1fr)] gap-6 max-sm:grid-cols-1 max-sm:gap-4';
+
 function LoadingPlaceholder() {
   return (
-    <Floater radius="window" elevation="float" className="mt-3 p-4">
+    <div className={PANEL_GRID}>
       <p role="status" className="sr-only">
         Loading release notes…
       </p>
-      <div className="space-y-3 motion-safe:animate-pulse" aria-hidden>
-        {['w-24', 'w-3/4', 'w-2/3', 'w-1/2'].map((width) => (
-          <div key={width} className={cn('h-3 rounded-sp-chip bg-sp-hover', width)} />
+      <div className="space-y-1 max-sm:hidden" aria-hidden>
+        {['a', 'b', 'c', 'd', 'e'].map((key) => (
+          <Skeleton key={key} className="h-11" />
         ))}
       </div>
-    </Floater>
+      <div className="min-h-60 space-y-3" aria-hidden>
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-3 w-3/4" />
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </div>
   );
 }
 
@@ -272,11 +206,12 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
     reload,
     loadMore,
   } = useReleaseNotes(channel);
+  const [showOlder, setShowOlder] = useState(false);
   const articleHeaderRef = useRef<HTMLElement>(null);
 
+  const listed = showOlder ? releases : releases.slice(0, FIRST_RELEASES);
   const selected = releases.find((release) => release.id === selectedId) ?? releases[0];
   const selectedBody = selected ? stripReleaseBoilerplate(selected.body) : '';
-  const currentTag = `v${import.meta.env.VITE_APP_VERSION || '0.0.0'}`;
 
   const select = (release: ReleaseNote) => {
     setSelectedId(release.id);
@@ -286,42 +221,31 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
   };
 
   return (
-    <section className="mt-6" aria-labelledby="release-notes-heading">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h3 id="release-notes-heading" className="text-sp-14 font-semibold text-sp-text">
-            Release notes
-          </h3>
-          <p className="mt-0.5 text-sp-12 text-sp-muted">
-            {channel === 'beta'
-              ? 'What changed in each release, betas included.'
-              : 'What changed in each stable release.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void reload(true)}
+    <section className="mt-8" aria-labelledby="release-notes-heading">
+      <div className="flex items-center gap-1">
+        <h2 id="release-notes-heading" className="text-sp-13 font-semibold text-sp-text">
+          Release notes
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-sp-muted"
+          onClick={() => {
+            setShowOlder(false);
+            void reload(true);
+          }}
           disabled={loading}
-          className={cn(
-            'inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn shrink-0',
-            'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
-            'hover:bg-sp-hover hover:border-sp-line-strong transition-colors',
-            FOCUS_RING,
-            'disabled:opacity-50 disabled:cursor-not-allowed'
-          )}
+          aria-label="Reload release notes"
+          title="Reload release notes"
         >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden />
-          Refresh
-        </button>
+          <RefreshCw aria-hidden />
+        </Button>
       </div>
 
       {loading && <LoadingPlaceholder />}
 
       {!loading && error && (
-        <div
-          role="alert"
-          className="mt-3 rounded-sp-btn border border-danger/30 bg-danger/10 p-3 text-sp-12 text-danger"
-        >
+        <div role="alert" className="mt-3 rounded-sp-btn bg-danger/10 p-3 text-sp-12 text-danger">
           <p>{error}</p>
           <div className="mt-2 flex items-center gap-4">
             <button
@@ -344,20 +268,14 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
       )}
 
       {!loading && !error && releases.length === 0 && (
-        <p className="mt-3 text-sp-12 text-sp-muted">
-          No published release notes are available yet.
-        </p>
+        <p className="mt-3 text-sp-12 text-sp-muted">No release notes yet.</p>
       )}
 
       {!loading && selected && (
-        <Floater
-          radius="window"
-          elevation="float"
-          className="mt-3 grid grid-cols-[9.5rem_minmax(0,1fr)] max-sm:grid-cols-1"
-        >
+        <div className={PANEL_GRID}>
           {/* Sticky beside long notes; a sideways strip above them on phones. */}
-          <div className="sticky top-0 flex max-h-96 flex-col gap-0.5 self-start overflow-y-auto p-1.5 max-sm:static max-sm:min-w-0 max-sm:flex-row max-sm:self-auto max-sm:overflow-x-auto max-sm:border-b max-sm:border-sp-line">
-            {releases.map((release) => {
+          <div className="sticky top-0 -ml-2 flex max-h-96 flex-col gap-0.5 self-start overflow-y-auto p-0.5 max-sm:static max-sm:min-w-0 max-sm:flex-row max-sm:self-auto max-sm:overflow-x-auto">
+            {listed.map((release) => {
               const active = release.id === selected.id;
               return (
                 <button
@@ -366,7 +284,7 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
                   aria-pressed={active}
                   onClick={() => select(release)}
                   className={cn(
-                    'w-full shrink-0 rounded-sp-btn px-2.5 py-1.5 text-left transition-colors max-sm:w-auto',
+                    'w-full shrink-0 rounded-sp-btn px-2 py-1.5 text-left transition-colors max-sm:w-auto',
                     'focus-visible:ring-inset',
                     FOCUS_RING,
                     active
@@ -375,7 +293,7 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
                   )}
                 >
                   <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sp-12-5 font-semibold">{release.name}</span>
+                    <span className="truncate text-sp-13">{release.name}</span>
                     {release.isPrerelease && <Badge variant="secondary">Beta</Badge>}
                   </span>
                   <span className="mt-0.5 block whitespace-nowrap text-sp-11 text-sp-muted">
@@ -384,67 +302,57 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
                 </button>
               );
             })}
-            {nextPage != null && (
+            {(listed.length < releases.length || nextPage != null) && (
               <button
                 type="button"
-                onClick={() => void loadMore()}
+                onClick={() => {
+                  // The rest of the loaded page first, then the next page.
+                  if (listed.length < releases.length) setShowOlder(true);
+                  else void loadMore();
+                }}
                 disabled={loadingMore}
                 className={cn(
-                  'w-full shrink-0 rounded-sp-btn px-2.5 py-2 text-left text-sp-11 font-medium text-sp-accent hover:bg-sp-hover disabled:opacity-50 max-sm:w-auto',
+                  'w-full shrink-0 rounded-sp-btn px-2 py-2 text-left text-sp-12 text-sp-accent hover:bg-sp-hover disabled:opacity-50 max-sm:w-auto',
                   FOCUS_RING
                 )}
               >
-                {loadingMore ? 'Loading…' : 'Load older releases'}
+                {loadingMore ? 'Loading…' : 'Show older releases'}
               </button>
             )}
           </div>
 
-          <article
-            className="min-h-60 min-w-0 border-l border-sp-line p-4 max-sm:border-l-0"
-            aria-labelledby="release-notes-selected"
-          >
+          <article className="min-h-60 min-w-0" aria-labelledby="release-notes-selected">
             <header
               ref={articleHeaderRef}
-              className="flex scroll-mt-4 flex-wrap items-start justify-between gap-x-4 gap-y-1"
+              className="flex scroll-mt-4 items-center justify-between gap-4"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4
-                    id="release-notes-selected"
-                    className="text-sp-16 font-semibold leading-tight text-sp-text"
-                  >
-                    {selected.name}
-                  </h4>
-                  {selected.id === releases[0]?.id && <Badge variant="info">Latest</Badge>}
-                  {selected.tag === currentTag && <Badge variant="success">Your version</Badge>}
-                </div>
-                <p className="mt-1 text-sp-11-5 text-sp-muted">
-                  Released {formatReleaseDate(selected.publishedAt)}
-                </p>
-              </div>
+              <h3
+                id="release-notes-selected"
+                className="min-w-0 truncate text-sp-16 font-semibold leading-tight text-sp-text"
+              >
+                {selected.name}
+              </h3>
               <a
                 href={selected.url}
                 target="_blank"
                 rel="noreferrer noopener"
                 aria-label={`Open ${selected.tag} on GitHub`}
+                title={`Open ${selected.tag} on GitHub`}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-sm text-sp-12 font-medium text-sp-accent hover:underline',
+                  'inline-flex size-7 shrink-0 items-center justify-center rounded-sp-btn text-sp-muted hover:text-sp-text',
                   FOCUS_RING
                 )}
               >
-                GitHub
-                <ExternalLink size={12} aria-hidden />
+                <GithubMark size={16} />
               </a>
             </header>
             {selectedBody ? (
               <ReleaseBody key={selected.id} body={selectedBody} />
             ) : (
-              <p className="mt-4 text-sp-12-5 text-sp-muted">
-                No release notes were provided for this release.
-              </p>
+              <p className="mt-4 text-sp-13 text-sp-muted">This release has no notes.</p>
             )}
           </article>
-        </Floater>
+        </div>
       )}
     </section>
   );
