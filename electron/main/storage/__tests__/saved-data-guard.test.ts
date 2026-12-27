@@ -3,7 +3,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAMAGED_PREFIX, SavedDataGuard } from '../saved-data-guard';
 
 let userData: string;
@@ -129,6 +129,19 @@ describe('SavedDataGuard', () => {
     guard.report({ status: 'open', rows: 1 });
     launch(5);
     expect(table(database())).toBe('good');
+  });
+
+  it('restores in the same millisecond that the damaged data was set aside', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { guard } = loseData();
+      guard.chooseForNextStart('restore');
+      launch(5);
+      expect(table(database())).toBe('good');
+      expect(damagedFolders()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('forgets the choice when the user continues instead of restarting', () => {
