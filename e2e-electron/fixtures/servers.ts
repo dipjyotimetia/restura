@@ -35,7 +35,7 @@ async function freePort(): Promise<number> {
 
 /**
  * Spawns `scripts/grpc-dev-server.mjs` — a REAL native gRPC server (h2c,
- * binary framing, trailers, reflection v1+v1alpha). This is what the desktop
+ * binary framing, trailers, reflection v1). This is what the desktop
  * ConnectRPC transport (`createGrpcTransport`) actually dials, so the smoke
  * test exercises the live wire, not a mock of it.
  */

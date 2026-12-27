@@ -17,6 +17,22 @@ export interface MockWsServerHandle {
   close: () => Promise<void>;
 }
 
+/** `?code=`, or 1000 when it is one an endpoint may not send (RFC 6455 §7.4): `ws` throws on those. */
+function closeCode(params: URLSearchParams): number {
+  const code = Number(params.get('code') ?? '1000');
+  const sendable =
+    (code >= 1000 && code <= 1014 && ![1004, 1005, 1006].includes(code)) ||
+    (code >= 3000 && code <= 4999);
+  return Number.isInteger(code) && sendable ? code : 1000;
+}
+
+/** `?reason=`, cut to the 123 bytes a close frame has room for (RFC 6455 §5.5). */
+function closeReason(params: URLSearchParams, fallback: string): string {
+  const bytes = Buffer.from(params.get('reason') ?? fallback);
+  // `stream` drops a character that the cut splits.
+  return new TextDecoder().decode(bytes.subarray(0, 123), { stream: true });
+}
+
 /**
  * Multi-purpose mock WebSocket server. Behaviors keyed by URL path:
  *
@@ -159,8 +175,8 @@ export async function startMockWsServer(
     // /close?code=4001&reason=bye
     if (url.startsWith('/close')) {
       const params = new URL(url, 'http://localhost').searchParams;
-      const code = Math.min(Math.max(Number(params.get('code') ?? '1000'), 1000), 4999);
-      const reason = params.get('reason') ?? 'normal';
+      const code = closeCode(params);
+      const reason = closeReason(params, 'normal');
       ws.send('about-to-close');
       setTimeout(() => ws.close(code, reason), 5);
       return;
@@ -176,7 +192,7 @@ export async function startMockWsServer(
     const params = new URL(req.url, 'http://localhost').searchParams;
     ws.on('message', (data) => {
       if (!data.toString().includes('"type":"subscribe"')) return;
-      ws.close(Number(params.get('code') ?? '1000'), params.get('reason') ?? '');
+      ws.close(closeCode(params), closeReason(params, ''));
     });
   });
 

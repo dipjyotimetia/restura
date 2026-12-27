@@ -32,7 +32,7 @@ The web harness can't cover the desktop app, because the desktop app has no Vite
 
 Two protocols need more than an in-process mock:
 
-- **gRPC** needs a real `@grpc/grpc-js` dev server (`npm run grpc:server`, port 50051). The echo Worker's Connect endpoint is web only, so this is the only way desktop gRPC gets real HTTP/2 framing and trailers.
+- **gRPC** needs a real `@grpc/grpc-js` dev server (`npm run grpc:server`, port 50051). The echo Worker can't stand in for it, because Cloudflare converts native gRPC only for deployed Workers, not in local development.
 - **Kafka and MQTT** specs use a `brokers` fixture that auto-brings-up the Dockerised Redpanda + EMQX stack from `echo-local/docker-compose.yml` and polls until both containers report healthy. If Docker isn't reachable, those specs skip instead of failing.
 
 ```bash

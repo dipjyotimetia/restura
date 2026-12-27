@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import {
+  localhostOriginValidation,
+  NodeStreamableHTTPServerTransport,
+} from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
@@ -85,6 +88,9 @@ const GREET_PROMPT = {
     argsSchema: z.object({ name: z.string() }),
   },
 };
+
+/** The spec's DNS-rebinding guard: 403 for a page that is not on this computer. */
+const originAllowed = localhostOriginValidation();
 
 const SERVER_INFO = { name: 'restura-mock-mcp', version: '0.0.1' };
 const SERVER_OPTIONS = {
@@ -175,10 +181,10 @@ export async function startMockMcpServer(
     void (async () => {
       applyCors(res, {
         methods: 'POST,GET,DELETE,OPTIONS',
-        headers: 'content-type, mcp-session-id, mcp-protocol-version',
         exposeHeaders: 'mcp-session-id',
       });
       res.setHeader('mcp-session-id', advertisedSessionId);
+      if (!originAllowed(req, res)) return;
       if (handlePreflight(req, res)) return;
 
       // The protected-resource identifier and the resource_metadata URL follow
@@ -206,7 +212,14 @@ export async function startMockMcpServer(
           opts.oauth.resourceMetadataUrl ?? `${origin}/.well-known/oauth-protected-resource/mcp`;
         res.writeHead(401, {
           'content-type': 'application/json',
-          'www-authenticate': `Bearer resource_metadata="${metadataUrl}"`,
+          'www-authenticate': [
+            `Bearer resource_metadata="${metadataUrl}"`,
+            ...(opts.oauth.scopesSupported
+              ? [`scope="${opts.oauth.scopesSupported.join(' ')}"`]
+              : []),
+            // RFC 6750 §3.1: no error code when the request carried no token.
+            ...(req.headers.authorization ? ['error="invalid_token"'] : []),
+          ].join(', '),
         });
         res.end(JSON.stringify({ error: 'invalid_token' }));
         return;

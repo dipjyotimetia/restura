@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createServer as createHttp2Server } from 'node:http2';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { fromBinary } from '@bufbuild/protobuf';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
@@ -133,5 +135,45 @@ describe('grpc-dev-server parity with the Connect mock', () => {
       }
     })();
     expect(err?.code).toBe(Code.DeadlineExceeded);
+  });
+});
+
+// release-web.yml runs this script against the deployed echo Worker, so it has
+// to pass on a correct server and fail with a reason on a refusal.
+describe('scripts/check-echo-grpc.mjs', () => {
+  function check(url: string): Promise<{ code: number | null; out: string }> {
+    return new Promise((done) => {
+      const run = spawn(process.execPath, [
+        resolve(process.cwd(), 'scripts/check-echo-grpc.mjs'),
+        url,
+      ]);
+      let out = '';
+      run.stdout.on('data', (chunk: Buffer) => {
+        out += chunk.toString();
+      });
+      run.on('close', (code) => done({ code, out }));
+    });
+  }
+
+  it('passes against a native gRPC echo server', async () => {
+    const { code, out } = await check(baseUrl);
+    expect(out).not.toContain('FAIL');
+    expect(code).toBe(0);
+  });
+
+  it('fails and names the zone setting when the edge answers 403', async () => {
+    const edge = createHttp2Server((_req, res) => {
+      res.writeHead(403);
+      res.end();
+    });
+    await new Promise<void>((done) => edge.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = edge.address() as AddressInfo;
+      const { code, out } = await check(`http://127.0.0.1:${port}`);
+      expect(code).toBe(1);
+      expect(out).toContain('HTTP 403. Is gRPC on for the zone?');
+    } finally {
+      edge.close();
+    }
   });
 });

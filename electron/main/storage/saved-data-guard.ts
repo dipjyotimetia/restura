@@ -243,7 +243,10 @@ export class SavedDataGuard {
 
   private newDamagedFolder(): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const folder = path.join(this.userData, `${DAMAGED_PREFIX}${stamp}`);
+    const base = path.join(this.userData, `${DAMAGED_PREFIX}${stamp}`);
+    // Two losses in one millisecond must not share a folder: the second move would fail.
+    let folder = base;
+    for (let n = 2; fs.existsSync(folder); n++) folder = `${base}-${n}`;
     fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
     return folder;
   }

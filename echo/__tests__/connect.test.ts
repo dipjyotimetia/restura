@@ -1,5 +1,11 @@
 // @vitest-environment node
+import { Code, ConnectError, createClient } from '@connectrpc/connect';
+import { universalClientResponseFromFetch } from '@connectrpc/connect/protocol';
+import { createTransport } from '@connectrpc/connect/protocol-grpc-web';
 import { describe, expect, it } from 'vitest';
+import { FAIL_TRIGGERS, slowMessage } from '../../e2e/mocks/echoTriggers';
+import { EchoService } from '../../e2e/mocks/proto/gen/echo_pb';
+import { ServerReflection } from '../../e2e/mocks/proto/gen/grpc/reflection/v1/reflection_pb';
 import app from '../index';
 
 const CONNECT_HEADERS = {
@@ -56,22 +62,21 @@ describe('connectEcho handler', () => {
     expect(data.echo).toBe(true);
   });
 
-  it('unimplemented path within service namespace falls through to HTTP echo', async () => {
+  it('answers an unknown method of the service with a Connect error, not the HTTP echo', async () => {
     const res = await app.request('http://localhost/echo.v1.EchoService/NonExistentMethod', {
       method: 'POST',
       headers: CONNECT_HEADERS,
       body: JSON.stringify({}),
     });
-    // No handler registered for this method → falls through to httpEcho
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as { echo: boolean; path: string };
-    expect(data.echo).toBe(true);
-    expect(data.path).toBe('/echo.v1.EchoService/NonExistentMethod');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      code: 'unimplemented',
+      message: 'unknown method /echo.v1.EchoService/NonExistentMethod',
+    });
   });
 });
 
 const REFLECTION_V1_PATH = '/grpc.reflection.v1.ServerReflection/ServerReflectionInfo';
-const REFLECTION_V1ALPHA_PATH = '/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo';
 
 // Connect streaming envelope: flags u8 + length u32be + payload.
 function encodeEnvelope(flags: number, json: unknown): ArrayBuffer {
@@ -109,21 +114,18 @@ async function connectReflect(request: unknown): Promise<Array<{ flags: number; 
 }
 
 describe('reflection JSON shim (web Worker proxy path)', () => {
-  it.each([REFLECTION_V1_PATH, REFLECTION_V1ALPHA_PATH])(
-    'answers listServices as plain JSON at %s',
-    async (path) => {
-      const res = await app.request(`http://localhost${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ listServices: '' }),
-      });
-      expect(res.status).toBe(200);
-      const data = (await res.json()) as {
-        listServicesResponse: { service: Array<{ name: string }> };
-      };
-      expect(data.listServicesResponse.service).toEqual([{ name: 'echo.v1.EchoService' }]);
-    }
-  );
+  it('answers listServices as plain JSON', async () => {
+    const res = await app.request(`http://localhost${REFLECTION_V1_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ listServices: '' }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      listServicesResponse: { service: Array<{ name: string }> };
+    };
+    expect(data.listServicesResponse.service).toEqual([{ name: 'echo.v1.EchoService' }]);
+  });
 
   it('answers fileContainingSymbol with base64 descriptor bytes', async () => {
     const res = await app.request(`http://localhost${REFLECTION_V1_PATH}`, {
@@ -170,5 +172,161 @@ describe('reflection over Connect protocol (desktop fallback path)', () => {
       json: { errorResponse: { errorCode: number } };
     };
     expect(first.json.errorResponse.errorCode).toBe(5);
+  });
+});
+
+/**
+ * Native gRPC reaches the Worker as gRPC-Web, converted by Cloudflare, so these
+ * calls cover what a native client gets. The conversion itself is checked on the
+ * deployed Worker by scripts/check-echo-grpc.mjs.
+ */
+describe('gRPC-Web (and native gRPC after conversion)', () => {
+  // Node's Request needs `duplex` to send a stream, and connect's own
+  // createFetchClient does not set it.
+  function requestBody(chunks: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array> {
+    const it = chunks[Symbol.asyncIterator]();
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const next = await it.next();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
+      },
+    });
+  }
+
+  /** `rewritePath` sends a call to a path the generated clients have no method for. */
+  function transport(rewritePath = (path: string) => path) {
+    return createTransport({
+      baseUrl: 'http://localhost',
+      httpClient: async ({ url, method, header, body }) => {
+        const target = new URL(url);
+        target.pathname = rewritePath(target.pathname);
+        const init = {
+          method,
+          headers: header,
+          duplex: 'half',
+          ...(body ? { body: requestBody(body) } : {}),
+        };
+        return universalClientResponseFromFetch(await app.request(target.href, init));
+      },
+      useBinaryFormat: true,
+      interceptors: [],
+      acceptCompression: [],
+      sendCompression: null,
+      compressMinBytes: 0,
+      readMaxBytes: 65_536,
+      writeMaxBytes: 65_536,
+    });
+  }
+  const echo = createClient(EchoService, transport());
+
+  async function failure(call: Promise<unknown>): Promise<ConnectError> {
+    return call.then(
+      () => {
+        throw new Error('expected the call to fail');
+      },
+      (err: unknown) => ConnectError.from(err)
+    );
+  }
+
+  it('answers each two-way stream message before the next one is sent', async () => {
+    const firstReply = Promise.withResolvers<void>();
+    async function* requests() {
+      yield { message: 'a' };
+      await firstReply.promise;
+      yield { message: 'b' };
+    }
+    const replies: string[] = [];
+    let trailers = new Headers();
+    let headers = new Headers();
+    for await (const reply of echo.bidirectionalEcho(requests(), {
+      headers: { 'x-echo-tag': 'one' },
+      onHeader: (h) => {
+        headers = h;
+      },
+      onTrailer: (t) => {
+        trailers = t;
+      },
+    })) {
+      replies.push(reply.message);
+      firstReply.resolve();
+    }
+    expect(replies).toEqual(['echo: a', 'echo: b']);
+    expect(headers.get('x-echo-tag')).toBe('one');
+    expect(trailers.get('x-echo-count')).toBe('2');
+  });
+
+  it('returns the status a FAIL_* message asks for', async () => {
+    const err = await failure(echo.unaryEcho({ message: FAIL_TRIGGERS.NotFound }));
+    expect(err.code).toBe(Code.NotFound);
+  });
+
+  it('mirrors metadata on a failed call and sends no count', async () => {
+    const err = await failure(
+      echo.unaryEcho({ message: FAIL_TRIGGERS.Internal }, { headers: { 'x-echo-tag': 'one' } })
+    );
+    expect(err.metadata.get('x-echo-tag')).toBe('one');
+    expect(err.metadata.get('x-echo-count')).toBeNull();
+  });
+
+  it('ends a stream that passes the deadline with DEADLINE_EXCEEDED', async () => {
+    // Sent by hand: a connect client would stop on its own timer first.
+    const message = slowMessage(60, 'x');
+    const payload = new Uint8Array([0x0a, message.length, ...new TextEncoder().encode(message)]);
+    const res = await app.request('http://localhost/echo.v1.EchoService/ServerStreamingEcho', {
+      method: 'POST',
+      headers: { 'content-type': 'application/grpc-web+proto', 'grpc-timeout': '20m' },
+      body: new Uint8Array([0, 0, 0, 0, payload.length, ...payload]),
+    });
+    expect(await res.text()).toContain('grpc-status: 4');
+  });
+
+  it('refuses native gRPC that was not converted', async () => {
+    const res = await app.request('http://localhost/echo.v1.EchoService/UnaryEcho', {
+      method: 'POST',
+      headers: { 'content-type': 'application/grpc' },
+    });
+    expect(res.status).toBe(415);
+  });
+
+  it('attaches rich details to FAIL_WITH_DETAILS', async () => {
+    const err = await failure(echo.unaryEcho({ message: FAIL_TRIGGERS.WithDetails }));
+    expect(err.code).toBe(Code.FailedPrecondition);
+    expect(err.details).toMatchObject([{ type: 'echo.v1.EchoReply' }]);
+  });
+
+  it('delays the replies to a SLOW_ message', async () => {
+    const started = performance.now();
+    const replies: string[] = [];
+    for await (const reply of echo.serverStreamingEcho({ message: slowMessage(60, 'x'), count: 2 }))
+      replies.push(reply.message);
+    expect(replies).toEqual(['echo: x', 'echo: x']);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(100);
+  });
+
+  it.each(['/echo.v1.EchoService/Nope', '/other.v1.Service/Call'])(
+    'answers %s with UNIMPLEMENTED in a trailer frame',
+    async (path) => {
+      const client = createClient(
+        EchoService,
+        transport(() => path)
+      );
+      const err = await failure(client.unaryEcho({ message: 'x' }));
+      expect(err.code).toBe(Code.Unimplemented);
+      expect(err.rawMessage).toBe(`unknown method ${path}`);
+    }
+  );
+
+  it('serves v1 reflection', async () => {
+    const client = createClient(ServerReflection, transport());
+    async function* requests() {
+      yield { messageRequest: { case: 'listServices' as const, value: '' } };
+    }
+    const services: string[] = [];
+    for await (const { messageResponse } of client.serverReflectionInfo(requests())) {
+      if (messageResponse.case === 'listServicesResponse')
+        services.push(...messageResponse.value.service.map((s) => s.name));
+    }
+    expect(services).toEqual(['echo.v1.EchoService']);
   });
 });

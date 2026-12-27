@@ -136,7 +136,7 @@ export function buildManifest(opts: { host: string; certs?: EchoCerts | undefine
           note: 'Bundled with Redpanda, no auth. Set it as the connection Schema Registry URL to test Avro/Protobuf/JSON encode/decode.',
         },
         validate: [
-          `1. PLAINTEXT ${host}:${PORTS.kafka} — create topic "echo", produce, consume from earliest. (Verified: @platformatic/kafka connects to Redpanda v26.1.10 over all four protocols. If a future image regresses with "No usable implementation found for API Metadata", fall back to a Metadata-v9+ broker like Apache Kafka KRaft.)`,
+          `1. PLAINTEXT ${host}:${PORTS.kafka} — create topic "echo", produce, consume from earliest. (Verified: @platformatic/kafka connects to Redpanda v26.1.x over all four protocols. If a future image regresses with "No usable implementation found for API Metadata", fall back to a Metadata-v9+ broker like Apache Kafka KRaft.)`,
           `2. SASL_PLAINTEXT ${host}:${PORTS.kafkaSasl} — securityProtocol SASL_PLAINTEXT, SCRAM-SHA-256, restura / restura-secret.`,
           `3. SASL_SSL ${host}:${PORTS.kafkaSaslSsl} — securityProtocol SASL_SSL, verify-SSL OFF, SCRAM-SHA-256, same creds.`,
           `4. SSL ${host}:${PORTS.kafkaSsl} — securityProtocol SSL, verify-SSL OFF, no SASL.`,
@@ -169,7 +169,7 @@ export function buildManifest(opts: { host: string; certs?: EchoCerts | undefine
         wsse: 'Imports as no-auth (OpenCollection lossy) — configure manually (PasswordDigest). GET /wsse/protected verifies the X-WSSE UsernameToken digest end-to-end.',
         oauth2:
           'Token fetch uses a renderer fetch() blocked by the packaged-build CSP for http://. Use the dev build (npm run electron:dev) for OAuth2 against :8080, or it only works unpackaged.',
-        digest: `Answered after the 401 challenge on every platform. GET /digest-auth/${TEST_AUTH_FIXTURES.user.username}/${TEST_AUTH_FIXTURES.user.password} (MD5, qop=auth) with the same user/password.`,
+        digest: `Answered after the 401 challenge on every platform. GET /digest-auth/${TEST_AUTH_FIXTURES.user.username}/${TEST_AUTH_FIXTURES.user.password} (MD5, qop=auth; add /SHA-256 for SHA-256) with the same user/password.`,
         ntlm: `Desktop only. GET /ntlm/protected with user ${TEST_AUTH_FIXTURES.user.username} / ${TEST_AUTH_FIXTURES.user.password}, domain RESTURA (or RESTURA\\${TEST_AUTH_FIXTURES.user.username}). Web/self-host send it unauthenticated; the CLI refuses it.`,
       },
     },

@@ -9,11 +9,14 @@
 // features. Nothing here touches the system keychain.
 //
 // openssl-based, mirroring e2e/mocks/cert.ts (openssl ships on macOS and most
-// Linux/CI images). Idempotent: existing material is reused unless `force`.
+// Linux/CI images). Idempotent: existing material is reused unless `force`, or
+// until a certificate expires or Node can't open the PKCS#12 bundle.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createSecureContext } from 'node:tls';
+import { certIsCurrent } from '../e2e/mocks/cert';
 
 export interface EchoCerts {
   dir: string;
@@ -49,6 +52,16 @@ function openssl(args: string[]): void {
   }
 }
 
+/** False for a bundle in the old RC2 encryption, which OpenSSL 3 (so Node and the CLI) refuses. */
+function pfxOpens(path: string): boolean {
+  try {
+    createSecureContext({ pfx: readFileSync(path), passphrase: PFX_PASSPHRASE });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Generate (or reuse) the CA + server + client material under `dir`.
  * Pass `force: true` to regenerate (used by the `certs` subcommand and whenever
@@ -76,16 +89,12 @@ export function ensureCerts(opts: {
   const currentDomain = existsSync(domainMarker) ? readFileSync(domainMarker, 'utf8').trim() : '';
   const stale = currentDomain !== desiredDomain;
 
-  const allPresent = [
-    caCertPath,
-    serverKeyPath,
-    serverCertPath,
-    clientKeyPath,
-    clientCertPath,
-    clientPfxPath,
-  ].every(existsSync);
+  const usable =
+    [serverKeyPath, clientKeyPath].every(existsSync) &&
+    [caCertPath, serverCertPath, clientCertPath].every(certIsCurrent) &&
+    pfxOpens(clientPfxPath);
 
-  if (force || stale || !allPresent) {
+  if (force || stale || !usable) {
     for (const f of [
       caKeyPath,
       caCertPath,
@@ -240,11 +249,16 @@ function generate(p: {
   ]);
 
   // 4. PKCS#12 bundle of the client leaf (exercises the desktop `pfx` path).
-  // -legacy keeps the bundle readable by older PKCS#12 loaders.
   openssl([
     'pkcs12',
     '-export',
-    '-legacy',
+    // Named, because some openssl builds still default to RC2, which Node refuses.
+    '-keypbe',
+    'AES-256-CBC',
+    '-certpbe',
+    'AES-256-CBC',
+    '-macalg',
+    'sha256',
     '-inkey',
     p.clientKeyPath,
     '-in',

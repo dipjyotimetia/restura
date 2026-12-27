@@ -14,7 +14,7 @@
 # with verify-SSL OFF (like mqtts); customCa + mTLS stay covered by HTTPS :8443/:8444.
 #
 # Metadata API note: the desktop Kafka handler uses @platformatic/kafka, which
-# needs Kafka Metadata API v9+. Verified end-to-end against Redpanda v26.1.10 —
+# needs Kafka Metadata API v9+. Verified end-to-end against Redpanda v26.1.x —
 # @platformatic/kafka connects over all four protocols (PLAINTEXT/SSL/
 # SASL_PLAINTEXT/SASL_SSL). (An older note claimed Redpanda capped Metadata at v8;
 # that is no longer true on current images.) If a future image regresses and you
@@ -72,7 +72,7 @@ services:
         chown -R 101:101 /etc/redpanda
 
   kafka:
-    image: redpandadata/redpanda:v26.1.10
+    image: redpandadata/redpanda:v26.1.22
     container_name: kafka
     depends_on:
       kafka-certs:
@@ -107,7 +107,7 @@ services:
   # provision SCRAM-SHA-256 — the broker still advertises SCRAM-SHA-512, but this
   # user authenticates with 256.
   kafka-setup:
-    image: redpandadata/redpanda:v26.1.10
+    image: redpandadata/redpanda:v26.1.22
     container_name: restura-echo-kafka-setup
     depends_on:
       kafka:

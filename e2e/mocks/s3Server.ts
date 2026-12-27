@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { rfc3986 } from './oauth1Verify';
 
 /**
  * In-memory S3-compatible store for bucket sync: path-style PUT / GET / HEAD /
@@ -58,7 +59,7 @@ function signatureError(req: IncomingMessage, url: URL, body: Buffer): string | 
     return 'XAmzContentSHA256Mismatch';
   }
   const query = [...url.searchParams]
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .map(([k, v]) => `${rfc3986(k)}=${rfc3986(v)}`)
     .sort()
     .join('&');
   const headers = signedHeaders

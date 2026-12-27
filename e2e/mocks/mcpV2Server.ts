@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import { toNodeHandler } from '@modelcontextprotocol/node';
+import { localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import {
   acceptedContent,
   completable,
@@ -17,6 +17,9 @@ export interface MockMcpV2ServerHandle {
   close: () => Promise<void>;
   publishChanges: () => void;
 }
+
+/** The spec's DNS-rebinding guard: 403 for a page that is not on this computer. */
+const originAllowed = localhostOriginValidation();
 
 const SERVER_INFO = { name: 'restura-mock-mcp-v2', version: '2.0.0' };
 
@@ -194,9 +197,9 @@ export async function startMockMcpV2Server(
   const server: Server = createServer((req, res) => {
     applyCors(res, {
       methods: 'POST,GET,DELETE,OPTIONS',
-      headers: 'content-type, mcp-session-id, mcp-protocol-version',
       exposeHeaders: 'mcp-session-id',
     });
+    if (!originAllowed(req, res)) return;
     if (handlePreflight(req, res)) return;
     if (!req.url?.startsWith('/mcp')) {
       res.writeHead(404, { 'content-type': 'application/json' });

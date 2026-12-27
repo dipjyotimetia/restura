@@ -3,7 +3,7 @@
 A developer-facing local upstream that runs **every** Restura protocol on stable,
 documented ports so you can drive the **installed/dev desktop client** against it
 and exercise real auth, TLS, mTLS, and broker round-trips — the things the
-web-only `echo/` Cloudflare Worker can't host.
+`echo/` Cloudflare Worker can't host locally.
 
 It reuses the existing `e2e/mocks/*` servers and the native gRPC dev server in
 place; the only new pieces are this launcher, a local CA + mTLS listener, and a
@@ -169,7 +169,8 @@ These are connection-based or lossy on OpenCollection import — use the manifes
   client signer.
 - **Digest** — answered after the server's `401` challenge on web, self-host,
   desktop and the CLI. Point a Digest-auth request at
-  `GET /digest-auth/:user/:pass` (MD5, `qop=auth`) with the same user/password
+  `GET /digest-auth/:user/:pass` (MD5, `qop=auth`; add `/SHA-256` for SHA-256)
+  with the same user/password
   to exercise the challenge/retry end-to-end.
 - **NTLM** — desktop only
   ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)). Point an NTLM

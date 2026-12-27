@@ -42,6 +42,7 @@ e2e/
 │   ├── authRoutes.ts         # OAuth2/JWT/SigV4/Digest/WSSE/OAuth1 verification routes
 │   ├── oauth1Verify.ts       # Independent RFC 5849 verifier (shares no code with the signer)
 │   ├── graphqlSchema.ts      # Schema served by the HTTP mock's /graphql route
+│   ├── graphqlHttp.ts        # GraphQL over HTTP rules; the echo Worker ships this too
 │   ├── graphqlSubscriptionServers.ts # Apollo legacy graphql-ws + graphql-sse fixtures (#889)
 │   ├── http2Server.ts        # h2c (prior knowledge) + h2-over-TLS echo for the HTTP version setting
 │   ├── ntlmRoute.ts          # Independent NTLMv2 verifier behind /ntlm/protected (desktop only)

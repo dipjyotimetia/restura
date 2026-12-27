@@ -105,6 +105,18 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **The public echo server is ready for native gRPC.** It has the same testing aids
+  as the local gRPC servers (`FAIL_*` statuses, `SLOW_<ms>:` streams, `x-echo-*`
+  metadata) and returns `UNIMPLEMENTED` for an unknown method instead of the HTTP
+  echo. The echo server and the local gRPC servers now offer reflection `v1` only.
+  Restura still falls back to `v1alpha` for servers that have nothing newer.
+- **The public echo server and the local test servers follow current specs.**
+  GraphQL answers with `application/graphql-response+json` and the status codes of
+  GraphQL over HTTP. The echo server's AI endpoints reply with one JSON message
+  when a request does not stream. The local sign-in server signs tokens with a published RS256 key and
+  takes PKCE with S256 only, and Digest also comes with SHA-256.
+- **The local stack's `client.p12` opens in the CLI.** It used an encryption that Node
+  refuses. The local certificates are also renewed once they expire.
 - **The + in the tab strip asks which protocol to open.** It used to open HTTP at
   once, with the other protocols behind a small arrow beside it. The New request
   shortcut (`Cmd/Ctrl+N` on desktop, `Alt+N` on the web) still opens HTTP directly.
