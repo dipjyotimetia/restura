@@ -613,7 +613,7 @@ That is the whole procedure. The one run does this:
 | `version` | Stable: restura-bot opens and merges the `chore(release): vX.Y.Z` PR (root, `cli`, `extension/vscode` and the lockfile). Beta: leaves `main` alone. Versions come from `package.json` (`scripts/release-version.mjs`), not from tags. |
 | `sbom`, `release` | SBOM, tag, release notes and a **draft** GitHub release. |
 | `desktop` | Builds, signs and attests the installers and uploads them to the draft. |
-| `publish-docker` → `deploy-web` → `publish-cli` | Stable only. Docker only when ticked. npm goes last, because a version on npm can't be retried. |
+| `publish-docker` → `deploy-web` → `publish-cli` | Stable only. Docker only when ticked. npm goes last, because a version on npm can't be retried. `deploy-web` ends with a native gRPC call to the echo Worker; a failure there is a warning and does not stop the release. |
 | `publish-release`, `publish-release-feed` | Makes the draft public, then refreshes the in-app release notes. |
 
 - Desktop comes first because signing and notarization fail most often. Until

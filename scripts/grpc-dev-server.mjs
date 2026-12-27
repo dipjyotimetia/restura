@@ -4,15 +4,11 @@
  *
  * Why this exists
  * ---------------
- * The echo Worker (echo.restura.dev) speaks Connect / gRPC-Web over HTTP/1.1.
- * That works for the WEB build, which proxies unary calls through the Worker
- * (`/api/grpc`) and streams server-side responses over connect-fetch.
- *
- * The DESKTOP build is different: it dials with `@grpc/grpc-js`, i.e. NATIVE
- * gRPC over HTTP/2 with binary framing and trailers. A Cloudflare Worker can't
- * serve that (no raw h2 server, no HTTP trailers for `grpc-status`), so the
- * desktop app can never reach echo.restura.dev — it fails with
- * `UNAVAILABLE: Protocol error`. Point the desktop app at THIS server instead:
+ * The desktop app dials native gRPC: HTTP/2 with binary framing and trailers.
+ * The echo Worker (echo.restura.dev) can answer that too, but only through
+ * Cloudflare's gRPC conversion, which needs gRPC enabled on the zone and does
+ * not run in `wrangler dev`. This server needs neither. It works offline,
+ * without TLS, and the tests and echo-local use it:
  *
  *   npm run grpc:server                 # grpc://localhost:50051 (h2c, insecure)
  *   GRPC_PORT=9000 npm run grpc:server  # custom port
@@ -65,7 +61,7 @@ const COUNT_MAX = 10;
 
 // Magic request-message values that drive specific gRPC error codes, so the
 // desktop app's error rendering can be exercised without changing the proto.
-// Same trigger strings as e2e/mocks/grpcServer.ts (FAIL_TRIGGERS).
+// Same trigger strings as e2e/mocks/echoTriggers.ts (FAIL_TRIGGERS).
 const FAIL_TRIGGERS = {
   FAIL_NOT_FOUND: grpc.status.NOT_FOUND,
   FAIL_INVALID_ARGUMENT: grpc.status.INVALID_ARGUMENT,
@@ -127,8 +123,8 @@ function triggeredError(message) {
     );
     return { code: grpc.status.FAILED_PRECONDITION, details, metadata };
   }
+  if (!Object.hasOwn(FAIL_TRIGGERS, message)) return null;
   const code = FAIL_TRIGGERS[message];
-  if (code === undefined) return null;
   return { code, details: `mock-server triggered ${message}` };
 }
 
@@ -253,7 +249,7 @@ function main() {
     );
     console.log('  Reflection  enabled (v1 + v1alpha) — use the "Discover" button');
     console.log('');
-    console.log('  Point the DESKTOP app here (echo.restura.dev is web-only for gRPC).');
+    console.log('  Point the DESKTOP app here to test native gRPC offline.');
     console.log('  Error codes: send message "FAIL_NOT_FOUND", "FAIL_UNAUTHENTICATED", etc.');
     console.log(
       '  Details:     "FAIL_WITH_DETAILS" → grpc-status-details-bin; "SLOW_<ms>:<body>" delays streams'

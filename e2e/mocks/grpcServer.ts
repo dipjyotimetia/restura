@@ -8,12 +8,7 @@ import {
 } from 'node:http2';
 import { resolve as resolvePath } from 'node:path';
 import { create, type DescService } from '@bufbuild/protobuf';
-import {
-  Code,
-  ConnectError,
-  type ConnectRouter as ConnectRouterType,
-  type HandlerContext,
-} from '@connectrpc/connect';
+import type { ConnectRouter as ConnectRouterType, HandlerContext } from '@connectrpc/connect';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { registryFromProtoText } from '../../shared/protocol/grpc-registry';
 import {
@@ -23,12 +18,15 @@ import {
   handlePreflight,
   readJson,
 } from '../utils/serverHelpers';
+import { mirrorMetadata, setCountTrailer, slowSpec, throwIfTriggered } from './echoTriggers';
 import {
   EchoReplySchema,
   type EchoRequest,
   EchoService,
   EchoSummarySchema,
 } from './proto/gen/echo_pb';
+
+export { FAIL_TRIGGERS, slowMessage } from './echoTriggers';
 
 export interface MockGrpcServerHandle {
   port: number;
@@ -60,98 +58,24 @@ interface Counters {
   reflection: number;
 }
 
-/**
- * Magic message values that drive the server into specific error paths
- * without changing the proto. Tests reference these via `FAIL_TRIGGERS.X`
- * (typed const) so a typo is a compile error rather than a silent
- * happy-path. `slowMessage(ms, body)` produces the corresponding control
- * string for delay-based tests.
- */
-export const FAIL_TRIGGERS = {
-  NotFound: 'FAIL_NOT_FOUND',
-  InvalidArgument: 'FAIL_INVALID_ARGUMENT',
-  PermissionDenied: 'FAIL_PERMISSION_DENIED',
-  Unauthenticated: 'FAIL_UNAUTHENTICATED',
-  ResourceExhausted: 'FAIL_RESOURCE_EXHAUSTED',
-  Internal: 'FAIL_INTERNAL',
-  Unavailable: 'FAIL_UNAVAILABLE',
-  DeadlineExceeded: 'FAIL_DEADLINE_EXCEEDED',
-  Unimplemented: 'FAIL_UNIMPLEMENTED',
-  /** FAILED_PRECONDITION carrying a google.rpc.Status detail (an EchoReply). */
-  WithDetails: 'FAIL_WITH_DETAILS',
-} as const;
-
-export function slowMessage(ms: number, body: string): string {
-  return `SLOW_${ms}:${body}`;
-}
-
-const ERROR_TRIGGERS: Record<string, Code> = {
-  [FAIL_TRIGGERS.NotFound]: Code.NotFound,
-  [FAIL_TRIGGERS.InvalidArgument]: Code.InvalidArgument,
-  [FAIL_TRIGGERS.PermissionDenied]: Code.PermissionDenied,
-  [FAIL_TRIGGERS.Unauthenticated]: Code.Unauthenticated,
-  [FAIL_TRIGGERS.ResourceExhausted]: Code.ResourceExhausted,
-  [FAIL_TRIGGERS.Internal]: Code.Internal,
-  [FAIL_TRIGGERS.Unavailable]: Code.Unavailable,
-  [FAIL_TRIGGERS.DeadlineExceeded]: Code.DeadlineExceeded,
-  [FAIL_TRIGGERS.Unimplemented]: Code.Unimplemented,
-};
-
-function maybeThrow(message: string): void {
-  if (message === FAIL_TRIGGERS.WithDetails) {
-    // Rich error details: a schema type the client must decode with its own
-    // registry (grpc-status-details-bin on gRPC / gRPC-Web, JSON on Connect).
-    throw new ConnectError(
-      'mock-server triggered FAIL_WITH_DETAILS',
-      Code.FailedPrecondition,
-      undefined,
-      [{ desc: EchoReplySchema, value: { message: 'detail', index: 7 } }]
-    );
-  }
-  const code = ERROR_TRIGGERS[message];
-  if (code !== undefined) {
-    throw new ConnectError(`mock-server triggered ${message}`, code);
-  }
-}
-
-/**
- * Echo metadata back to the client: any inbound `x-echo-*` header is mirrored
- * onto the response headers, and a final `x-echo-count` lands as a trailer.
- * This lets metadata-propagation tests assert both header and trailer paths.
- */
-function echoMetadata(ctx: HandlerContext, count: number): void {
-  for (const [name, value] of ctx.requestHeader) {
-    if (name.toLowerCase().startsWith('x-echo-')) {
-      ctx.responseHeader.set(name, value);
-    }
-  }
-  ctx.responseTrailer.set('x-echo-count', String(count));
-}
-
 function registerRoutes(router: ConnectRouterType, counters: Counters): void {
   router.service(EchoService, {
     async unaryEcho(req: EchoRequest, ctx: HandlerContext) {
       counters.unary += 1;
-      maybeThrow(req.message);
-      echoMetadata(ctx, 1);
+      throwIfTriggered(req.message);
+      mirrorMetadata(ctx);
+      setCountTrailer(ctx, 1);
       return create(EchoReplySchema, { message: `echo: ${req.message}`, index: 0 });
     },
     async *serverStreamingEcho(req: EchoRequest, ctx: HandlerContext) {
       counters.serverStream += 1;
-      maybeThrow(req.message);
+      throwIfTriggered(req.message);
       const total = Math.min(Math.max(req.count || 3, 1), 10);
-      echoMetadata(ctx, total);
+      mirrorMetadata(ctx);
+      setCountTrailer(ctx, total);
       // SLOW_<ms>:<body> inserts a delay between yields so deadline tests
-      // can exercise client-side cancellation. Fast-path the common case.
-      let delayMs = 0;
-      let body = req.message;
-      if (req.message.startsWith('SLOW_')) {
-        const slowMatch = /^SLOW_(\d+):(.*)$/.exec(req.message);
-        if (slowMatch) {
-          delayMs = Math.min(Number(slowMatch[1]), 5_000);
-          body = slowMatch[2]!;
-        }
-      }
+      // can exercise client-side cancellation.
+      const { delayMs, body } = slowSpec(req.message);
       for (let i = 0; i < total; i += 1) {
         if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
         if (ctx.signal.aborted) return;
@@ -162,10 +86,11 @@ function registerRoutes(router: ConnectRouterType, counters: Counters): void {
       counters.clientStream += 1;
       const buffered: string[] = [];
       for await (const r of reqs) {
-        maybeThrow(r.message);
+        throwIfTriggered(r.message);
         buffered.push(r.message);
       }
-      echoMetadata(ctx, buffered.length);
+      mirrorMetadata(ctx);
+      setCountTrailer(ctx, buffered.length);
       return create(EchoSummarySchema, {
         messageCount: buffered.length,
         concatenated: buffered.join('|'),
@@ -175,12 +100,13 @@ function registerRoutes(router: ConnectRouterType, counters: Counters): void {
       counters.bidi += 1;
       let i = 0;
       for await (const r of reqs) {
-        maybeThrow(r.message);
+        throwIfTriggered(r.message);
         if (ctx.signal.aborted) return;
         yield create(EchoReplySchema, { message: `echo: ${r.message}`, index: i });
         i += 1;
       }
-      echoMetadata(ctx, i);
+      mirrorMetadata(ctx);
+      setCountTrailer(ctx, i);
     },
   });
 }

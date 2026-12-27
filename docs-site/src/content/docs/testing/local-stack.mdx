@@ -5,7 +5,7 @@ description: Run echo-local, a local upstream with native gRPC, real Kafka and M
 
 import { Aside } from '@astrojs/starlight/components';
 
-`echo-local` runs a server for every Restura protocol on fixed, documented ports. Point an installed or dev build of the desktop app at it to test real auth, TLS, mTLS, and broker round-trips. It exists because the `echo/` Cloudflare Worker that the web e2e suite uses can't host native gRPC, real message brokers, or mTLS. Those need a real process, and Kafka and MQTT also need real Docker containers.
+`echo-local` runs a server for every Restura protocol on fixed, documented ports. Point an installed or dev build of the desktop app at it to test real auth, TLS, mTLS, and broker round-trips. It exists because the `echo/` Cloudflare Worker that the web e2e suite uses can't host real message brokers or mTLS, and it serves native gRPC only once deployed. Those need a real local process, and Kafka and MQTT also need real Docker containers.
 
 It reuses the existing `e2e/mocks/*` servers and the native gRPC dev server as they are. The only new pieces are the launcher, a local CA with an mTLS listener, and a generated collection you can import.
 

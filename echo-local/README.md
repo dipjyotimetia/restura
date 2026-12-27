@@ -3,7 +3,7 @@
 A developer-facing local upstream that runs **every** Restura protocol on stable,
 documented ports so you can drive the **installed/dev desktop client** against it
 and exercise real auth, TLS, mTLS, and broker round-trips — the things the
-web-only `echo/` Cloudflare Worker can't host.
+`echo/` Cloudflare Worker can't host locally.
 
 It reuses the existing `e2e/mocks/*` servers and the native gRPC dev server in
 place; the only new pieces are this launcher, a local CA + mTLS listener, and a

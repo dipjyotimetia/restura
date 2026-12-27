@@ -201,3 +201,12 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy docs-site/dist --project-name=restura-docs --branch=main
+
+      # The Worker gets native gRPC only through Cloudflare's conversion, which
+      # `wrangler dev` does not run, so the deployed Worker is the first place to
+      # test it. Reports only: a stable release must not stop on the echo server.
+      # The script uses Node built-ins alone, so this job runs no new package code.
+      - name: Check native gRPC on the Echo Worker
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/check-echo-grpc.mjs
