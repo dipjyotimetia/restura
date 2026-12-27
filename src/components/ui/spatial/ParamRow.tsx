@@ -67,6 +67,11 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 export const PARAM_GRID = 'grid-cols-[26px_1fr_1fr_1fr_26px] max-sm:grid-cols-[36px_2fr_3fr_36px]';
 /** On every cell of the description column. */
 export const PARAM_DESCRIPTION_CELL = 'max-sm:hidden';
+/**
+ * On every field in a cell. The rows touch the edges of a pane that scrolls, which
+ * cuts off an outline drawn round the field, so it is drawn inside.
+ */
+export const PARAM_FIELD_FOCUS = 'focus-visible:-outline-offset-2!';
 
 /** "Remove header Accept" — names the row so screen-reader users know which one goes. */
 function removeLabelFor(key: string, itemLabel: string | undefined): string {
@@ -95,8 +100,10 @@ export function ParamRow({
   const rowSuffix = position !== undefined ? `, row ${position}` : '';
   const keyLabel = `${capitalize(itemLabel)} key${rowSuffix}`;
   const valueLabel = `${capitalize(itemLabel)} value${rowSuffix}`;
-  const baseInput =
-    'bg-transparent outline-none text-sp-text font-mono text-sp-12 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors';
+  const baseInput = cn(
+    'bg-transparent text-sp-text font-mono text-sp-12 w-full px-2 py-1 focus:bg-sp-hover transition-colors',
+    PARAM_FIELD_FOCUS
+  );
 
   const valueOptions = valueSuggestionsFor?.(row.key);
   const valueSuggestions: ReadonlyArray<ComboboxSuggestion> | undefined =
@@ -242,7 +249,10 @@ export function ParamRow({
           aria-label={`Description${rowSuffix}`}
           value={row.description ?? ''}
           onChange={(e) => onChange({ ...row, description: e.target.value })}
-          className="bg-transparent outline-none text-sp-muted text-sp-11-5 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors"
+          className={cn(
+            'bg-transparent text-sp-muted text-sp-11-5 w-full px-2 py-1 focus:bg-sp-hover transition-colors',
+            PARAM_FIELD_FOCUS
+          )}
         />
       </div>
       <div className="flex items-center justify-center py-0.5">

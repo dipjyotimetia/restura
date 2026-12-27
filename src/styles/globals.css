@@ -906,6 +906,8 @@ h3 {
   .sp-target-bar-dense > .sp-target-url {
     order: -1;
     flex: 1 0 100%;
+    /* One height for the field, and for the text and badge that replace it. */
+    min-height: 28px;
   }
   .sp-target-bar-dense button:is([data-state="idle"], [data-state="busy"], [data-state="live"]) {
     margin-left: auto;

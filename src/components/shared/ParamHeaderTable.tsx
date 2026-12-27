@@ -6,6 +6,7 @@ import {
   type ComboboxSuggestion,
   HelpTip,
   PARAM_DESCRIPTION_CELL,
+  PARAM_FIELD_FOCUS,
   PARAM_GRID,
   ParamRow,
   type ParamRowData,
@@ -230,8 +231,10 @@ export function ParamHeaderTable({
     }
   }
 
-  const ghostInput =
-    'bg-transparent outline-none placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sp-accent/50 transition-colors';
+  const ghostInput = cn(
+    'bg-transparent placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 transition-colors',
+    PARAM_FIELD_FOCUS
+  );
 
   return (
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
