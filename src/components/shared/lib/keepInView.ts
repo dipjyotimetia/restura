@@ -1,4 +1,4 @@
-/** The strip's own padding, and the slack for `scrollLeft` rounding where a rect does not. */
+/** The strip's own padding, and the slack for `scrollLeft` and `clientWidth`, which round where a rect does not. */
 const EDGE = 1;
 /** Width of the right fade in `.sp-scroll-fade`, there while more chips follow. */
 const FADE = 28;
@@ -18,7 +18,9 @@ function firstWith({ chips, view }: StripBox, end: number): number | undefined {
 /** Room to leave after the last chip, so that the end of the strip also starts on a whole chip. */
 export function endRoom(box: StripBox): number {
   const end = box.chips.at(-1)?.end ?? 0;
-  if (end <= box.view) return 0;
+  // Without the slack, a strip that shows all its chips asks for room, grows by it,
+  // drops it and shrinks again, over and over.
+  if (end <= box.view + EDGE) return 0;
   const first = firstWith(box, end);
   return first === undefined ? 0 : first + box.view - end;
 }
