@@ -337,7 +337,7 @@ const routes: Route[] = [
       if (!m || m[1] !== TEST_AUTH_FIXTURES.bearer.token) {
         res.writeHead(401, {
           'content-type': 'application/json',
-          'www-authenticate': 'Bearer realm="restura-mock"',
+          'www-authenticate': `Bearer realm="restura-mock"${m ? ', error="invalid_token"' : ''}`,
         });
         res.end(JSON.stringify({ authenticated: false }));
         return;

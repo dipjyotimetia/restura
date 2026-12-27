@@ -132,7 +132,8 @@ export async function startMockMcpLegacySessionServer(
       if (!session) {
         const method = (parsedBody as { method?: string } | undefined)?.method;
         if (method !== 'initialize') {
-          res.writeHead(400, { 'content-type': 'application/json' });
+          // An ended session is a 404, which tells the client to start a new one.
+          res.writeHead(sessionId ? 404 : 400, { 'content-type': 'application/json' });
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',

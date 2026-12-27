@@ -256,6 +256,7 @@ describe('graphqlEcho handler — media types', () => {
 
   it.each([
     [{ query: '{ __typename }', variables: [7] }, /variables must be an object/],
+    [{ query: '{ __typename }', extensions: [7] }, /extensions must be an object/],
     [{ query: 'query A { __typename } query B { __typename }' }, /operation/i],
     [{ query: 'query Q($m: String!) { echo(message: $m) { message } }' }, /\$m/],
   ])('%j → 422', async (body, message) => {

@@ -252,6 +252,13 @@ function generate(p: {
   openssl([
     'pkcs12',
     '-export',
+    // Named, because some openssl builds still default to RC2, which Node refuses.
+    '-keypbe',
+    'AES-256-CBC',
+    '-certpbe',
+    'AES-256-CBC',
+    '-macalg',
+    'sha256',
     '-inkey',
     p.clientKeyPath,
     '-in',

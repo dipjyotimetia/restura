@@ -136,7 +136,7 @@ export function buildManifest(opts: { host: string; certs?: EchoCerts | undefine
           note: 'Bundled with Redpanda, no auth. Set it as the connection Schema Registry URL to test Avro/Protobuf/JSON encode/decode.',
         },
         validate: [
-          `1. PLAINTEXT ${host}:${PORTS.kafka} — create topic "echo", produce, consume from earliest. (Verified: @platformatic/kafka connects to Redpanda v26.1.10 over all four protocols. If a future image regresses with "No usable implementation found for API Metadata", fall back to a Metadata-v9+ broker like Apache Kafka KRaft.)`,
+          `1. PLAINTEXT ${host}:${PORTS.kafka} — create topic "echo", produce, consume from earliest. (Verified: @platformatic/kafka connects to Redpanda v26.1.x over all four protocols. If a future image regresses with "No usable implementation found for API Metadata", fall back to a Metadata-v9+ broker like Apache Kafka KRaft.)`,
           `2. SASL_PLAINTEXT ${host}:${PORTS.kafkaSasl} — securityProtocol SASL_PLAINTEXT, SCRAM-SHA-256, restura / restura-secret.`,
           `3. SASL_SSL ${host}:${PORTS.kafkaSaslSsl} — securityProtocol SASL_SSL, verify-SSL OFF, SCRAM-SHA-256, same creds.`,
           `4. SSL ${host}:${PORTS.kafkaSsl} — securityProtocol SSL, verify-SSL OFF, no SASL.`,

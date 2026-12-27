@@ -26,6 +26,13 @@ function closeCode(params: URLSearchParams): number {
   return Number.isInteger(code) && sendable ? code : 1000;
 }
 
+/** `?reason=`, cut to the 123 bytes a close frame has room for (RFC 6455 §5.5). */
+function closeReason(params: URLSearchParams, fallback: string): string {
+  const bytes = Buffer.from(params.get('reason') ?? fallback);
+  // `stream` drops a character that the cut splits.
+  return new TextDecoder().decode(bytes.subarray(0, 123), { stream: true });
+}
+
 /**
  * Multi-purpose mock WebSocket server. Behaviors keyed by URL path:
  *
@@ -169,7 +176,7 @@ export async function startMockWsServer(
     if (url.startsWith('/close')) {
       const params = new URL(url, 'http://localhost').searchParams;
       const code = closeCode(params);
-      const reason = params.get('reason') ?? 'normal';
+      const reason = closeReason(params, 'normal');
       ws.send('about-to-close');
       setTimeout(() => ws.close(code, reason), 5);
       return;
@@ -185,7 +192,7 @@ export async function startMockWsServer(
     const params = new URL(req.url, 'http://localhost').searchParams;
     ws.on('message', (data) => {
       if (!data.toString().includes('"type":"subscribe"')) return;
-      ws.close(closeCode(params), params.get('reason') ?? '');
+      ws.close(closeCode(params), closeReason(params, ''));
     });
   });
 

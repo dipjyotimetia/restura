@@ -73,9 +73,12 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 async function run(params: unknown, method: string, options: GraphQLHttpOptions): Promise<Outcome> {
   if (!isObject(params)) return refuse(422, 'The request must be a JSON object');
-  const { query, variables, operationName } = params;
+  const { query, variables, operationName, extensions } = params;
   if (typeof query !== 'string' || !query) return refuse(422, 'query field is required');
   if (variables != null && !isObject(variables)) return refuse(422, 'variables must be an object');
+  if (extensions != null && !isObject(extensions)) {
+    return refuse(422, 'extensions must be an object');
+  }
   if (operationName != null && typeof operationName !== 'string') {
     return refuse(422, 'operationName must be a string');
   }

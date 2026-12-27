@@ -112,8 +112,8 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   Restura still falls back to `v1alpha` for servers that have nothing newer.
 - **The public echo server and the local test servers follow current specs.**
   GraphQL answers with `application/graphql-response+json` and the status codes of
-  GraphQL over HTTP. The AI endpoints reply with one JSON message when a request does
-  not stream. The local sign-in server signs tokens with a published RS256 key and
+  GraphQL over HTTP. The echo server's AI endpoints reply with one JSON message
+  when a request does not stream. The local sign-in server signs tokens with a published RS256 key and
   takes PKCE with S256 only, and Digest also comes with SHA-256.
 - **The local stack's `client.p12` opens in the CLI.** It used an encryption that Node
   refuses. The local certificates are also renewed once they expire.

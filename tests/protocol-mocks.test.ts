@@ -166,6 +166,7 @@ describe('WebSocket mock', () => {
     ['1005', 1000],
     ['2500', 1000],
     ['nope', 1000],
+    [`4001&reason=${'é'.repeat(100)}`, 4001],
   ])('/close?code=%s closes with %i', async (asked, code) => {
     const server = await startMockWsServer();
     try {
