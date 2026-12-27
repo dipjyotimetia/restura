@@ -395,6 +395,15 @@ function SocketIOClient() {
               />
             </>
           )}
+          {connection.status === 'reconnecting' && (
+            <ConnectionStatusBadge
+              status={connection.status}
+              attempt={connection.reconnectAttemptCount}
+              {...(maxReconnectAttempts !== undefined ? { maxAttempts: maxReconnectAttempts } : {})}
+              className="ml-auto"
+              data-testid="socketio-status"
+            />
+          )}
         </div>
         <CountToggle
           label="Options"
@@ -403,14 +412,6 @@ function SocketIOClient() {
           onToggle={() => setConfigOpenOverride(!configOpen)}
         />
         <SocketIOCodeButton connection={connection} eventName={emitEventName} args={emitArgsText} />
-        {connection.status === 'reconnecting' && (
-          <ConnectionStatusBadge
-            status={connection.status}
-            attempt={connection.reconnectAttemptCount}
-            {...(maxReconnectAttempts !== undefined ? { maxAttempts: maxReconnectAttempts } : {})}
-            data-testid="socketio-status"
-          />
-        )}
         <PrimaryAction
           state={isConnected ? 'live' : isConnecting ? 'busy' : 'idle'}
           label="Connect"

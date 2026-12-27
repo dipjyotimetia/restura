@@ -216,7 +216,10 @@ describe('SocketIOClient — live status', () => {
       reconnectionAttempts: Number.POSITIVE_INFINITY,
     });
     render(<SocketIOClient />);
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Reconnecting (3)');
+    const badge = screen.getByTestId('socketio-status');
+    expect(badge).toHaveTextContent('Reconnecting (3)');
+    // In the address's own row, so a narrow bar gains no third row.
+    expect(badge.closest('.sp-target-url')).not.toBeNull();
   });
 });
 

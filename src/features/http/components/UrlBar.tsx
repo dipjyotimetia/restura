@@ -213,21 +213,24 @@ export function UrlBar({
           />
         </div>
 
-        <PrimaryAction
-          state={isLoading ? 'busy' : 'idle'}
-          label="Send"
-          icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-          shortcut={modLabel('↵')}
-          onAction={onSend}
-          onCancel={onCancel}
-          disabled={!url || !!urlError}
-          disabledReason={urlError || 'Enter a URL to send'}
-          ariaLabel={{ idle: 'Send request', busy: 'Cancel request' }}
-          {...(onDownload ? { className: 'rounded-r-none pr-2.5' } : {})}
-        />
-        {onDownload && (
-          <SendMenu disabled={isLoading || !url || !!urlError} onDownload={onDownload} />
-        )}
+        {/* One item of the bar, so Send and its chevron stay joined when it wraps. */}
+        <div className="flex shrink-0">
+          <PrimaryAction
+            state={isLoading ? 'busy' : 'idle'}
+            label="Send"
+            icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+            shortcut={modLabel('↵')}
+            onAction={onSend}
+            onCancel={onCancel}
+            disabled={!url || !!urlError}
+            disabledReason={urlError || 'Enter a URL to send'}
+            ariaLabel={{ idle: 'Send request', busy: 'Cancel request' }}
+            {...(onDownload ? { className: 'rounded-r-none pr-2.5' } : {})}
+          />
+          {onDownload && (
+            <SendMenu disabled={isLoading || !url || !!urlError} onDownload={onDownload} />
+          )}
+        </div>
       </Floater>
       {urlError && (
         <p id="url-error" role="alert" className="mt-1 px-3 text-sp-11 text-danger font-medium">
@@ -252,7 +255,7 @@ function SendMenu({ disabled, onDownload }: { disabled: boolean; onDownload: () 
           aria-disabled={disabled || undefined}
           aria-label="More ways to send"
           onKeyDown={leaveSendShortcut}
-          className="-ml-[7px] w-7 shrink-0 rounded-l-none border-l border-white/25 px-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="w-7 shrink-0 rounded-l-none border-l border-white/25 px-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         >
           <ChevronDown aria-hidden="true" />
         </Button>

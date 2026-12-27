@@ -450,6 +450,13 @@ function MqttClient() {
               <VariableText text={connection.brokerUrl} />
             </span>
           )}
+          {connection.status === 'reconnecting' && (
+            <ConnectionStatusBadge
+              status={connection.status}
+              className="ml-auto"
+              data-testid="mqtt-status"
+            />
+          )}
         </div>
         <CountToggle
           label="Options"
@@ -468,9 +475,6 @@ function MqttClient() {
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
-        {connection.status === 'reconnecting' && (
-          <ConnectionStatusBadge status={connection.status} data-testid="mqtt-status" />
-        )}
         <PrimaryAction
           state={isConnected ? 'live' : canConnect ? 'idle' : 'busy'}
           label="Connect"

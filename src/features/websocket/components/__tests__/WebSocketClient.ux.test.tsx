@@ -39,6 +39,8 @@ describe('WebSocketClient target bar', () => {
     const badge = screen.getByTestId('websocket-status');
     expect(badge).toHaveTextContent('Reconnecting (2/5)');
     expect(badge).not.toHaveAttribute('aria-live');
+    // In the address's own row, so a narrow bar gains no third row.
+    expect(badge.closest('.sp-target-url')).not.toBeNull();
     act(() => {
       seed({ status: 'connected' });
     });

@@ -47,16 +47,25 @@ export function SseUrlBar({
       elevation="float"
       className="sp-target-bar flex items-center gap-2 px-2 h-11 shrink-0 min-w-0"
     >
-      <VariableUrlInput
-        value={url}
-        onValueChange={onUrlChange}
-        variableScope="request"
-        placeholder={ECHO_URLS.sse}
-        disabled={live}
-        aria-label="SSE endpoint URL"
-        className="sp-target-url flex-1 h-7"
-        textClassName="px-1.5 text-sp-13 placeholder:italic disabled:cursor-not-allowed"
-      />
+      <div className="sp-target-url flex min-w-0 flex-1 items-center gap-2">
+        <VariableUrlInput
+          value={url}
+          onValueChange={onUrlChange}
+          variableScope="request"
+          placeholder={ECHO_URLS.sse}
+          disabled={live}
+          aria-label="SSE endpoint URL"
+          className="h-7 flex-1"
+          textClassName="px-1.5 text-sp-13 placeholder:italic disabled:cursor-not-allowed"
+        />
+        {status === 'reconnecting' && (
+          <ConnectionStatusBadge
+            status={status}
+            attempt={reconnectAttempts}
+            data-testid="sse-status"
+          />
+        )}
+      </div>
 
       <UnresolvedVariablesChip names={unresolvedVariables} />
 
@@ -72,14 +81,6 @@ export function SseUrlBar({
           onClick={onCode}
           label="Generate code"
           icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-      )}
-
-      {status === 'reconnecting' && (
-        <ConnectionStatusBadge
-          status={status}
-          attempt={reconnectAttempts}
-          data-testid="sse-status"
         />
       )}
 

@@ -115,8 +115,11 @@ describe('MqttClient shell', () => {
     render(<MqttClient />);
     // Only a dropped connection needs a badge: the button already tells the rest.
     const badge = screen.queryByTestId('mqtt-status');
-    if (status === 'reconnecting') expect(badge).toHaveTextContent('Reconnecting');
-    else expect(badge).toBeNull();
+    if (status === 'reconnecting') {
+      expect(badge).toHaveTextContent('Reconnecting');
+      // In the address's own row, so a narrow bar gains no third row.
+      expect(badge?.closest('.sp-target-url')).not.toBeNull();
+    } else expect(badge).toBeNull();
     expect(screen.queryByLabelText('MQTT broker URL')).toBeNull();
     expect(screen.getByText('mqtt://h')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Connect$/ })).toBeNull();
