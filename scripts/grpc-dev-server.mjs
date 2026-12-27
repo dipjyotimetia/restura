@@ -19,7 +19,7 @@
  *   Method   UnaryEcho | ServerStreamingEcho | ClientStreamingEcho | BidirectionalEcho
  *
  * It implements echo.v1.EchoService (all four streaming shapes) plus NATIVE
- * gRPC server reflection (v1 + v1alpha) so the app's "Discover" button works
+ * gRPC server reflection (v1) so the app's "Discover" button works
  * without uploading a .proto.
  *
  * Behaviour mirrors the echo Worker (`echo/handlers/connect.ts`) so web and
@@ -46,7 +46,10 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
-const { ReflectionService } = require('@grpc/reflection');
+// The package root also registers the superseded v1alpha, so take v1 on its own.
+const {
+  ReflectionV1Implementation,
+} = require('@grpc/reflection/build/src/implementations/reflection-v1');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROTO_PATH = path.resolve(__dirname, '../e2e/mocks/proto/echo.proto');
@@ -231,8 +234,8 @@ function main() {
   const server = new grpc.Server();
   server.addService(/** @type {any} */ (proto).echo.v1.EchoService.service, impl);
 
-  // Native gRPC server reflection (v1 + v1alpha) — drives the app's "Discover".
-  new ReflectionService(packageDefinition).addToServer(server);
+  // Native gRPC server reflection — drives the app's "Discover".
+  new ReflectionV1Implementation(packageDefinition).addToServer(server);
 
   server.bindAsync(`${HOST}:${PORT}`, grpc.ServerCredentials.createInsecure(), (err, port) => {
     if (err) {
@@ -247,7 +250,7 @@ function main() {
     console.log(
       '  Methods     UnaryEcho · ServerStreamingEcho · ClientStreamingEcho · BidirectionalEcho'
     );
-    console.log('  Reflection  enabled (v1 + v1alpha) — use the "Discover" button');
+    console.log('  Reflection  enabled (v1) — use the "Discover" button');
     console.log('');
     console.log('  Point the DESKTOP app here to test native gRPC offline.');
     console.log('  Error codes: send message "FAIL_NOT_FOUND", "FAIL_UNAUTHENTICATED", etc.');

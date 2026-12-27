@@ -129,13 +129,10 @@ function registerEdgeRoutes(router: ConnectRouterType): void {
   } as never);
 }
 
-const REFLECTION_PATHS = [
-  '/grpc.reflection.v1.ServerReflection/ServerReflectionInfo',
-  '/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo',
-];
+const REFLECTION_PATH = '/grpc.reflection.v1.ServerReflection/ServerReflectionInfo';
 
 function isReflectionPath(url: string): boolean {
-  return REFLECTION_PATHS.some((p) => url.startsWith(p));
+  return url.startsWith(REFLECTION_PATH);
 }
 
 export async function startMockGrpcServer(): Promise<MockGrpcServerHandle> {

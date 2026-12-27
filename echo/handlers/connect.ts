@@ -104,8 +104,7 @@ const router = createConnectRouter({ grpc: false })
       setCountTrailer(ctx, idx);
     },
   })
-  // Server reflection for every protocol the router speaks. v1alpha has the same
-  // wire format, so `connectEcho` sends its path to this service too.
+  // Server reflection (v1) for every protocol the router speaks.
   .service(ServerReflection, {
     async *serverReflectionInfo(reqs) {
       for await (const req of reqs) {
@@ -118,17 +117,11 @@ const router = createConnectRouter({ grpc: false })
   });
 
 const REFLECTION_V1_PATH = '/grpc.reflection.v1.ServerReflection/ServerReflectionInfo';
-const REFLECTION_V1ALPHA_PREFIX = '/grpc.reflection.v1alpha.ServerReflection/';
-const REFLECTION_V1ALPHA_PATH = `${REFLECTION_V1ALPHA_PREFIX}ServerReflectionInfo`;
 
 const handlers = new Map(
   router.handlers.map((handler) => [handler.requestPath, createFetchHandler(handler)])
 );
-const SERVICE_PATH_PREFIXES = [
-  `/${EchoService.typeName}/`,
-  `/${ServerReflection.typeName}/`,
-  REFLECTION_V1ALPHA_PREFIX,
-];
+const SERVICE_PATH_PREFIXES = [`/${EchoService.typeName}/`, `/${ServerReflection.typeName}/`];
 
 interface ReflectionBody {
   listServices?: string;
@@ -179,14 +172,13 @@ export async function connectEcho(req: Request): Promise<Response | null> {
   const { pathname } = new URL(req.url);
   const mediaType =
     (req.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-  const path = pathname === REFLECTION_V1ALPHA_PATH ? REFLECTION_V1_PATH : pathname;
 
   // LEGACY plain-JSON reflection shim, kept only for web builds that predate
   // #875. The Worker proxy (shared/protocol/grpc-reflection-proxy.ts) now
   // sends Connect streaming framing (application/connect+json), which falls
   // through to the router's real ServerReflection service below — exactly
   // what any standard Connect server sees. Safe to delete once old clients age out.
-  if (path === REFLECTION_V1_PATH && mediaType === 'application/json') {
+  if (pathname === REFLECTION_V1_PATH && mediaType === 'application/json') {
     if (req.method !== 'POST') return new Response(null, { status: 405 });
     let reflBody: ReflectionBody;
     try {
@@ -197,7 +189,7 @@ export async function connectEcho(req: Request): Promise<Response | null> {
     return Response.json(reflectionResponse(reflBody));
   }
 
-  const handler = handlers.get(path);
+  const handler = handlers.get(pathname);
   if (handler) return handler(req);
 
   const isRpc =

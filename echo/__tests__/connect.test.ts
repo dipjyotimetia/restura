@@ -77,7 +77,6 @@ describe('connectEcho handler', () => {
 });
 
 const REFLECTION_V1_PATH = '/grpc.reflection.v1.ServerReflection/ServerReflectionInfo';
-const REFLECTION_V1ALPHA_PATH = '/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo';
 
 // Connect streaming envelope: flags u8 + length u32be + payload.
 function encodeEnvelope(flags: number, json: unknown): ArrayBuffer {
@@ -115,21 +114,18 @@ async function connectReflect(request: unknown): Promise<Array<{ flags: number; 
 }
 
 describe('reflection JSON shim (web Worker proxy path)', () => {
-  it.each([REFLECTION_V1_PATH, REFLECTION_V1ALPHA_PATH])(
-    'answers listServices as plain JSON at %s',
-    async (path) => {
-      const res = await app.request(`http://localhost${path}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ listServices: '' }),
-      });
-      expect(res.status).toBe(200);
-      const data = (await res.json()) as {
-        listServicesResponse: { service: Array<{ name: string }> };
-      };
-      expect(data.listServicesResponse.service).toEqual([{ name: 'echo.v1.EchoService' }]);
-    }
-  );
+  it('answers listServices as plain JSON', async () => {
+    const res = await app.request(`http://localhost${REFLECTION_V1_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ listServices: '' }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      listServicesResponse: { service: Array<{ name: string }> };
+    };
+    expect(data.listServicesResponse.service).toEqual([{ name: 'echo.v1.EchoService' }]);
+  });
 
   it('answers fileContainingSymbol with base64 descriptor bytes', async () => {
     const res = await app.request(`http://localhost${REFLECTION_V1_PATH}`, {
@@ -321,11 +317,8 @@ describe('gRPC-Web (and native gRPC after conversion)', () => {
     }
   );
 
-  it.each(['v1', 'v1alpha'])('serves %s reflection', async (version) => {
-    const client = createClient(
-      ServerReflection,
-      transport((path) => path.replace('.v1.', `.${version}.`))
-    );
+  it('serves v1 reflection', async () => {
+    const client = createClient(ServerReflection, transport());
     async function* requests() {
       yield { messageRequest: { case: 'listServices' as const, value: '' } };
     }

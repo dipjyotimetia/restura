@@ -13,7 +13,7 @@ The automated suites do **not** depend on it: the `real-*` Playwright specs run 
 | `GET /ws`                   | WebSocket             | Plain WebSocket echo (`@hono/cloudflare-workers` upgrade).  |
 | `GET /sse`                  | Server-Sent Events    | Streams a sequence of SSE events.                           |
 | `ALL /graphql`              | GraphQL               | Executable echo schema; POST JSON or GraphQL-over-HTTP GET. |
-| `/echo.v1.EchoService/*`    | gRPC, gRPC-Web, Connect | All four call types, with v1 and v1alpha reflection. See below. |
+| `/echo.v1.EchoService/*`    | gRPC, gRPC-Web, Connect | All four call types, with v1 reflection. See below. |
 | `POST /v1/chat/completions` | AI (OpenAI-shaped)    | For AI assistant / AI Lab tests.                            |
 | `POST /v1/messages`         | AI (Anthropic-shaped) | For AI assistant / AI Lab tests.                            |
 | `ALL *`                     | HTTP                  | Catch-all echo: reflects method, headers, query, and body.  |

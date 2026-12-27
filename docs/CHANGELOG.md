@@ -107,9 +107,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 - **The public echo server is ready for native gRPC.** It has the same testing aids
   as the local gRPC servers (`FAIL_*` statuses, `SLOW_<ms>:` streams, `x-echo-*`
-  metadata), answers `v1alpha` reflection, and returns `UNIMPLEMENTED` for an
-  unknown method instead of the HTTP echo. Native clients can call it once gRPC is
-  enabled on the Cloudflare zone.
+  metadata) and returns `UNIMPLEMENTED` for an unknown method instead of the HTTP
+  echo. The echo server and the local gRPC servers now offer reflection `v1` only.
+  Restura still falls back to `v1alpha` for servers that have nothing newer.
 - **The + in the tab strip asks which protocol to open.** It used to open HTTP at
   once, with the other protocols behind a small arrow beside it. The New request
   shortcut (`Cmd/Ctrl+N` on desktop, `Alt+N` on the web) still opens HTTP directly.
