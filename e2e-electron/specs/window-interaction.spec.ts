@@ -67,6 +67,33 @@ test.describe('Desktop window', () => {
     }
   });
 
+  test('Send and its menu stay joined when the bar wraps', async ({ app: page, _electronApp }) => {
+    // Zoomed in, the smallest window is this narrow to the page.
+    const zoom = (factor: number) =>
+      _electronApp.electronApp.evaluate(
+        ({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(f),
+        factor
+      );
+    await newHttpTab(page);
+    try {
+      for (const factor of [1, 2.5]) {
+        await zoom(factor);
+        await expect
+          .poll(async () => {
+            const send = await sendButton(page).boundingBox();
+            const menu = await page
+              .getByRole('button', { name: 'More ways to send' })
+              .boundingBox();
+            return send && menu && Math.abs(menu.x - (send.x + send.width));
+          }, `at zoom ${factor}`)
+          .toBeLessThan(2);
+      }
+    } finally {
+      await zoom(1);
+      await clickMenu(_electronApp.electronApp, 'File', 'Close Tab');
+    }
+  });
+
   test('closing a dialog gives the focus back', async ({ app: page }) => {
     await newHttpTab(page);
     await urlField(page).click();

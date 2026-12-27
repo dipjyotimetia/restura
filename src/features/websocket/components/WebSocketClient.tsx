@@ -392,6 +392,15 @@ function WebSocketClient() {
               textClassName="px-1.5 text-sp-13 placeholder:italic"
             />
           )}
+          {connection.status === 'reconnecting' && (
+            <ConnectionStatusBadge
+              status={connection.status}
+              attempt={connection.reconnectAttempts}
+              maxAttempts={connection.maxReconnectAttempts}
+              className="ml-auto"
+              data-testid="websocket-status"
+            />
+          )}
         </div>
         <CountToggle
           label="Options"
@@ -405,14 +414,6 @@ function WebSocketClient() {
           headers={connection.headers}
           sampleMessage={message}
         />
-        {connection.status === 'reconnecting' && (
-          <ConnectionStatusBadge
-            status={connection.status}
-            attempt={connection.reconnectAttempts}
-            maxAttempts={connection.maxReconnectAttempts}
-            data-testid="websocket-status"
-          />
-        )}
         {isConnected ? (
           <>
             <WsPingControl

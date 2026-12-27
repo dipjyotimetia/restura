@@ -260,7 +260,10 @@ describe('SseClient behaviour', () => {
       useSseStore.getState().setReconnectAttempts(activeId(), 2);
       useSseStore.getState().updateConnectionStatus(activeId(), 'reconnecting');
     });
-    expect(screen.getByTestId('sse-status')).toHaveTextContent('Reconnecting (2)');
+    const badge = screen.getByTestId('sse-status');
+    expect(badge).toHaveTextContent('Reconnecting (2)');
+    // In the address's own row, so a narrow bar gains no third row.
+    expect(badge.closest('.sp-target-url')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(manager.disconnect).toHaveBeenCalledWith(activeId());
   });
