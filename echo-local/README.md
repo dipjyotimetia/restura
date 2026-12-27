@@ -169,7 +169,8 @@ These are connection-based or lossy on OpenCollection import — use the manifes
   client signer.
 - **Digest** — answered after the server's `401` challenge on web, self-host,
   desktop and the CLI. Point a Digest-auth request at
-  `GET /digest-auth/:user/:pass` (MD5, `qop=auth`) with the same user/password
+  `GET /digest-auth/:user/:pass` (MD5, `qop=auth`; add `/SHA-256` for SHA-256)
+  with the same user/password
   to exercise the challenge/retry end-to-end.
 - **NTLM** — desktop only
   ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)). Point an NTLM

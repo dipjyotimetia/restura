@@ -349,16 +349,16 @@ test.describe('OAuth 2.x — discovery & introspection', () => {
       grant_types_supported: string[];
       code_challenge_methods_supported: string[];
     };
-    expect(json.issuer).toBe('restura-mock');
+    expect(json.issuer).toBe(servers.http.url);
     expect(json.token_endpoint).toContain('/oauth/token');
     expect(json.grant_types_supported).toContain('authorization_code');
     expect(json.code_challenge_methods_supported).toContain('S256');
   });
 
-  test('JWKS exposes the signing key descriptor', async ({ servers }) => {
+  test('JWKS publishes the public signing key', async ({ servers }) => {
     const res = await fetch(`${servers.http.url}/.well-known/jwks.json`);
     const json = (await res.json()) as { keys: Array<{ alg: string; kid: string }> };
-    expect(json.keys[0]?.alg).toBe('HS256');
+    expect(json.keys[0]?.alg).toBe('RS256');
     expect(json.keys[0]?.kid).toBe('restura-mock-1');
   });
 

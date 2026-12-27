@@ -44,13 +44,13 @@ describe('graphqlEcho handler', () => {
     expect(res.status).toBe(204);
   });
 
-  it('Non-JSON content-type → 400 with error message', async () => {
+  it('Non-JSON content-type → 415 with error message', async () => {
     const res = await app.request('http://localhost/graphql', {
       method: 'POST',
       headers: { 'content-type': 'text/plain' },
       body: '{ "query": "{ echo { operation } }" }',
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(415);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors[0]?.message).toBe('Content-Type must be application/json');
   });
@@ -66,9 +66,9 @@ describe('graphqlEcho handler', () => {
     expect(json.errors[0]?.message).toBe('Invalid JSON body');
   });
 
-  it('Missing query field → 400', async () => {
+  it('Missing query field → 422', async () => {
     const res = await gql({ variables: { x: 1 } });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors[0]?.message).toBe('query field is required');
   });
@@ -118,17 +118,17 @@ describe('graphqlEcho handler', () => {
     expect(json.data.echo.message).toBe('hi');
   });
 
-  it('Unknown field → 200 with validation errors and no fabricated data', async () => {
+  it('Unknown field → 422 with validation errors and no fabricated data', async () => {
     const res = await gql({ query: '{ nope }' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(422);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors[0]?.message).toMatch(/Cannot query field "nope"/);
     expect(json.data).toBeUndefined();
   });
 
-  it('Missing required argument → 200 with validation errors', async () => {
+  it('Missing required argument → 422 with validation errors', async () => {
     const res = await gql({ query: '{ echo { message } }' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(422);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors.length).toBeGreaterThan(0);
     // graphql v16 phrased this as `Argument "message" of required type ...`;
@@ -136,9 +136,9 @@ describe('graphqlEcho handler', () => {
     expect(json.errors[0]?.message).toMatch(/argument.*message.*required/i);
   });
 
-  it('Syntax error → 200 with parse errors', async () => {
+  it('Syntax error → 400 with parse errors', async () => {
     const res = await gql({ query: '{ echo(message: }' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors[0]?.message).toMatch(/Syntax Error/);
   });
@@ -159,9 +159,9 @@ describe('graphqlEcho handler — GraphQL-over-HTTP GET', () => {
     expect(JSON.parse(json.data.echo.variables ?? '{}')).toEqual({ m: 'via-get' });
   });
 
-  it('GET without a query → 400', async () => {
+  it('GET without a query → 422', async () => {
     const res = await app.request('http://localhost/graphql');
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     const json = (await res.json()) as ErrorResponse;
     expect(json.errors[0]?.message).toBe('query field is required');
   });
@@ -181,6 +181,7 @@ describe('graphqlEcho handler — GraphQL-over-HTTP GET', () => {
     });
     const res = await app.request(`http://localhost/graphql?${params.toString()}`);
     expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('POST');
   });
 
   it('GET refuses a mutation hidden behind a leading comment', async () => {
@@ -209,7 +210,57 @@ describe('graphqlEcho handler — GraphQL-over-HTTP GET', () => {
     const res = await app.request(
       `http://localhost/graphql?${new URLSearchParams({ query: '{ echo(' })}`
     );
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
     expect(((await res.json()) as ErrorResponse).errors[0]?.message).toContain('Syntax Error');
+  });
+});
+
+describe('graphqlEcho handler — media types', () => {
+  const ask = (accept?: string, query = '{ __typename }') =>
+    app.request('http://localhost/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(accept ? { accept } : {}) },
+      body: JSON.stringify({ query }),
+    });
+
+  it.each([
+    [undefined, 'application/graphql-response+json'],
+    ['*/*', 'application/graphql-response+json'],
+    [
+      'application/graphql-response+json, application/json;q=0.9',
+      'application/graphql-response+json',
+    ],
+    ['application/json, application/graphql-response+json;q=0.5', 'application/json'],
+    ['application/json', 'application/json'],
+  ])('Accept %s → %s', async (accept, expected) => {
+    const res = await ask(accept);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(`${expected}; charset=utf-8`);
+  });
+
+  it('marks a request error with the GraphQL media type even for a JSON-only client', async () => {
+    const res = await ask('application/json', '{ nope }');
+    expect(res.status).toBe(422);
+    expect(res.headers.get('content-type')).toContain('application/graphql-response+json');
+  });
+
+  it('Accept text/html → 406', async () => {
+    expect((await ask('text/html')).status).toBe(406);
+  });
+
+  it('PUT → 405 with Allow', async () => {
+    const res = await app.request('http://localhost/graphql', { method: 'PUT' });
+    expect(res.status).toBe(405);
+    expect(res.headers.get('allow')).toBe('GET, POST');
+  });
+
+  it.each([
+    [{ query: '{ __typename }', variables: [7] }, /variables must be an object/],
+    [{ query: 'query A { __typename } query B { __typename }' }, /operation/i],
+    [{ query: 'query Q($m: String!) { echo(message: $m) { message } }' }, /\$m/],
+  ])('%j → 422', async (body, message) => {
+    const res = await gql(body);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as ErrorResponse).errors[0]?.message).toMatch(message);
   });
 });

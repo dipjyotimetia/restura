@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import {
+  localhostOriginValidation,
+  NodeStreamableHTTPServerTransport,
+} from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
@@ -33,6 +36,9 @@ export interface MockMcpLegacySessionServerHandle {
   /** Drop every session transport (simulates the server going away). */
   dropSessions: () => Promise<void>;
 }
+
+/** The spec's DNS-rebinding guard: 403 for a page that is not on this computer. */
+const originAllowed = localhostOriginValidation();
 
 const SERVER_INFO = { name: 'restura-mock-mcp-legacy-session', version: '0.0.1' };
 
@@ -108,9 +114,9 @@ export async function startMockMcpLegacySessionServer(
     void (async () => {
       applyCors(res, {
         methods: 'POST,GET,DELETE,OPTIONS',
-        headers: 'content-type, mcp-session-id, mcp-protocol-version, last-event-id',
         exposeHeaders: 'mcp-session-id',
       });
+      if (!originAllowed(req, res)) return;
       if (handlePreflight(req, res)) return;
       if (!req.url?.startsWith('/mcp')) {
         res.writeHead(404, { 'content-type': 'application/json' });

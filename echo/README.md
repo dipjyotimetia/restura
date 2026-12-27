@@ -12,10 +12,10 @@ The automated suites do **not** depend on it: the `real-*` Playwright specs run 
 | --------------------------- | --------------------- | ----------------------------------------------------------- |
 | `GET /ws`                   | WebSocket             | Plain WebSocket echo (`@hono/cloudflare-workers` upgrade).  |
 | `GET /sse`                  | Server-Sent Events    | Streams a sequence of SSE events.                           |
-| `ALL /graphql`              | GraphQL               | Executable echo schema; POST JSON or GraphQL-over-HTTP GET. |
+| `ALL /graphql`              | GraphQL               | Executable echo schema over [GraphQL over HTTP](https://http-spec.graphql.org/draft/): GET or POST, `application/graphql-response+json` unless the client accepts only `application/json`, and a 4xx for a request error. |
 | `/echo.v1.EchoService/*`    | gRPC, gRPC-Web, Connect | All four call types, with v1 reflection. See below. |
-| `POST /v1/chat/completions` | AI (OpenAI-shaped)    | For AI assistant / AI Lab tests.                            |
-| `POST /v1/messages`         | AI (Anthropic-shaped) | For AI assistant / AI Lab tests.                            |
+| `POST /v1/chat/completions` | AI (OpenAI-shaped)    | For AI assistant / AI Lab tests. Streams with `"stream": true`, else one JSON reply. |
+| `POST /v1/messages`         | AI (Anthropic-shaped) | The same.                                                   |
 | `ALL *`                     | HTTP                  | Catch-all echo: reflects method, headers, query, and body.  |
 
 **Socket.IO is intentionally not hosted here** — its stateful handshake and polling→WebSocket upgrade lifecycle depend on a Node `http.Server` and per-client server state, which don't map cleanly onto Workers. The Socket.IO e2e fixture is a Node server in `e2e/mocks/socketioServer.ts`. For mTLS, Kafka/MQTT brokers and native gRPC without a deploy, see the developer-facing [`echo-local/`](../echo-local/) stack instead.

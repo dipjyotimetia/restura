@@ -1,9 +1,18 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+  timingSafeEqual,
+  verify,
+} from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
-import { bearerToken, writeJson as json } from '../utils/serverHelpers';
+import { bearerToken, isSecure, writeJson as json } from '../utils/serverHelpers';
 import { ntlmProtectedEndpoint } from './ntlmRoute';
-import { verifyOAuth1 } from './oauth1Verify';
+import { rfc3986, verifyOAuth1 } from './oauth1Verify';
 
 /**
  * In-memory mock of an OAuth 2.x authorization server, plus standalone
@@ -42,7 +51,6 @@ interface AuthCode {
   clientId: string;
   redirectUri: string;
   codeChallenge: string;
-  codeChallengeMethod: 'S256' | 'plain';
   scope: string;
   user: string;
   expiresAt: number;
@@ -58,7 +66,11 @@ interface DeviceAuth {
   expiresAt: number;
 }
 
-const HMAC_SECRET = 'restura-mock-jwt-secret';
+/** A fresh RS256 key per process, published at the JWKS endpoint. */
+const { privateKey: JWT_PRIVATE_KEY, publicKey: JWT_PUBLIC_KEY } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+});
+const JWT_KEY_ID = 'restura-mock-1';
 
 /**
  * Test fixtures: the mock authorization server, OAuth client, and AWS
@@ -143,6 +155,11 @@ export function authMetrics(): {
 // Request parsing
 // ---------------------------------------------------------------------------
 
+/** Origin the client dialled. */
+function baseUrl(req: IncomingMessage): string {
+  return `${isSecure(req) ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}`;
+}
+
 function mainContentType(req: IncomingMessage): string {
   return String(req.headers['content-type'] ?? '')
     .split(';')[0]!
@@ -180,7 +197,7 @@ function constantTimeEq(a: string, b: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// JWT (HS256)
+// JWT (RS256)
 // ---------------------------------------------------------------------------
 
 function b64url(input: Buffer | string): string {
@@ -188,11 +205,10 @@ function b64url(input: Buffer | string): string {
 }
 
 function signJwt(payload: Record<string, unknown>): string {
-  const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid: 'restura-mock-1' }));
+  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: JWT_KEY_ID }));
   const claims = b64url(JSON.stringify(payload));
   const signingInput = `${header}.${claims}`;
-  const sig = createHmac('sha256', HMAC_SECRET).update(signingInput).digest();
-  return `${signingInput}.${b64url(sig)}`;
+  return `${signingInput}.${b64url(sign('sha256', Buffer.from(signingInput), JWT_PRIVATE_KEY))}`;
 }
 
 interface JwtVerifyResult {
@@ -205,8 +221,9 @@ function verifyJwt(token: string): JwtVerifyResult {
   const parts = token.split('.');
   if (parts.length !== 3) return { ok: false, reason: 'malformed' };
   const [h, p, s] = parts as [string, string, string];
-  const expected = b64url(createHmac('sha256', HMAC_SECRET).update(`${h}.${p}`).digest());
-  if (!constantTimeEq(s, expected)) return { ok: false, reason: 'bad-signature' };
+  if (!verify('sha256', Buffer.from(`${h}.${p}`), JWT_PUBLIC_KEY, Buffer.from(s, 'base64url'))) {
+    return { ok: false, reason: 'bad-signature' };
+  }
   try {
     const payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as Record<
       string,
@@ -229,12 +246,13 @@ function issueToken(opts: {
   user: string;
   scope: string;
   clientId: string;
+  issuer: string;
   expiresInSec?: number;
 }): IssuedToken {
   pruneExpired();
   const expiresInSec = opts.expiresInSec ?? 3600;
   const accessToken = signJwt({
-    iss: 'restura-mock',
+    iss: opts.issuer,
     sub: opts.user,
     aud: opts.clientId,
     scope: opts.scope,
@@ -332,8 +350,8 @@ function verifySigV4(req: IncomingMessage, body: string): { ok: boolean; reason?
   // Method + canonical URI + canonical query + headers + signed-headers + payload-hash
   const url = new URL(req.url ?? '/', 'http://localhost');
   const canonicalQuery = [...url.searchParams.entries()]
-    .map(([k, v]) => [encodeURIComponent(k), encodeURIComponent(v)] as const)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => [rfc3986(k), rfc3986(v)] as const)
+    .sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0))
     .map(([k, v]) => `${k}=${v}`)
     .join('&');
 
@@ -364,12 +382,10 @@ function verifySigV4(req: IncomingMessage, body: string): { ok: boolean; reason?
 }
 
 // ---------------------------------------------------------------------------
-// Digest auth (RFC 7616, MD5)
+// Digest auth (RFC 7616)
 // ---------------------------------------------------------------------------
 
-function md5(data: string): string {
-  return createHash('md5').update(data).digest('hex');
-}
+type DigestAlgorithm = 'MD5' | 'SHA-256';
 
 function parseDigest(header: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -400,13 +416,14 @@ function issueDigestNonce(): string {
  * Verify a Digest Authorization header the way a real server does: the uri must
  * equal the request target, the realm must be the one issued, the nonce must be
  * one this mock issued, and (the challenge offers qop=auth) qop=auth with nc and
- * cnonce is required.
+ * cnonce is required. A response with another algorithm than the challenge's fails.
  */
 export function verifyDigest(
   req: Pick<IncomingMessage, 'method' | 'url' | 'headers'>,
   expectedUser: string,
   expectedPass: string,
-  isIssuedNonce: (nonce: string) => boolean = (n) => issuedDigestNonces.has(n)
+  isIssuedNonce: (nonce: string) => boolean = (n) => issuedDigestNonces.has(n),
+  algorithm: DigestAlgorithm = 'MD5'
 ): boolean {
   const auth = String(req.headers.authorization ?? '');
   const m = /^Digest\s+(.+)$/.exec(auth);
@@ -418,9 +435,16 @@ export function verifyDigest(
   if (params['uri'] !== req.url) return false;
   if (!isIssuedNonce(params['nonce'])) return false;
   if (params['qop'] !== 'auth' || !params['nc'] || !params['cnonce']) return false;
-  const ha1 = md5(`${expectedUser}:${params['realm']}:${expectedPass}`);
-  const ha2 = md5(`${req.method ?? 'GET'}:${params['uri']}`);
-  const expected = md5(`${ha1}:${params['nonce']}:${params['nc']}:${params['cnonce']}:auth:${ha2}`);
+  if ((params['algorithm'] ?? 'MD5') !== algorithm) return false;
+  const hash = (data: string) =>
+    createHash(algorithm === 'MD5' ? 'md5' : 'sha256')
+      .update(data)
+      .digest('hex');
+  const ha1 = hash(`${expectedUser}:${params['realm']}:${expectedPass}`);
+  const ha2 = hash(`${req.method ?? 'GET'}:${params['uri']}`);
+  const expected = hash(
+    `${ha1}:${params['nonce']}:${params['nc']}:${params['cnonce']}:auth:${ha2}`
+  );
   return constantTimeEq(params['response'] ?? '', expected);
 }
 
@@ -488,6 +512,8 @@ const tokenEndpoint: AuthRoute = {
   method: 'POST',
   test: '/oauth/token',
   handle: ({ req, res, body }) => {
+    res.setHeader('cache-control', 'no-store');
+    const issuer = baseUrl(req);
     const params = parseTokenRequest(req, body);
     const headerCreds = basicCreds(req);
     const clientId = (headerCreds?.user ?? params['client_id'] ?? '').trim();
@@ -503,6 +529,7 @@ const tokenEndpoint: AuthRoute = {
 
     if (!credsOk) {
       state.challengeCount += 1;
+      if (headerCreds) res.setHeader('www-authenticate', 'Basic realm="restura-mock"');
       json(res, 401, { error: 'invalid_client' });
       return;
     }
@@ -512,6 +539,7 @@ const tokenEndpoint: AuthRoute = {
         user: 'service-account',
         scope: params['scope'] ?? 'read',
         clientId,
+        issuer,
         expiresInSec: TOKEN_TTL_SEC,
       });
       json(res, 200, {
@@ -532,6 +560,7 @@ const tokenEndpoint: AuthRoute = {
         user: USER.username,
         scope: params['scope'] ?? 'read',
         clientId,
+        issuer,
         expiresInSec: TOKEN_TTL_SEC,
       });
       json(res, 200, {
@@ -565,14 +594,8 @@ const tokenEndpoint: AuthRoute = {
       }
       // PKCE verification.
       const verifier = params['code_verifier'] ?? '';
-      let challengeOk = false;
-      if (code.codeChallengeMethod === 'plain') {
-        challengeOk = verifier === code.codeChallenge;
-      } else {
-        const computed = createHash('sha256').update(verifier).digest('base64url');
-        challengeOk = computed === code.codeChallenge;
-      }
-      if (!challengeOk) {
+      const computed = createHash('sha256').update(verifier).digest('base64url');
+      if (computed !== code.codeChallenge) {
         json(res, 400, { error: 'invalid_grant', error_description: 'PKCE verifier mismatch' });
         return;
       }
@@ -581,6 +604,7 @@ const tokenEndpoint: AuthRoute = {
         user: code.user,
         scope: code.scope,
         clientId,
+        issuer,
         expiresInSec: TOKEN_TTL_SEC,
       });
       json(res, 200, {
@@ -590,7 +614,7 @@ const tokenEndpoint: AuthRoute = {
         refresh_token: t.refreshToken,
         scope: t.scope,
         id_token: signJwt({
-          iss: 'restura-mock',
+          iss: issuer,
           sub: code.user,
           aud: clientId,
           iat: Math.floor(Date.now() / 1000),
@@ -612,6 +636,7 @@ const tokenEndpoint: AuthRoute = {
         user: existing.user,
         scope: existing.scope,
         clientId,
+        issuer,
         expiresInSec: TOKEN_TTL_SEC,
       });
       json(res, 200, {
@@ -644,6 +669,7 @@ const tokenEndpoint: AuthRoute = {
         user: dc.user ?? USER.username,
         scope: dc.scope,
         clientId,
+        issuer,
         expiresInSec: TOKEN_TTL_SEC,
       });
       json(res, 200, {
@@ -668,9 +694,6 @@ const authorizeEndpoint: AuthRoute = {
     const redirectUri = url.searchParams.get('redirect_uri') ?? '';
     const responseType = url.searchParams.get('response_type') ?? '';
     const codeChallenge = url.searchParams.get('code_challenge') ?? '';
-    const codeChallengeMethod = (url.searchParams.get('code_challenge_method') ?? 'plain') as
-      | 'S256'
-      | 'plain';
     const scope = url.searchParams.get('scope') ?? 'read';
     const stateParam = url.searchParams.get('state') ?? '';
 
@@ -682,8 +705,9 @@ const authorizeEndpoint: AuthRoute = {
       json(res, 400, { error: 'unsupported_response_type' });
       return;
     }
-    if (!codeChallenge) {
-      json(res, 400, { error: 'invalid_request', error_description: 'PKCE required' });
+    // OAuth 2.1 wants S256; a request that names no method means `plain`.
+    if (!codeChallenge || url.searchParams.get('code_challenge_method') !== 'S256') {
+      json(res, 400, { error: 'invalid_request', error_description: 'PKCE with S256 required' });
       return;
     }
     const code = randomBytes(16).toString('base64url');
@@ -692,7 +716,6 @@ const authorizeEndpoint: AuthRoute = {
       clientId,
       redirectUri,
       codeChallenge,
-      codeChallengeMethod,
       scope,
       user: USER.username,
       expiresAt: Date.now() + 60_000,
@@ -729,7 +752,7 @@ const deviceAuthorizationEndpoint: AuthRoute = {
     json(res, 200, {
       device_code: deviceCode,
       user_code: userCode,
-      verification_uri: `${'encrypted' in req.socket ? 'https' : 'http'}://${req.headers.host}/oauth/device_verification`,
+      verification_uri: `${baseUrl(req)}/oauth/device_verification`,
       expires_in: 600,
       interval: 1,
     });
@@ -781,6 +804,12 @@ const introspectEndpoint: AuthRoute = {
   },
 };
 
+/** RFC 6750 §3.1: a token that is no good is named in the challenge. */
+function rejectToken(res: ServerResponse, reason: string | undefined): void {
+  res.setHeader('www-authenticate', 'Bearer realm="restura-mock", error="invalid_token"');
+  json(res, 401, { error: 'invalid_token', reason });
+}
+
 const userinfoEndpoint: AuthRoute = {
   method: 'GET',
   test: '/oauth/userinfo',
@@ -788,16 +817,13 @@ const userinfoEndpoint: AuthRoute = {
     const token = bearerToken(req);
     if (!token) {
       state.challengeCount += 1;
-      res.writeHead(401, {
-        'content-type': 'application/json',
-        'www-authenticate': 'Bearer realm="restura-mock"',
-      });
-      res.end(JSON.stringify({ error: 'unauthorized' }));
+      res.setHeader('www-authenticate', 'Bearer realm="restura-mock"');
+      json(res, 401, { error: 'unauthorized' });
       return;
     }
     const verified = verifyJwt(token);
     if (!verified.ok) {
-      json(res, 401, { error: 'invalid_token', reason: verified.reason });
+      rejectToken(res, verified.reason);
       return;
     }
     const tok = state.tokens.get(token);
@@ -816,19 +842,19 @@ const protectedEndpoint: AuthRoute = {
     const token = bearerToken(req);
     if (!token) {
       state.challengeCount += 1;
-      res.writeHead(401, { 'www-authenticate': 'Bearer realm="restura-mock"' });
-      res.end(JSON.stringify({ error: 'unauthorized' }));
+      res.setHeader('www-authenticate', 'Bearer realm="restura-mock"');
+      json(res, 401, { error: 'unauthorized' });
       return;
     }
     const verified = verifyJwt(token);
     if (!verified.ok) {
-      json(res, 401, { error: 'invalid_token', reason: verified.reason });
+      rejectToken(res, verified.reason);
       return;
     }
     // Revocation check: a refresh deletes the previous token from the store.
     // A signature-valid JWT that's no longer in `state.tokens` has been rotated.
     if (!state.tokens.has(token)) {
-      json(res, 401, { error: 'invalid_token', reason: 'revoked' });
+      rejectToken(res, 'revoked');
       return;
     }
     json(res, 200, { ok: true, sub: verified.payload?.sub });
@@ -867,27 +893,25 @@ const apiKeyQueryEndpoint: AuthRoute = {
   },
 };
 
-// Digest auth (RFC 7616), MD5 algorithm — the realm challenge advertises
-// algorithm=MD5 and `verifyDigest` hashes with MD5 accordingly.
+// Digest auth (RFC 7616): MD5, still what most servers send, or `/SHA-256`.
 const digestEndpoint: AuthRoute = {
   method: 'GET',
-  test: /^\/digest-auth\/([^/]+)\/([^/]+)$/,
+  test: /^\/digest-auth\/([^/]+)\/([^/]+)(?:\/(MD5|SHA-256))?$/,
   handle: ({ req, res, match }) => {
     const user = decodeURIComponent(match![1]!);
     const pass = decodeURIComponent(match![2]!);
-    const authHeader = String(req.headers.authorization ?? '');
-    if (!authHeader.startsWith('Digest ')) {
+    const algorithm = (match![3] ?? 'MD5') as DigestAlgorithm;
+    if (!verifyDigest(req, user, pass, undefined, algorithm)) {
       state.challengeCount += 1;
-      const nonce = issueDigestNonce();
-      res.writeHead(401, {
-        'content-type': 'application/json',
-        'www-authenticate': `Digest realm="${DIGEST_REALM}", qop="auth", algorithm=MD5, nonce="${nonce}", opaque="restura"`,
+      res.setHeader(
+        'www-authenticate',
+        `Digest realm="${DIGEST_REALM}", qop="auth", algorithm=${algorithm}, nonce="${issueDigestNonce()}", opaque="restura"`
+      );
+      const answered = req.headers.authorization?.startsWith('Digest ');
+      json(res, 401, {
+        authenticated: false,
+        ...(answered ? { reason: 'digest verify failed' } : {}),
       });
-      res.end(JSON.stringify({ authenticated: false }));
-      return;
-    }
-    if (!verifyDigest(req, user, pass)) {
-      json(res, 401, { authenticated: false, reason: 'digest verify failed' });
       return;
     }
     json(res, 200, { authenticated: true, user });
@@ -957,20 +981,18 @@ const jwksEndpoint: AuthRoute = {
   method: 'GET',
   test: '/.well-known/jwks.json',
   handle: ({ res }) => {
-    // HS256 keys aren't published via JWKS, but real OPs surface their kid + alg list.
-    json(res, 200, {
-      keys: [{ kty: 'oct', alg: 'HS256', kid: 'restura-mock-1', use: 'sig' }],
-    });
+    const key = JWT_PUBLIC_KEY.export({ format: 'jwk' });
+    json(res, 200, { keys: [{ ...key, alg: 'RS256', kid: JWT_KEY_ID, use: 'sig' }] });
   },
 };
 
 const wellKnownEndpoint: AuthRoute = {
   method: 'GET',
   test: '/.well-known/openid-configuration',
-  handle: ({ res, req, url }) => {
-    const base = `http://${req.headers.host ?? `127.0.0.1:${url.port}`}`;
+  handle: ({ res, req }) => {
+    const base = baseUrl(req);
     json(res, 200, {
-      issuer: 'restura-mock',
+      issuer: base,
       authorization_endpoint: `${base}/oauth/authorize`,
       token_endpoint: `${base}/oauth/token`,
       device_authorization_endpoint: `${base}/oauth/device_authorization`,
@@ -978,6 +1000,8 @@ const wellKnownEndpoint: AuthRoute = {
       userinfo_endpoint: `${base}/oauth/userinfo`,
       jwks_uri: `${base}/.well-known/jwks.json`,
       response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['RS256'],
       grant_types_supported: [
         'authorization_code',
         'client_credentials',
@@ -985,7 +1009,7 @@ const wellKnownEndpoint: AuthRoute = {
         'refresh_token',
         'urn:ietf:params:oauth:grant-type:device_code',
       ],
-      code_challenge_methods_supported: ['S256', 'plain'],
+      code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
     });
   },

@@ -8,7 +8,6 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from 'n
 import { URL } from 'node:url';
 import { deflateRawSync, gzipSync } from 'node:zlib';
 import { createSession, type Session } from 'better-sse';
-import { type DocumentNode, execute, GraphQLError, parse, validate } from 'graphql';
 import {
   applyCors,
   bindLocalhost,
@@ -16,10 +15,11 @@ import {
   handlePreflight,
   isSecure,
   writeJson as json,
-  readBody,
+  readBytes,
 } from '../utils/serverHelpers';
 import { authRoutes, resetAuthState, TEST_AUTH_FIXTURES } from './authRoutes';
 import { getSelfSignedCert } from './cert';
+import { answerGraphQL } from './graphqlHttp';
 import { schema as graphqlSchema } from './graphqlSchema';
 import { largeBodyRoutes } from './largeBodyRoutes';
 
@@ -45,6 +45,8 @@ interface RouteContext {
   res: ServerResponse;
   url: URL;
   body: string;
+  /** The body's bytes, for one that is not text. */
+  raw: Buffer<ArrayBuffer>;
   match: RegExpExecArray | null;
 }
 
@@ -52,6 +54,11 @@ interface Route {
   method: string;
   test: string | RegExp;
   handle: (ctx: RouteContext) => void | Promise<void>;
+}
+
+function openAiChunk(fields: object): string {
+  const chunk = { id: 'e1', object: 'chat.completion.chunk', created: 0, model: 'mock-model' };
+  return `data: ${JSON.stringify({ ...chunk, ...fields })}\n\n`;
 }
 
 const routes: Route[] = [
@@ -218,27 +225,20 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'POST',
+    method: '*',
     test: '/graphql',
-    handle: async ({ res, body }) => {
-      const result = await handleGraphQL(body);
-      json(res, result.status, result.body);
-    },
-  },
-  {
-    // GraphQL-over-HTTP GET: query / variables / operationName as URL params.
-    method: 'GET',
-    test: '/graphql',
-    handle: async ({ res, url }) => {
-      const variables = url.searchParams.get('variables');
-      const result = await handleGraphQL(
-        JSON.stringify({
-          query: url.searchParams.get('query') ?? '',
-          ...(variables ? { variables: JSON.parse(variables) } : {}),
-          operationName: url.searchParams.get('operationName') ?? undefined,
-        })
+    handle: async ({ req, res, url, body }) => {
+      const reply = await answerGraphQL(
+        {
+          method: req.method ?? 'GET',
+          url,
+          header: (name) => req.headers[name]?.toString(),
+          body,
+        },
+        { schema: graphqlSchema, batching: true }
       );
-      json(res, result.status, result.body);
+      res.writeHead(reply.status, reply.headers);
+      res.end(reply.body);
     },
   },
   {
@@ -462,32 +462,32 @@ const routes: Route[] = [
   {
     method: 'POST',
     test: '/upload',
-    handle: ({ res, req, body }) => {
-      const ct = req.headers['content-type'] ?? '';
-      const isMultipart = typeof ct === 'string' && ct.startsWith('multipart/form-data');
-      const boundaryMatch = typeof ct === 'string' ? /boundary=("?)([^";]+)\1/.exec(ct) : null;
-      if (!isMultipart || !boundaryMatch) {
+    handle: async ({ res, req, raw }) => {
+      const type = req.headers['content-type'] ?? '';
+      if (!/^multipart\/form-data\s*;.*boundary=/i.test(type)) {
         json(res, 400, { error: 'expected multipart/form-data' });
         return;
       }
-      const boundary = `--${boundaryMatch[2]}`;
-      const parts = body.split(boundary).filter((p) => p && !p.startsWith('--'));
-      const fields: Array<{ name: string; filename?: string; size: number; preview: string }> = [];
-      for (const part of parts) {
-        const headerEnd = part.indexOf('\r\n\r\n');
-        if (headerEnd === -1) continue;
-        const headerBlock = part.slice(0, headerEnd);
-        const value = part.slice(headerEnd + 4).replace(/\r\n$/, '');
-        const nameMatch = /name="([^"]+)"/.exec(headerBlock);
-        const filenameMatch = /filename="([^"]+)"/.exec(headerBlock);
-        if (!nameMatch) continue;
-        fields.push({
-          name: nameMatch[1]!,
-          ...(filenameMatch ? { filename: filenameMatch[1]! } : {}),
-          size: value.length,
-          preview: value.slice(0, 120),
-        });
+      const form = await new Response(raw, { headers: { 'content-type': type } })
+        .formData()
+        .catch(() => null);
+      if (!form) {
+        json(res, 400, { error: 'malformed multipart body' });
+        return;
       }
+      const fields = await Promise.all(
+        [...form].map(async ([name, value]) => {
+          const bytes = Buffer.from(
+            typeof value === 'string' ? value : new Uint8Array(await value.arrayBuffer())
+          );
+          return {
+            name,
+            ...(typeof value === 'string' ? {} : { filename: value.name }),
+            size: bytes.length,
+            preview: bytes.toString('utf8').slice(0, 120),
+          };
+        })
+      );
       json(res, 200, { fields });
     },
   },
@@ -499,7 +499,11 @@ const routes: Route[] = [
   {
     method: 'GET',
     test: '/v1/models',
-    handle: ({ res }) => json(res, 200, { data: [{ id: 'mock-model', object: 'model' }] }),
+    handle: ({ res }) =>
+      json(res, 200, {
+        object: 'list',
+        data: [{ id: 'mock-model', object: 'model', created: 0, owned_by: 'restura' }],
+      }),
   },
   {
     method: 'POST',
@@ -512,20 +516,17 @@ const routes: Route[] = [
       // an Apply, and a multi-step loop. Plain chats (no matching phrase) still
       // stream "echo: hello", so the existing chat spec is unaffected.
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      const sse = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
-      const role = sse({
-        id: 'e1',
-        choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }],
+      const chunk = (delta: object, finishReason: string | null = null) =>
+        openAiChunk({ choices: [{ index: 0, delta, finish_reason: finishReason }] });
+      const role = chunk({ role: 'assistant', content: '' });
+      // The usage comes last, in a chunk of its own with no choices.
+      const usage = openAiChunk({
+        choices: [],
+        usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
       });
-      const usage = { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 };
 
       const streamText = (content: string) => {
-        for (const c of [
-          role,
-          sse({ id: 'e1', choices: [{ index: 0, delta: { content }, finish_reason: null }] }),
-          sse({ id: 'e1', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage }),
-          'data: [DONE]\n\n',
-        ])
+        for (const c of [role, chunk({ content }), chunk({}, 'stop'), usage, 'data: [DONE]\n\n'])
           res.write(c);
         res.end();
       };
@@ -533,30 +534,18 @@ const routes: Route[] = [
       const streamToolCall = (name: string, args: unknown) => {
         for (const c of [
           role,
-          sse({
-            id: 'e1',
-            choices: [
+          chunk({
+            tool_calls: [
               {
                 index: 0,
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      id: 'call_1',
-                      type: 'function',
-                      function: { name, arguments: JSON.stringify(args) },
-                    },
-                  ],
-                },
-                finish_reason: null,
+                id: 'call_1',
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) },
               },
             ],
           }),
-          sse({
-            id: 'e1',
-            choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
-            usage,
-          }),
+          chunk({}, 'tool_calls'),
+          usage,
           'data: [DONE]\n\n',
         ])
           res.write(c);
@@ -635,7 +624,8 @@ async function handle(
   applyCors(res);
   if (handlePreflight(req, res)) return;
 
-  const body = req.method === 'OPTIONS' ? '' : await readBody(req);
+  const raw = await readBytes(req);
+  const body = raw.toString('utf8');
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   const path = url.pathname;
   recorder.push({
@@ -651,7 +641,7 @@ async function handle(
     json(res, 404, { error: 'not_found', path });
     return;
   }
-  await matched.route.handle({ req, res, url, body, match: matched.match });
+  await matched.route.handle({ req, res, url, body, raw, match: matched.match });
 }
 
 interface SsePushable {
@@ -677,88 +667,6 @@ async function pushSseEvents(
     if (aborted || !session.isConnected) return;
     (session as unknown as SsePushable).push({ n: i }, eventName, String(i));
   }
-}
-
-interface GraphQLBody {
-  query?: string;
-  variables?: Record<string, unknown>;
-  operationName?: string | null;
-}
-
-interface GraphQLPayloadError {
-  message: string;
-  locations?: ReadonlyArray<{ line: number; column: number }>;
-  path?: ReadonlyArray<string | number>;
-  extensions?: Record<string, unknown>;
-}
-
-interface GraphQLPayload {
-  data?: unknown;
-  errors?: GraphQLPayloadError[];
-}
-
-/** Spec-shaped error (§7.1.2): message + locations/path/extensions when present. */
-function formatError(e: GraphQLError): GraphQLPayloadError {
-  return {
-    message: e.message,
-    ...(e.locations ? { locations: e.locations } : {}),
-    ...(e.path ? { path: e.path } : {}),
-    ...(e.extensions ? { extensions: e.extensions } : {}),
-  };
-}
-
-async function executeOne(op: GraphQLBody): Promise<GraphQLPayload> {
-  if (!op.query) {
-    return { errors: [{ message: 'missing `query`' }] };
-  }
-  let document: DocumentNode;
-  try {
-    document = parse(op.query);
-  } catch (err) {
-    return {
-      errors: [
-        err instanceof GraphQLError ? formatError(err) : { message: (err as Error).message },
-      ],
-    };
-  }
-  const validationErrors = validate(graphqlSchema, document);
-  if (validationErrors.length > 0) {
-    return { errors: validationErrors.map(formatError) };
-  }
-  const result = await execute({
-    schema: graphqlSchema,
-    document,
-    variableValues: op.variables,
-    operationName: op.operationName ?? undefined,
-  });
-  return {
-    ...(result.data !== undefined ? { data: result.data } : {}),
-    ...(result.errors
-      ? {
-          errors: result.errors.map(formatError),
-        }
-      : {}),
-  };
-}
-
-async function handleGraphQL(rawBody: string): Promise<{ status: number; body: unknown }> {
-  let parsed: GraphQLBody | GraphQLBody[];
-  try {
-    parsed = JSON.parse(rawBody) as GraphQLBody | GraphQLBody[];
-  } catch {
-    return { status: 400, body: { errors: [{ message: 'invalid JSON' }] } };
-  }
-
-  if (Array.isArray(parsed)) {
-    const results = await Promise.all(parsed.map(executeOne));
-    return { status: 200, body: results };
-  }
-
-  const result = await executeOne(parsed);
-  return {
-    status: parsed.query ? 200 : 400,
-    body: result,
-  };
 }
 
 /** Optional overrides. `port` lets a standalone launcher pin a stable port; the

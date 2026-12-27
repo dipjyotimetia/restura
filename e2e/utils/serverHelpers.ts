@@ -72,10 +72,14 @@ export function closeServer(server: CloseableServer): Promise<void> {
   });
 }
 
-export async function readBody(req: IncomingMessage): Promise<string> {
+export async function readBytes(req: IncomingMessage): Promise<Buffer<ArrayBuffer>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
+}
+
+export async function readBody(req: IncomingMessage): Promise<string> {
+  return (await readBytes(req)).toString('utf8');
 }
 
 export async function readJson<T = unknown>(req: IncomingMessage): Promise<T | null> {
@@ -90,7 +94,6 @@ export async function readJson<T = unknown>(req: IncomingMessage): Promise<T | n
 
 export interface CorsOptions {
   methods?: string;
-  headers?: string;
   exposeHeaders?: string;
 }
 
@@ -100,7 +103,7 @@ export function applyCors(res: ServerResponse, opts: CorsOptions = {}): void {
     'access-control-allow-methods',
     opts.methods ?? 'GET,POST,PUT,DELETE,PATCH,OPTIONS,HEAD'
   );
-  res.setHeader('access-control-allow-headers', opts.headers ?? '*');
+  res.setHeader('access-control-allow-headers', '*');
   if (opts.exposeHeaders) {
     res.setHeader('access-control-expose-headers', opts.exposeHeaders);
   }
@@ -110,7 +113,9 @@ export function handlePreflight(req: IncomingMessage, res: ServerResponse): bool
   // An OPTIONS request is a valid API operation. It is a CORS preflight only
   // when the browser supplies the request-method negotiation header.
   if (req.method !== 'OPTIONS' || !req.headers['access-control-request-method']) return false;
-  res.writeHead(204);
+  // `*` does not cover Authorization, so allow exactly what the page asks for.
+  const requested = req.headers['access-control-request-headers'];
+  res.writeHead(204, requested ? { 'access-control-allow-headers': requested } : {});
   res.end();
   return true;
 }
