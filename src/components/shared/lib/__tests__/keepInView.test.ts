@@ -35,6 +35,11 @@ describe('the scroll position of the strip', () => {
     expect(endRoom({ chips, view: END })).toBe(0);
     expect(endRoom({ chips: [], view: 350 })).toBe(0);
   });
+
+  it('leaves no room when every tab shows and only the rounded width is short', () => {
+    expect(endRoom({ chips, view: END - 0.3 })).toBe(0);
+    expect(endRoom({ chips, view: END - 2 })).toBeGreaterThan(0);
+  });
 });
 
 /** A strip whose tabs are laid out as above, since jsdom lays nothing out. */
