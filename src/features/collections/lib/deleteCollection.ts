@@ -1,5 +1,7 @@
 import { forgetDeletedCollectionSync } from '@/features/sync/forgetDeletedCollection';
+import { removeArazzoBrokerLogins } from '@/features/workflows/lib/arazzoBrokerLogins';
 import { plural } from '@/lib/shared/plural';
+import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -17,10 +19,24 @@ export function collectItemIds(items: CollectionItem[], ids = new Set<string>())
   return ids;
 }
 
+function arazzoDocumentsOf(collectionId: string): ArazzoStoredDocument[] {
+  return useArazzoWorkflowStore
+    .getState()
+    .documents.filter((document) => document.collectionId === collectionId);
+}
+
+/**
+ * Drop the broker passwords and key passphrases stored for these documents. Only
+ * a document with a saved login (desktop) has any.
+ */
+function reapArazzoLogins(documents: readonly ArazzoStoredDocument[]): void {
+  for (const document of documents) void removeArazzoBrokerLogins(document);
+}
+
 /**
  * The body of the "Delete collection?" question: names it and spells out
  * everything `deleteCollectionWithCleanup` takes with it (requests, linked
- * workflows, collection-scoped environments) and what it leaves behind (open tabs, files on disk).
+ * workflows, imported Arazzo files, collection-scoped environments) and what it leaves behind (open tabs, files on disk).
  */
 export function describeCollectionDeletion(collectionId: string): string {
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
@@ -28,6 +44,7 @@ export function describeCollectionDeletion(collectionId: string): string {
   const workflowCount = useWorkflowStore
     .getState()
     .workflows.filter((workflow) => workflow.collectionId === collectionId).length;
+  const arazzoCount = arazzoDocumentsOf(collectionId).length;
   const environmentCount = useEnvironmentStore
     .getState()
     .environments.filter((environment) => environment.collectionId === collectionId).length;
@@ -35,6 +52,7 @@ export function describeCollectionDeletion(collectionId: string): string {
   const taken = [
     plural(countRequests(collection.items), 'request'),
     ...(workflowCount > 0 ? [plural(workflowCount, 'linked workflow')] : []),
+    ...(arazzoCount > 0 ? [plural(arazzoCount, 'imported workflow file')] : []),
     ...(environmentCount > 0 ? [plural(environmentCount, 'environment')] : []),
   ];
   const last = taken.pop();
@@ -89,9 +107,9 @@ function reapBucketSync(collectionId: string): void {
 }
 
 export interface CollectionDeletionUndo {
-  /** Put the collection and its linked workflows back. */
+  /** Put the collection, its workflows and its imported Arazzo files back. */
   restore: () => void;
-  /** The undo window closed: drop the stored preset and bucket credentials for good. */
+  /** The undo window closed: drop the stored preset, broker and bucket credentials for good. */
   finalize: () => void;
 }
 
@@ -101,7 +119,7 @@ export interface CollectionDeletionUndo {
  * inspectable after its source collection is removed.
  *
  * With `undoable`, an in-memory (not file-backed) collection returns an
- * `undo` handle: preset credentials are reaped only on `finalize`, so
+ * `undo` handle: stored credentials are reaped only on `finalize`, so
  * `restore` brings the collection back whole.
  */
 export async function deleteCollectionWithCleanup(
@@ -149,6 +167,8 @@ export async function deleteCollectionWithCleanup(
   }
   requestState.detachTabsFromSavedRequests(itemIds);
   workflowStore.removeWorkflowsByCollectionId(collectionId);
+  const arazzoDocuments = arazzoDocumentsOf(collectionId);
+  useArazzoWorkflowStore.getState().removeDocumentsByCollectionId(collectionId);
   if (fileInfo) fileStore.unregisterFileCollection(collectionId);
   collectionStore.removeCollection(collectionId);
   // Collection-scoped environments would otherwise be orphaned (and a replace
@@ -160,6 +180,7 @@ export async function deleteCollectionWithCleanup(
   if (!options.undoable || fileInfo) {
     // Kafka / MQTT presets: drop their stored credentials too (#984).
     reapBrokerPresetSecrets(collection.items);
+    reapArazzoLogins(arazzoDocuments);
     reapBucketSync(collectionId);
     return { success: true };
   }
@@ -175,6 +196,8 @@ export async function deleteCollectionWithCleanup(
         relinkTabs(tabLinks);
         const { addWorkflow } = useWorkflowStore.getState();
         for (const workflow of workflows) addWorkflow(workflow);
+        const { addDocument } = useArazzoWorkflowStore.getState();
+        for (const document of arazzoDocuments) addDocument(document);
         const envStore = useEnvironmentStore.getState();
         for (const environment of environments) envStore.addEnvironment(environment);
         if (
@@ -188,6 +211,7 @@ export async function deleteCollectionWithCleanup(
         if (settled) return;
         settled = true;
         reapBrokerPresetSecrets(collection.items);
+        reapArazzoLogins(arazzoDocuments);
         reapBucketSync(collectionId);
       },
     },

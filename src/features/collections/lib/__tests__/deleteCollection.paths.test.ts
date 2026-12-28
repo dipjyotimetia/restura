@@ -5,6 +5,8 @@ vi.mock('@/features/sync/forgetDeletedCollection', () => ({
   forgetDeletedCollectionSync: (id: string) => h.forget(id),
 }));
 
+import { brokerSecretHandleId } from '@/lib/shared/broker-secrets';
+import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -201,5 +203,69 @@ describe('deleteCollectionWithCleanup bucket sync', () => {
     useEnvironmentStore.getState().setActiveEnvironment('global');
     result.undo?.restore();
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('global');
+  });
+});
+
+describe('imported Arazzo files of a deleted collection', () => {
+  const file = (id: string, collectionId: string): ArazzoStoredDocument => ({
+    id,
+    collectionId,
+    fileName: `${id}.yaml`,
+    document: { arazzo: '1.0.1' } as unknown as ArazzoStoredDocument['document'],
+    sources: {} as ArazzoStoredDocument['sources'],
+    brokerLogins: { 'events.kafka': { username: 'u', mechanism: 'PLAIN', hasPassword: true } },
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const own = file('own', 'c');
+  const other = file('other', 'c2');
+  const ids = () => useArazzoWorkflowStore.getState().documents.map((d) => d.id);
+  const ownSecrets = ['password', 'tls-passphrase'].map((kind) =>
+    brokerSecretHandleId(`arazzo:own:events.kafka:${kind}`)
+  );
+  const deleteSecret = vi.fn(async (_id: string) => ({ ok: true }));
+  const deletedSecrets = () => deleteSecret.mock.calls.map(([id]) => id).sort();
+
+  beforeEach(() => {
+    deleteSecret.mockClear();
+    useArazzoWorkflowStore.setState({ documents: [own, other] });
+    window.electron = {
+      secrets: { delete: deleteSecret },
+      collections: { unwatchDirectory: async () => ({ success: true }) },
+    } as unknown as typeof window.electron;
+  });
+  afterEach(() => useArazzoWorkflowStore.setState({ documents: [] }));
+
+  it('names them in the question', () => {
+    expect(describeCollectionDeletion('c')).toContain('2 requests and 1 imported workflow file.');
+  });
+
+  it('deletes them with their stored broker secrets, and no other collection’s', async () => {
+    await deleteCollectionWithCleanup('c');
+    expect(ids()).toEqual(['other']);
+    await vi.waitFor(() => expect(deletedSecrets()).toEqual([...ownSecrets].sort()));
+  });
+
+  it('deletes them with a file-backed collection', async () => {
+    useFileCollectionStore.getState().registerFileCollection('c', '/tmp/c');
+    await deleteCollectionWithCleanup('c', { undoable: true });
+    expect(ids()).toEqual(['other']);
+    await vi.waitFor(() => expect(deletedSecrets()).toEqual([...ownSecrets].sort()));
+  });
+
+  it('undo brings them back with their logins and secrets', async () => {
+    const { undo } = await deleteCollectionWithCleanup('c', { undoable: true });
+    expect(ids()).toEqual(['other']);
+    undo?.restore();
+    undo?.finalize();
+    expect(useArazzoWorkflowStore.getState().documents).toEqual([other, own]);
+    expect(deleteSecret).not.toHaveBeenCalled();
+  });
+
+  it('drops the secrets once the undo window closes', async () => {
+    const { undo } = await deleteCollectionWithCleanup('c', { undoable: true });
+    expect(deleteSecret).not.toHaveBeenCalled();
+    undo?.finalize();
+    await vi.waitFor(() => expect(deletedSecrets()).toEqual([...ownSecrets].sort()));
   });
 });
