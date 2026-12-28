@@ -83,12 +83,6 @@ export interface ElectronAppAPI {
       | 'crashDumps'
   ) => Promise<string>;
   getVersion: () => Promise<string>;
-  checkForUpdates: () => Promise<{
-    updateAvailable: boolean;
-    version?: string;
-    message?: string;
-    error?: string;
-  }>;
 }
 
 export interface ElectronShellAPI {
@@ -139,9 +133,6 @@ export interface ElectronUpdaterAPI {
 }
 
 export interface ElectronWindowAPI {
-  minimize: () => void;
-  maximize: () => void;
-  close: () => void;
   openNew: () => Promise<void>;
 }
 

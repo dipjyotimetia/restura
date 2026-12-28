@@ -32,7 +32,7 @@ type GrpcResponseTab = 'body' | 'metadata' | 'trailers' | 'details';
  * anatomy (status row, SubTabBar, tab panels), so switching protocols doesn't
  * reshuffle the response side.
  */
-export function GrpcResponsePanel() {
+function GrpcResponsePanel() {
   // Self-sufficient peer of ResponseViewer: read the active response from the
   // store and narrow it to the gRPC shape here, so the route stays protocol-
   // agnostic. The slot type is the generic ApiResponse union.

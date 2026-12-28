@@ -1,5 +1,5 @@
+import { migrateScriptPmToRs } from '@shared/scripts/script-migrations';
 import { v4 as uuid } from 'uuid';
-import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
 import type { AuthConfig, KeyValue, RequestSettingsOverride, ResponseVariable } from '@/types';
 import type { LostAuth } from './hoppscotch';
 import type { ImportWarning } from './types';

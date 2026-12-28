@@ -9,7 +9,6 @@ import { truncateForPersist as truncate } from '@/lib/shared/utils';
 import type { Response as ApiResponse, BodyType, GrpcMethodType, HttpRequest } from '@/types';
 
 export {
-  CONSOLE_PROTOCOL_ACTIONS,
   diskEntryToHttpRequest,
   entryToCodeForm,
   entryToCodeRequest,

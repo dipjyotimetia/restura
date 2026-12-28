@@ -1,3 +1,4 @@
+import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import { Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,7 +11,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryPoints';
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { useUrlChoice } from '@/hooks/useUrlChoice';
-import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { hideConflict, useConflictOnScreen } from '@/store/lib/folderConflicts';
 import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/store/selectors';

@@ -189,7 +189,6 @@ export const integrationApi: IntegrationApi = {
     openInExplorer: invoke<ElectronAPI['collections']['openInExplorer']>(
       IPC.collection.openInExplorer
     ),
-    getFileInfo: invoke<ElectronAPI['collections']['getFileInfo']>(IPC.collection.getFileInfo),
     onFileChanged: (callback) => subscribe(EVENT.collectionFileChanged, callback),
     setFolderSync: invoke<ElectronAPI['collections']['setFolderSync']>(
       IPC.collection.setFolderSync

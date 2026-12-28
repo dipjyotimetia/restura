@@ -30,5 +30,3 @@ export function CountToggle({ label, count, expanded, onToggle }: CountTogglePro
     </button>
   );
 }
-
-export default CountToggle;

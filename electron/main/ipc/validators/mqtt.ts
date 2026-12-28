@@ -292,6 +292,3 @@ export const MqttDisconnectSchema = z.object({
 export type MqttConnectConfig = z.infer<typeof MqttConnectSchema>;
 export type MqttPublishConfig = z.infer<typeof MqttPublishSchema>;
 export type MqttRequestConfig = z.infer<typeof MqttRequestSchema>;
-export type MqttSubscribeConfig = z.infer<typeof MqttSubscribeSchema>;
-export type MqttUnsubscribeConfig = z.infer<typeof MqttUnsubscribeSchema>;
-export type MqttDisconnectConfig = z.infer<typeof MqttDisconnectSchema>;

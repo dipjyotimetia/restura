@@ -32,7 +32,6 @@ describe('useSocketIOStore guards', () => {
     s.removeSubscribedEvent('x', 'e');
     s.cleanupConnectionForTab('no-tab');
     expect(useSocketIOStore.getState().connections).toBe(before);
-    expect(s.getFilteredEvents('x')).toEqual([]);
     expect(s.getActiveConnection()).toBeNull();
   });
 

@@ -7,7 +7,6 @@ import {
   generateRequestTemplate,
   getCachedEnumSchema,
   getCachedMessageSchema,
-  getFieldTypeDescription,
   validateRequestAgainstSchema,
 } from '../grpcReflection';
 import { messageSchemaCache } from '../reflection/protoParser';
@@ -672,20 +671,6 @@ describe('formatMessageSchemaForDisplay', () => {
 
     const formatted = formatMessageSchemaForDisplay(schema);
     expect(formatted).toBe('message Empty {\n}');
-  });
-});
-
-describe('getFieldTypeDescription', () => {
-  it('should describe all field types', () => {
-    expect(getFieldTypeDescription('TYPE_DOUBLE')).toContain('double');
-    expect(getFieldTypeDescription('TYPE_FLOAT')).toContain('float');
-    expect(getFieldTypeDescription('TYPE_INT64')).toContain('64-bit');
-    expect(getFieldTypeDescription('TYPE_INT32')).toContain('32-bit');
-    expect(getFieldTypeDescription('TYPE_BOOL')).toContain('boolean');
-    expect(getFieldTypeDescription('TYPE_STRING')).toContain('string');
-    expect(getFieldTypeDescription('TYPE_BYTES')).toContain('byte');
-    expect(getFieldTypeDescription('TYPE_MESSAGE')).toContain('message');
-    expect(getFieldTypeDescription('TYPE_ENUM')).toContain('enum');
   });
 });
 

@@ -1,7 +1,7 @@
+import { findAuthPlacement } from '@shared/auth/inheritance';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { findAuthPlacement } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { deleteCollectionItems } from '@/features/collections/lib/deleteItems';
 import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';

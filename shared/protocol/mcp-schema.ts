@@ -35,7 +35,5 @@ export const McpRequestBodySchema = z.object({
   timeout: z.number().int().min(0).max(300_000).optional(),
 });
 
-export type McpRequestBody = z.infer<typeof McpRequestBodySchema>;
-
 // Compile-time guard: a parsed body must be usable as `McpSpec` as-is.
 McpRequestBodySchema satisfies z.ZodType<McpSpec>;

@@ -1,7 +1,6 @@
 import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig } from './auth';
 import type { KeyValue } from './common';
-import type { Response } from './http';
 
 // SSE (Server-Sent Events) Request
 export interface SseRequest {
@@ -23,22 +22,6 @@ export interface SseRequest {
   autoReconnect?: boolean;
   preRequestScript?: string;
   testScript?: string;
-}
-
-// SSE event payload, as parsed from the wire format (app-level shape; distinct
-// from the raw `SseEvent` in @shared/protocol/sse-parser and the
-// `SseEventRecord` UI row in features/sse/store).
-export interface SseEventPayload {
-  id: string;
-  /** Server-supplied event name; defaults to "message" per the SSE spec */
-  event: string;
-  /** Concatenated `data:` lines (LF-joined) */
-  data: string;
-  /** Server-supplied event id, if any */
-  lastEventId?: string;
-  /** Server-supplied retry hint in ms, if any */
-  retry?: number;
-  timestamp: number;
 }
 
 // MCP (Model Context Protocol) types
@@ -180,16 +163,6 @@ export interface McpServerCapabilities {
   /** From `resources/templates/list`; absent when the server has no resources capability. */
   resourceTemplates?: McpResourceTemplateDescriptor[];
   prompts: McpPromptDescriptor[];
-}
-
-/** Result of a single JSON-RPC call */
-export interface McpResponse extends Response {
-  /** The raw JSON-RPC `result` field (parsed) */
-  result?: unknown;
-  /** The raw JSON-RPC `error` field (parsed) */
-  jsonRpcError?: { code: number; message: string; data?: unknown };
-  /** Echoed JSON-RPC method for display */
-  method?: string;
 }
 
 /**

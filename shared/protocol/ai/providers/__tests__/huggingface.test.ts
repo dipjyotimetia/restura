@@ -1,5 +1,5 @@
 import { PROVIDER_ROUTES } from '@shared/protocol/ai/provider-routes';
-import { ALL_PROVIDERS, getProviderModule, huggingfaceModule } from '@shared/protocol/ai/providers';
+import { getProviderModule, huggingfaceModule } from '@shared/protocol/ai/providers';
 import { type ChatRequestSpec, isHuggingFaceProvider } from '@shared/protocol/ai/types';
 import { describe, expect, it } from 'vitest';
 
@@ -72,9 +72,5 @@ describe('huggingface type guard', () => {
     expect(isHuggingFaceProvider('ollama')).toBe(false);
     expect(isHuggingFaceProvider('openrouter')).toBe(false);
     expect(isHuggingFaceProvider('openai-compatible')).toBe(false);
-  });
-
-  it('is included in ALL_PROVIDERS exactly once', () => {
-    expect(ALL_PROVIDERS.filter((p) => p === 'huggingface')).toEqual(['huggingface']);
   });
 });

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { modLabel } from '@/lib/shared/shortcuts';
 import type { HttpMethod } from '@/types';
-import { UrlBar } from '../UrlBar';
+import UrlBar from '../UrlBar';
 
 function renderUrlBar(
   overrides: Partial<{

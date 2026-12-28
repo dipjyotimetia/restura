@@ -1,4 +1,4 @@
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { shapeGraphQLBody } from '@/features/http/lib/graphqlBody';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';

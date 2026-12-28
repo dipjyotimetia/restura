@@ -7,12 +7,14 @@ vi.mock('electron', () => ({
 }));
 
 import {
-  createClientCredentialsTokenProvider,
-  createGuardedTokenFetch,
   createRefreshingTokenProvider,
   type ExpiringToken,
   refreshLeadMs,
   TOKEN_REFRESH_SKEW_MS,
+} from '@shared/protocol/kafka-sasl-token';
+import {
+  createClientCredentialsTokenProvider,
+  createGuardedTokenFetch,
   TOKEN_RESPONSE_MAX_BYTES,
 } from '../handlers/kafka/sasl-oauth';
 

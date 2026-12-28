@@ -150,22 +150,9 @@ export const POSTMAN_VARIABLES = Object.keys(HELPERS)
 
 const PATTERN = /\{\{\s*\$([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}/g;
 
-const unknownDynamicVarCounts = new Map<string, number>();
-
 export function applyDynamicVariables(text: string): string {
   return text.replace(PATTERN, (match, name: string) => {
     const generator = Object.hasOwn(HELPERS, name) ? HELPERS[name] : undefined;
-    if (generator) return generator();
-    unknownDynamicVarCounts.set(name, (unknownDynamicVarCounts.get(name) ?? 0) + 1);
-    return match;
+    return generator ? generator() : match;
   });
-}
-
-export function getAndResetUnknownDynamicVarCounts(): Array<{ name: string; count: number }> {
-  const out = Array.from(unknownDynamicVarCounts.entries()).map(([name, count]) => ({
-    name,
-    count,
-  }));
-  unknownDynamicVarCounts.clear();
-  return out;
 }

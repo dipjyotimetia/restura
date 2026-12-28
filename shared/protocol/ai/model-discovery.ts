@@ -2,10 +2,8 @@ import { enrichFromCatalog } from './model-catalog-enrich';
 import { listBedrockModels } from './model-discovery-bedrock';
 import { type DiscoverArgs, fetchJson } from './model-discovery-http';
 import { resolveBaseUrl } from './provider-routes';
-import { isLocalProvider } from './types';
 
 export type { DiscoverArgs } from './model-discovery-http';
-export { MODEL_DISCOVERY_TIMEOUT_MS } from './model-discovery-http';
 
 export interface DiscoveredModel {
   id: string;
@@ -498,9 +496,6 @@ function dedupeSort(models: DiscoveredModel[]): DiscoveredModel[] {
     return ax.localeCompare(bx);
   });
 }
-
-/** Re-exported for callers deciding whether to apply the localhost carve-out. */
-export { isLocalProvider };
 
 interface GeminiModelWire {
   name?: string;

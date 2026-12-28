@@ -38,7 +38,6 @@ import {
   isSyncBlobExistsError,
   type SyncFileConflict,
   SyncIntegrityError,
-  type SyncResolution,
   type SyncResolutions,
 } from './engine-types';
 import { prepareCollectionForSync } from './prepare-collection';
@@ -52,7 +51,7 @@ import {
   type SyncObjectMeta,
 } from './types';
 
-export { type SyncFileConflict, SyncIntegrityError, type SyncResolution, type SyncResolutions };
+export { type SyncFileConflict, SyncIntegrityError, type SyncResolutions };
 
 /** Last synced content per layout path: the 3-way merge base. */
 export type SyncBase = Record<string, { sha256: string; content: string }>;

@@ -15,22 +15,22 @@
  * all and are reported back as `unapplied` instead of being sent literally.
  */
 
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { escapeRegExp } from '@shared/text/escape-reg-exp';
 import { toast } from 'sonner';
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
 import { withNewestToken } from '@/features/auth/lib/loginSessions';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
 import { expiringLogin } from '@/lib/shared/connectLogin';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import type { AuthConfig, HttpRequest } from '@/types';

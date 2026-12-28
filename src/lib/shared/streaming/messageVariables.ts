@@ -23,6 +23,7 @@
  */
 
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { applyDynamicVariables } from '@shared/variables/dynamic';
 import {
   encodeForJsonContext,
   newJsonStringState,
@@ -30,7 +31,6 @@ import {
 } from '@shared/variables/json-string-scan';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
-import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { findVariableTokens, isPlainVariableName } from '@/lib/shared/variableTokens';
 
 export const SECRET_MASK = '••••••';

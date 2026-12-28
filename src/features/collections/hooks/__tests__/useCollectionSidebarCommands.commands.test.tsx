@@ -52,7 +52,7 @@ vi.mock('@/features/collections/lib/exporters', () => ({
   exportToOpenCollection: m.exportToOpenCollection,
   getCollectionExportWarnings: m.getCollectionExportWarnings,
 }));
-vi.mock('@/lib/shared/collection-secret-redaction', () => ({
+vi.mock('@shared/secrets/collection-redaction', () => ({
   countCollectionInlineSecrets: m.countSecrets,
 }));
 vi.mock('@/lib/shared/file-utils', () => ({ downloadBlob: m.downloadBlob }));

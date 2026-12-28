@@ -1,7 +1,7 @@
+import { internalToOC } from '@shared/opencollection';
 import { describe, expect, it } from 'vitest';
-import { internalToOC } from '@/lib/opencollection';
 import { buildHarImportCollections, parseHarImport } from '../importers/har';
-import { summarizeWarnings } from '../importers/types';
+import { describeImportWarning, type ImportWarning } from '../importers/types';
 
 const HAR = JSON.stringify({
   log: {
@@ -506,17 +506,19 @@ describe('HAR importer', () => {
   });
 
   it('summarizes every HAR conversion warning for non-UI consumers', () => {
-    const summaries = summarizeWarnings([
-      { kind: 'har-cookies-discarded', requestName: 'cookies' },
-      { kind: 'har-redirect', requestName: 'redirect', status: 301 },
-      { kind: 'har-response-discarded', requestName: 'response' },
-      { kind: 'har-entry-discarded', entry: 'Entry 1', reason: 'missing URL' },
-      { kind: 'har-field-discarded', requestName: 'field', field: 'bad header' },
-      { kind: 'har-lossy-body', requestName: 'body', detail: 'base64 body retained as text' },
-    ]);
+    const summaries = (
+      [
+        { kind: 'har-cookies-discarded', requestName: 'cookies' },
+        { kind: 'har-redirect', requestName: 'redirect', status: 301 },
+        { kind: 'har-response-discarded', requestName: 'response' },
+        { kind: 'har-entry-discarded', entry: 'Entry 1', reason: 'missing URL' },
+        { kind: 'har-field-discarded', requestName: 'field', field: 'bad header' },
+        { kind: 'har-lossy-body', requestName: 'body', detail: 'base64 body retained as text' },
+      ] satisfies ImportWarning[]
+    ).map(describeImportWarning);
 
     expect(summaries).toHaveLength(6);
-    expect(summaries.map((summary) => summary.sample)).toEqual(
+    expect(summaries).toEqual(
       expect.arrayContaining([
         'Cookies were discarded from "cookies"',
         'Redirect (301) captured for "redirect"',

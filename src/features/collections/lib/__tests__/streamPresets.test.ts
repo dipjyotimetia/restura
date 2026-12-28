@@ -1,3 +1,4 @@
+import { collectionSchema } from '@shared/schemas/app';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { protocolLabel } from '@/components/ui/spatial';
 import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
@@ -8,7 +9,6 @@ import {
   setSocketIoComposerDraft,
   setWebSocketComposerDraft,
 } from '@/lib/shared/streaming/composerDrafts';
-import { collectionSchema } from '@/lib/shared/validations';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { Collection, CollectionItem, SocketIoRequest, WebSocketRequest } from '@/types';

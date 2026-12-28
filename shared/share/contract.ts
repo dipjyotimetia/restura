@@ -2,7 +2,6 @@
  * Wire contract and size caps for share links (ADR 0047 phase 3). No heavy
  * imports: the Worker's share store depends on this file alone.
  */
-import type { EncryptedEnvelopeV1 } from '../sync/crypto';
 
 /** Ciphertext cap (raw bytes). Base64url-encoded it is ~1.4 MB of JSON. */
 export const MAX_SHARE_CIPHERTEXT_BYTES = 1024 * 1024;
@@ -31,11 +30,6 @@ export const SHARE_ERROR_STATUS: Record<ShareErrorBodyCode, 404 | 410 | 501> = {
   expired: 410,
   'not-enabled': 501,
 };
-
-export interface ShareCreateRequest {
-  envelope: EncryptedEnvelopeV1;
-  ttl: ShareTtl;
-}
 
 export interface ShareCreateResponse {
   id: string;

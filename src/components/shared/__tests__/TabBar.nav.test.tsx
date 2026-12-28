@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
-import { moveTab, TabBar } from '../TabBar';
+import { moveTab, TabStrip } from '../TabBar';
 
 const platform = vi.hoisted(() => ({ electron: true }));
 vi.mock('@/lib/shared/platform', async (importOriginal) => {
@@ -33,7 +33,7 @@ describe('TabBar new-request button', () => {
 
   it('asks for the protocol instead of opening an HTTP request', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
     await user.click(screen.getByRole('button', { name: 'New request' }));
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(useRequestStore.getState().tabs).toHaveLength(0);
@@ -43,7 +43,7 @@ describe('TabBar new-request button', () => {
 
   it('drops its tooltip while the picker is open', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
     const plus = screen.getByRole('button', { name: 'New request' });
     await user.hover(plus);
     expect(await screen.findByRole('tooltip')).toBeInTheDocument();
@@ -56,7 +56,7 @@ describe('TabBar new-request button', () => {
   it('lists every protocol in order', async () => {
     const user = userEvent.setup();
     const onChangeMode = vi.fn();
-    render(<TabBar onChangeMode={onChangeMode} />);
+    render(<TabStrip onChangeMode={onChangeMode} />);
     await user.click(screen.getByRole('button', { name: 'New request' }));
     expect(
       screen.getAllByRole('menuitem').map((el) => el.getAttribute('aria-label'))
@@ -85,7 +85,7 @@ describe('TabBar keyboard reordering', () => {
   });
 
   it('opens the focused tab with Enter and leaves Ctrl/Cmd+Enter to Send', () => {
-    render(<TabBar />);
+    render(<TabStrip />);
     const first = screen.getByRole('tab', { name: /^A/ });
     // fireEvent returns false when a handler took the key.
     expect(fireEvent.keyDown(first, { key: 'Enter', ctrlKey: true })).toBe(true);
@@ -96,7 +96,7 @@ describe('TabBar keyboard reordering', () => {
 
   it('moves a tab left and right from the context menu', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^B/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Move left' }));
     expect(tabNames()).toEqual(['B', 'A', 'C']);
@@ -127,7 +127,7 @@ describe('TabBar tablist key handling', () => {
   });
 
   it('does not close or switch tabs on keys typed in the rename input', () => {
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.doubleClick(screen.getByText('B'));
     const input = screen.getByRole('textbox', { name: 'Rename request' });
     fireEvent.keyDown(input, { key: 'Delete' });
@@ -137,7 +137,7 @@ describe('TabBar tablist key handling', () => {
   });
 
   it('still closes the active tab on Delete from a tab chip', () => {
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.keyDown(screen.getByRole('tab', { name: /^B/ }), { key: 'Delete' });
     expect(tabNames()).toEqual(['A']);
   });

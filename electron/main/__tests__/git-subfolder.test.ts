@@ -11,7 +11,6 @@ import {
   gitPullFastForward,
   gitStatus,
   gitUnstageFiles,
-  setGitDirectoryAllowlist,
 } from '../handlers/git-handler';
 import {
   gitAbortMerge,
@@ -19,7 +18,7 @@ import {
   gitMergeState,
   gitStartMerge,
 } from '../handlers/git-merge-handler';
-import { withGitLock } from '../handlers/git-runtime';
+import { setGitDirectoryAllowlist, withGitLock } from '../handlers/git-runtime';
 
 let gitAvailable = true;
 try {

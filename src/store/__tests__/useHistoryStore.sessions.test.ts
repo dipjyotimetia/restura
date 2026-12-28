@@ -186,8 +186,6 @@ describe('history: streaming-session entries (#904)', () => {
     const { history } = useHistoryStore.getState();
     expect(history.map((h) => h.request.type)).toEqual(['kafka', 'websocket']);
     expect(useHistoryStore.getState().getHttpHistory()).toEqual([]);
-    expect(useHistoryStore.getState().getGrpcHistory()).toEqual([]);
-    expect(useHistoryStore.getState().getRecentGrpcMethods()).toEqual([]);
   });
 
   it('drops a malformed session summary instead of storing it', () => {

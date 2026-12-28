@@ -36,5 +36,4 @@ export const KafkaSeekConsumerSchema = KafkaTopicPartitionSchema.extend({
   ]),
 });
 
-export type KafkaPartitionControlConfig = z.infer<typeof KafkaPartitionControlSchema>;
 export type KafkaSeekConsumerConfig = z.infer<typeof KafkaSeekConsumerSchema>;

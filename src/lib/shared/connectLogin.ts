@@ -1,8 +1,8 @@
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { toast } from 'sonner';
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { shouldRefreshOAuth2 } from '@/features/auth/lib/loginSessions';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import type { TokenHome } from '@/features/auth/lib/saveIssuedToken';
 import { refreshForSend } from '@/features/auth/lib/tokenRefresh';

@@ -1,23 +1,11 @@
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/shared/utils';
 
-export interface CodeEditorFrameProps extends ComponentProps<'div'> {
-  gutter?: boolean;
-  lineCount?: number;
-}
-
 /**
  * Frame that gives any code surface (textarea, monaco wrapper, syntax-highlighted
- * `<pre>`) the Spatial Depth look: dark `code` background, mono 11.5 type, optional
- * 40px line-number gutter. Children render to the right of the gutter.
+ * `<pre>`) the Spatial Depth look: `code` background and mono 12 type.
  */
-export const CodeEditorFrame = ({
-  gutter = true,
-  lineCount = 0,
-  className,
-  children,
-  ...props
-}: CodeEditorFrameProps) => {
+export const CodeEditorFrame = ({ className, children, ...props }: ComponentProps<'div'>) => {
   return (
     <div
       className={cn(
@@ -28,19 +16,6 @@ export const CodeEditorFrame = ({
       {...props}
     >
       <div className="flex h-full min-h-[120px]">
-        {gutter && (
-          <div
-            aria-hidden="true"
-            className="shrink-0 w-10 py-2 pr-2 text-right text-sp-dim text-sp-11-5 select-none border-r border-sp-line"
-            style={{ background: 'var(--sp-surface-lo)' }}
-          >
-            {Array.from({ length: Math.max(lineCount, 1) }).map((_, i) => (
-              <div key={i} style={{ lineHeight: '18px' }}>
-                {i + 1}
-              </div>
-            ))}
-          </div>
-        )}
         <div className="flex-1 overflow-auto py-2 px-3">{children}</div>
       </div>
     </div>

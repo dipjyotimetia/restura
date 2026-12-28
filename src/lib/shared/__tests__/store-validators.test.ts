@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, Environment, GrpcRequest, HttpRequest } from '@/types';
 import {
-  isValidUrl,
   validateCollection,
   validateEnvironment,
   validatePersistedSettings,
@@ -584,24 +583,6 @@ describe('store-validators', () => {
       };
 
       expect(() => validateCollection(invalidCollection)).toThrow('Collection validation failed');
-    });
-  });
-
-  describe('isValidUrl', () => {
-    it('should return true for valid URLs', () => {
-      expect(isValidUrl('https://api.example.com')).toBe(true);
-      expect(isValidUrl('http://localhost:3000')).toBe(true);
-      expect(isValidUrl('https://api.example.com/users?id=1')).toBe(true);
-    });
-
-    it('should return false for invalid URLs', () => {
-      expect(isValidUrl('')).toBe(false);
-      expect(isValidUrl('not-a-url')).toBe(false);
-    });
-
-    it('should allow URLs with environment variables', () => {
-      expect(isValidUrl('{{baseUrl}}/users')).toBe(true);
-      expect(isValidUrl('https://{{domain}}/api')).toBe(true);
     });
   });
 

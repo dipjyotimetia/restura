@@ -1,3 +1,4 @@
+import { POSTMAN_VARIABLES } from '@shared/variables/dynamic';
 import type * as React from 'react';
 import { useRef, useState } from 'react';
 import {
@@ -11,7 +12,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { useVariableDetails, type VariableScope } from '@/hooks/useVariableStatus';
-import { POSTMAN_VARIABLES } from '@/lib/shared/dynamicVariables';
 import { isImeComposing } from '@/lib/shared/ime';
 import { variableSourceLabel } from '@/lib/shared/variableScopes';
 

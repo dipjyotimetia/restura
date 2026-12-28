@@ -25,9 +25,9 @@ import {
   freezePersistence,
   importDexieData,
   inspectDexieBackup,
-  readPersistedItem,
   unfreezePersistence,
 } from '@/lib/shared/dexie-storage';
+import { readPersistedItem } from '../hydrationGate';
 import { STORAGE_QUARANTINE_EVENT } from '../storageEvents';
 
 const NAME = 'history-storage';

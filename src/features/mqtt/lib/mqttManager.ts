@@ -43,7 +43,7 @@ type SecretVariables = MqttConnectIpc['secretVariables'];
 type ReceivedInput = Omit<MqttMessage, 'id' | 'timestamp'> & { timestamp?: number };
 
 // Secret keys live in a light module so collection presets don't load this one.
-export { MQTT_SECRET_LABELS, type MqttSecretField, mqttSecretKey };
+export { MQTT_SECRET_LABELS, mqttSecretKey };
 
 /**
  * The IPC form of a stored secret field: a handle reference for a

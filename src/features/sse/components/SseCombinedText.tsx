@@ -1,7 +1,7 @@
 import { Floater } from '@/components/ui/spatial';
 
 /** The text a token-by-token stream has sent so far, in one piece beside the log. */
-export function SseCombinedText({ text }: { text: string }) {
+function SseCombinedText({ text }: { text: string }) {
   return (
     <Floater
       role="region"

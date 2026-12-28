@@ -74,9 +74,6 @@ export interface ElectronCollectionsAPI {
   selectDirectory: () => Promise<{ canceled: boolean; filePaths?: string[] }>;
   /** Open a collection's folder, or show one file of it in its folder. */
   openInExplorer: (path: string) => Promise<{ success: boolean; error?: string }>;
-  getFileInfo: (
-    filePath: string
-  ) => Promise<{ exists: boolean; lastModified?: number; size?: number; error?: string }>;
   onFileChanged: (callback: (event: FileChangedEvent) => void) => () => void;
   /**
    * Collection sync gate (ADR 0047): tell main the user's opt-in

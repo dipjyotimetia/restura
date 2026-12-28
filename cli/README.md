@@ -289,7 +289,7 @@ Postman-compatible `{{$random*}}` / `{{$timestamp}}` helpers are expanded after 
 | `{{$randomFirstName}}` | `Olivia`                    |
 | `{{$randomIP}}`        | `192.0.2.4`                 |
 
-Full list in `src/lib/shared/dynamicVariables.ts`.
+Full list in `shared/variables/dynamic.ts`.
 
 ## Data-driven runs
 

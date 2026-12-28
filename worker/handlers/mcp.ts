@@ -346,5 +346,3 @@ export function createMcpHandler(nodeFetch?: NodeGuardedFetch) {
     }
   };
 }
-
-export const mcp = createMcpHandler();

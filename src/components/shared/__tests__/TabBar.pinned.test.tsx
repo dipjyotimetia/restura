@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
-import { TabBar } from '../TabBar';
+import { TabStrip } from '../TabBar';
 
 const makeHttp = (name: string): HttpRequest => ({
   id: `r-${name}`,
@@ -27,7 +27,7 @@ describe('TabBar pinned tabs', () => {
 
   it('pins from the context menu: moves first, shows the pin, hides the close button', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^C/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Pin tab' }));
 
@@ -41,7 +41,7 @@ describe('TabBar pinned tabs', () => {
   it('keeps pinned tabs through Close all and can unpin', async () => {
     const user = userEvent.setup();
     useRequestStore.getState().togglePinTab(useRequestStore.getState().tabs[0]!.id);
-    render(<TabBar />);
+    render(<TabStrip />);
 
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^B/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Close all' }));
@@ -57,7 +57,7 @@ describe('TabBar pinned tabs', () => {
     const { tabs, togglePinTab } = useRequestStore.getState();
     togglePinTab(tabs[0]!.id);
     togglePinTab(tabs[1]!.id);
-    render(<TabBar />);
+    render(<TabStrip />);
 
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^C/ }));
     expect(await screen.findByRole('menuitem', { name: 'Close others' })).toHaveAttribute(
@@ -71,7 +71,7 @@ describe('TabBar pinned tabs', () => {
 
   it('disables Close all when every tab is pinned', async () => {
     for (const t of useRequestStore.getState().tabs) useRequestStore.getState().togglePinTab(t.id);
-    render(<TabBar />);
+    render(<TabStrip />);
 
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'A, pinned' }));
     expect(await screen.findByRole('menuitem', { name: 'Close all' })).toHaveAttribute(
@@ -82,7 +82,7 @@ describe('TabBar pinned tabs', () => {
 
   it('does not offer to move a tab across the pinned boundary', async () => {
     useRequestStore.getState().togglePinTab(useRequestStore.getState().tabs[0]!.id);
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^B/ }));
     expect(await screen.findByRole('menuitem', { name: 'Move left' })).toHaveAttribute(
       'aria-disabled',

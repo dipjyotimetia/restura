@@ -18,15 +18,17 @@
  * with `protocol.ts`): the proxied fetch on web, the `sse:connect` IPC channel
  * on desktop, so the SSRF / header / auth pipeline is the interactive client's.
  */
+
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   SSE_RUN_DEFAULT_DURATION_MS,
   sseEventFilter,
   sseEventName,
   streamScriptFields,
 } from '@shared/protocol/sse-run';
+import type { ParsedSseEvent } from '@shared/protocol/sse-stream-reader';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { v4 as uuidv4 } from 'uuid';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import type { ProtocolStreamHandle, RunContext } from '@/features/registry/types';
 import {
   type PmRunContextOptions,
@@ -38,7 +40,6 @@ import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.r
 import { injectString } from '@/features/workflows/lib/variableHelpers';
 import type { Response as ApiResponse, Request, SseRequest } from '@/types';
 import { injectSseVariables } from '../protocolMeta';
-import type { ParsedSseEvent } from './sseParser';
 
 /** `protocolOptions` key: capture window in ms (the CLI's `--sse-duration`). */
 export const SSE_DURATION_OPTION = 'sseDurationMs';

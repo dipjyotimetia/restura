@@ -34,7 +34,7 @@ async function folderDisplayName(dir: string): Promise<string> {
 
 /**
  * Walk an OpenCollection directory and return its runnable requests. Mirrors
- * `src/lib/opencollection/fs-reader.ts` skip/sort rules so the discovered set
+ * `shared/opencollection/node/fs-reader.ts` skip/sort rules so the discovered set
  * and ordering match what the CLI loads. Returns `[]` if the directory has no
  * `opencollection.{yml,yaml}` root.
  */

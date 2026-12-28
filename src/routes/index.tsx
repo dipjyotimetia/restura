@@ -11,9 +11,8 @@ import {
 } from '@/components/shared/EnvironmentQuickSwitch';
 import { SaveToCollectionDialog } from '@/components/shared/LazySaveToCollectionDialog';
 import { openBlankTab } from '@/components/shared/lib/openBlankTab';
-import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
-import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabStrip } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
 import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
 import { useAiChatStore } from '@/features/ai/store';
@@ -24,6 +23,7 @@ import { useRevealCollection } from '@/features/collections/lib/treeEvents';
 import { CookieManagerHost } from '@/features/http/components/CookieManager/CookieManagerHost';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
+import type { SectionId } from '@/features/settings/SettingsDrawer';
 import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
 import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
@@ -62,7 +62,7 @@ const CommandPalette = lazyComponent(
   <CommandPaletteSkeleton />
 );
 const SettingsDrawer = lazyComponent(
-  () => import('@/components/shared/SettingsDrawer'),
+  () => import('@/features/settings/SettingsDrawer'),
   <LazyDialogFallback label="Loading settings…" />
 );
 const EnvironmentManager = lazyComponent(
@@ -420,7 +420,7 @@ export default function Home() {
               className="flex flex-1 flex-col min-h-0 overflow-hidden focus:outline-none"
             >
               <div className="flex shrink-0 items-center gap-2 px-pane py-0.5">
-                <TabBar
+                <TabStrip
                   onSaveToCollection={setSaveDialogTabId}
                   onChangeMode={handleRequestModeChange}
                 />

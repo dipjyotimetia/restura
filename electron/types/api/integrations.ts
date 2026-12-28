@@ -12,23 +12,6 @@ import type { ProxyAuthScheme, ProxyType } from '@shared/types/security';
 import type { ElectronAiLabBatchAPI } from './ai-lab-batch';
 import type { ProtocolSecretValue } from './protocols';
 
-export interface ElectronNotificationAPI {
-  isSupported: () => Promise<boolean>;
-  show: (options: {
-    title: string;
-    body: string;
-    silent?: boolean;
-    urgency?: 'normal' | 'critical' | 'low';
-  }) => Promise<{ success: boolean }>;
-  requestComplete: (data: {
-    status: number;
-    time: number;
-    url: string;
-  }) => Promise<{ success: boolean }>;
-  updateAvailable: (version: string) => Promise<{ success: boolean }>;
-  error: (message: string) => Promise<{ success: boolean }>;
-}
-
 export interface ElectronStoreAPI {
   get: (key: string) => Promise<string | undefined>;
   set: (key: string, value: string) => Promise<void>;

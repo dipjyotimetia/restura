@@ -28,12 +28,6 @@ export interface ArazzoCriterion {
   [extension: string]: unknown;
 }
 
-export interface ArazzoSelector {
-  context: string;
-  selector: string;
-  type: ArazzoExpressionType;
-}
-
 export interface ArazzoParameter {
   name: string;
   in?: 'path' | 'query' | 'querystring' | 'header' | 'cookie' | string;
@@ -199,10 +193,6 @@ export function parseArazzoDocument(source: string): ArazzoDocument {
     throw new Error('Not an Arazzo description: the top-level `arazzo` version field is missing.');
   }
   return parsed as ArazzoDocument;
-}
-
-export function cloneArazzoDocument<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /** Serialises the stored document unchanged; comments and YAML anchors are not kept. */

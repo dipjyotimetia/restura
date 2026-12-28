@@ -115,17 +115,9 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m = require('./request-logger') as typeof import('./request-logger');
       m.registerRequestLoggerIPC();
     }),
-    feature('window-controls', () => {
-      const m = require('./window-controls') as typeof import('./window-controls');
-      m.registerWindowControlsIPC(getMainWindow);
-    }),
     feature('new-window', () => {
       const m = require('../window-manager') as typeof import('../window-manager');
       m.registerNewWindowIPC(isDev);
-    }),
-    feature('notifications', () => {
-      const m = require('../notifications') as typeof import('../notifications');
-      m.registerNotificationIPC(getMainWindow, isDev);
     }),
     // Before the sync features it gates: the renderer pushes it at startup.
     feature('collection-sync-gate', () => {
@@ -175,7 +167,9 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const collections =
         require('../storage/collection-manager') as typeof import('../storage/collection-manager');
       const git = require('../handlers/git-handler') as typeof import('../handlers/git-handler');
-      git.setGitDirectoryAllowlist(collections.isRegisteredCollectionDirectory);
+      const runtime =
+        require('../handlers/git-runtime') as typeof import('../handlers/git-runtime');
+      runtime.setGitDirectoryAllowlist(collections.isRegisteredCollectionDirectory);
       git.registerGitHandlerIPC();
     }),
     feature('s3-sync', () => {

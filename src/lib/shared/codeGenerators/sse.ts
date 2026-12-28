@@ -82,5 +82,3 @@ export const sseCodeGenerators = {
   fetchStream: { name: 'JavaScript (fetch + stream)', generate: generateFetchStream },
   curl: { name: 'cURL', generate: generateCurl },
 };
-
-export type SseCodeGeneratorType = keyof typeof sseCodeGenerators;

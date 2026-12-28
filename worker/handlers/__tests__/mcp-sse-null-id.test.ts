@@ -2,10 +2,10 @@
 
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mcp } from '../mcp';
+import { createMcpHandler } from '../mcp';
 
 const app = new Hono<{ Bindings: { ENVIRONMENT?: string } }>();
-app.post('/mcp', mcp);
+app.post('/mcp', createMcpHandler());
 
 afterEach(() => {
   vi.unstubAllGlobals();

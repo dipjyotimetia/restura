@@ -7,9 +7,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem, HttpRequest } from '@/types';
 import {
   importHoppscotchCollection,
-  importHoppscotchEnvironment,
   importHoppscotchEnvironmentDetailed,
-  isHoppscotchCollection,
   isHoppscotchEnvironment,
 } from '../importers/hoppscotch';
 import { validateImportedCollection } from '../importers/validateImported';
@@ -152,7 +150,9 @@ describe('importHoppscotchCollection', () => {
       ],
     };
 
-    const result = importHoppscotchEnvironment(env, { keepSecretValues: true });
+    const result = importHoppscotchEnvironmentDetailed(env, {
+      keepSecretValues: true,
+    }).environment;
     expect(result.name).toBe('Production');
     expect(result.variables).toHaveLength(2);
     const apiHost = result.variables.find((v) => v.key === 'API_HOST');
@@ -327,24 +327,7 @@ describe('importHoppscotchCollection', () => {
   });
 });
 
-describe('isHoppscotchCollection / isHoppscotchEnvironment', () => {
-  it('detects a valid collection', () => {
-    expect(
-      isHoppscotchCollection({
-        v: 12,
-        name: 'Test',
-        folders: [],
-        requests: [],
-      })
-    ).toBe(true);
-  });
-
-  it('rejects non-collection input', () => {
-    expect(isHoppscotchCollection({ random: 'thing' })).toBe(false);
-    expect(isHoppscotchCollection(null)).toBe(false);
-    expect(isHoppscotchCollection(undefined)).toBe(false);
-  });
-
+describe('isHoppscotchEnvironment', () => {
   it('detects a valid environment', () => {
     expect(
       isHoppscotchEnvironment({
@@ -514,8 +497,7 @@ describe('Hoppscotch round-2 regressions', () => {
     return item.request;
   }
 
-  it('detects and imports a top-level array export, one folder per collection (I6)', () => {
-    expect(isHoppscotchCollection(exportAll)).toBe(true);
+  it('imports a top-level array export, one folder per collection (I6)', () => {
     const { collection } = importHoppscotchCollection(exportAll);
     expect(collection.items.map((i) => [i.type, i.name])).toEqual([
       ['folder', 'Petstore'],

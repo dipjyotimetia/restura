@@ -15,7 +15,6 @@ import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
-import { useProtoRegistryStore } from '@/store/useProtoRegistryStore';
 
 type PersistedStore = {
   persist: {
@@ -34,7 +33,6 @@ const STORES: Record<string, PersistedStore> = {
   kafka: useKafkaStore as unknown as PersistedStore,
   mqtt: useMqttStore as unknown as PersistedStore,
   graphqlSchemas: useGraphQLSchemaStore as unknown as PersistedStore,
-  protoFiles: useProtoRegistryStore as unknown as PersistedStore,
   console: useConsoleStore as unknown as PersistedStore,
   collectionRuns: useCollectionRunStore as unknown as PersistedStore,
   globals: useGlobalsStore as unknown as PersistedStore,

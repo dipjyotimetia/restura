@@ -2,23 +2,21 @@
 // shared/protocol/ai; these are the renderer-side workbench models persisted in
 // the aiLab / evalRuns Dexie tables.
 import type { ModelCapabilities } from '@shared/agent-lab';
-import type { CriterionVerdict, JudgeAnchor, JudgeCriterion } from '@shared/protocol/ai/judge';
-import type { AiToolDef, ChatToolCall, Provider, ReasoningEffort } from '@shared/protocol/ai/types';
+import type { JudgeAnchor } from '@shared/protocol/ai/judge';
+import type { AiToolDef, Provider, ReasoningEffort } from '@shared/protocol/ai/types';
 
 export type {
-  ConversationTurn,
   Dataset,
   DatasetCase,
   EvalCellResult,
   EvalTarget,
-  ExecutedSummary,
   ModelRef,
   PromptTemplate,
   ScoreResult,
   ScorerConfig,
   ScorerKind,
 } from '@shared/ai-lab/types';
-export type { AiToolDef, ChatToolCall, CriterionVerdict, JudgeAnchor, JudgeCriterion };
+export type { AiToolDef, JudgeAnchor };
 
 import type { EvalCellResult, EvalTarget, ModelRef, ScorerConfig } from '@shared/ai-lab/types';
 

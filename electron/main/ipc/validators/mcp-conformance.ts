@@ -17,5 +17,3 @@ export const McpConformanceSchema = McpConnectSchema.omit({ connectionId: true }
     .max(2)
     .default(['legacy', 'modern']),
 });
-
-export type McpConformanceConfig = z.infer<typeof McpConformanceSchema>;

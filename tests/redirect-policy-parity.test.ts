@@ -1,6 +1,6 @@
 /**
  * Structural parity between the renderer's redirect-policy fields on
- * `RequestSettings` (`src/types/http.ts`) and the shared protocol core's
+ * `RequestSettings` (`shared/types/http.ts`) and the shared protocol core's
  * `RedirectPolicy` (`shared/protocol/types.ts`) + its Zod mirror
  * `RedirectPolicySchema` (`shared/protocol/proxy-schema.ts`).
  *

@@ -1,9 +1,9 @@
+import { findAuthPlacement, storedAuth } from '@shared/auth/inheritance';
 import { unwrapSecret } from '@shared/secrets/secret-ref';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { AuthConfig, Collection, CollectionItem, RequestTab } from '@/types';
-import { findAuthPlacement, storedAuth } from './authInheritance';
 import { type LoginSession, loginSession, scopeKey } from './loginSessions';
 import { isRendererReadableSecret } from './readableSecret';
 import { authScopeRequestId } from './savedItemRequestId';

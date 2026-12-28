@@ -42,14 +42,6 @@ export function appendSubscriptionMessage(
     : appended;
 }
 
-export function countSubscriptionData(messages: SubscriptionLogMessage[]): number {
-  let count = 0;
-  for (const message of messages) {
-    if (message.type === 'data') count++;
-  }
-  return count;
-}
-
 export function appendSubscriptionLog(
   state: SubscriptionLogState,
   message: SubscriptionMessage

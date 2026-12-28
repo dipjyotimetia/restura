@@ -1,9 +1,9 @@
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { markCancelledSend, useCancelledSendStore } from '@/components/shared/lib/cancelledSends';
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
 import type { ImportWarning } from '@/features/collections/lib/importers/types';

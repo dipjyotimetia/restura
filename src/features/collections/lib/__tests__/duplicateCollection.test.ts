@@ -1,5 +1,5 @@
+import { internalToOC } from '@shared/opencollection';
 import { describe, expect, it } from 'vitest';
-import { internalToOC } from '@/lib/opencollection';
 import type { Collection, CollectionItem, HttpRequest } from '@/types';
 import { duplicateCollection } from '../itemFactory';
 

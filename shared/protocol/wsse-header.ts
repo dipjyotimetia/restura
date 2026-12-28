@@ -1,8 +1,7 @@
 // WSSE UsernameToken header builder.
 //
 // Lives in shared/ so it can be invoked from both the Cloudflare Worker
-// (`applyAuth` in auth-signer.ts) and the renderer (re-exported via
-// src/features/auth/lib/wsseHeader.ts).
+// (`applyAuth` in auth-signer.ts) and the renderer.
 //
 // Implements WS-Security UsernameToken Profile 1.1 (Atom Publishing-style WSSE):
 //

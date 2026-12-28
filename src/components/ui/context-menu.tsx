@@ -1,8 +1,8 @@
 'use client';
 
 import * as ContextMenuPrimitive from '@radix-ui/react-context-menu';
-import { Check, ChevronRight, Circle } from 'lucide-react';
-import type { ComponentProps, HTMLAttributes } from 'react';
+import { ChevronRight } from 'lucide-react';
+import type { ComponentProps } from 'react';
 
 import { cn } from '@/lib/shared/utils';
 
@@ -10,13 +10,7 @@ const ContextMenu = ContextMenuPrimitive.Root;
 
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 
-const ContextMenuGroup = ContextMenuPrimitive.Group;
-
-const ContextMenuPortal = ContextMenuPrimitive.Portal;
-
 const ContextMenuSub = ContextMenuPrimitive.Sub;
-
-const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup;
 
 const ContextMenuSubTrigger = ({
   className,
@@ -89,61 +83,6 @@ const ContextMenuItem = ({
   />
 );
 
-const ContextMenuCheckboxItem = ({
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof ContextMenuPrimitive.CheckboxItem>) => (
-  <ContextMenuPrimitive.CheckboxItem
-    className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sp-chip py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      className
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <ContextMenuPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </ContextMenuPrimitive.ItemIndicator>
-    </span>
-    {children}
-  </ContextMenuPrimitive.CheckboxItem>
-);
-
-const ContextMenuRadioItem = ({
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof ContextMenuPrimitive.RadioItem>) => (
-  <ContextMenuPrimitive.RadioItem
-    className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sp-chip py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      className
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <ContextMenuPrimitive.ItemIndicator>
-        <Circle className="h-2 w-2 fill-current" />
-      </ContextMenuPrimitive.ItemIndicator>
-    </span>
-    {children}
-  </ContextMenuPrimitive.RadioItem>
-);
-
-const ContextMenuLabel = ({
-  className,
-  inset,
-  ...props
-}: ComponentProps<typeof ContextMenuPrimitive.Label> & {
-  inset?: boolean;
-}) => (
-  <ContextMenuPrimitive.Label
-    className={cn('px-2 py-1.5 text-sm font-semibold text-foreground', inset && 'pl-8', className)}
-    {...props}
-  />
-);
-
 const ContextMenuSeparator = ({
   className,
   ...props
@@ -154,22 +93,11 @@ const ContextMenuSeparator = ({
   />
 );
 
-const ContextMenuShortcut = ({ className, ...props }: HTMLAttributes<HTMLSpanElement>) => {
-  return <span className={cn('ml-auto text-xs text-muted-foreground', className)} {...props} />;
-};
-
 export {
   ContextMenu,
-  ContextMenuCheckboxItem,
   ContextMenuContent,
-  ContextMenuGroup,
   ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuPortal,
-  ContextMenuRadioGroup,
-  ContextMenuRadioItem,
   ContextMenuSeparator,
-  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,

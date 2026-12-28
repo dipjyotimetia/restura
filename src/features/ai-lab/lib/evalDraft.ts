@@ -1,6 +1,6 @@
+import { DEFAULT_PASS_THRESHOLD } from '@shared/ai-lab/evalPassThreshold';
 import type { EvalDraft, EvalTargetMode } from '../store/useAiLabUiStore';
 import type { EvalConfig, EvalTarget, ModelRef, PromptTemplate } from '../types';
-import { DEFAULT_PASS_THRESHOLD } from './evalPassThreshold';
 import { modelKey } from './modelOptions';
 
 export function targetFor(mode: EvalTargetMode): EvalTarget {

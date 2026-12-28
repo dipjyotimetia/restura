@@ -5,8 +5,8 @@
  * can't drift.
  */
 
-import type { StructuredMerge } from './git-merge';
 import type { OpenCollectionMergeFileKind } from './opencollection/merge-file';
+import type { StructuredMerge } from './sync/structured-merge';
 
 export interface GitStatusFile {
   /** Relative to the collection folder, so it can be passed back to stage, diff or discard. */

@@ -22,6 +22,8 @@
  * runs discovery / registration / PKCE / refresh and keeps the tokens. Web
  * fails closed with a clear "desktop only" error.
  */
+
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   isMcpOAuthFlow,
   isMcpTransportHeader,
@@ -38,7 +40,6 @@ import {
 } from '@shared/secrets/secret-ref';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { withNewestToken } from '@/features/auth/lib/loginSessions';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import type { AuthConfig } from '@/types';
 
 export interface McpConnectAuthInput {

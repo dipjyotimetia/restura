@@ -359,6 +359,3 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
     };
   };
 }
-
-/** Default fetcher with no custom dispatcher (undici's global, normal TLS). */
-export const undiciFetcher: Fetcher = createUndiciFetcher();

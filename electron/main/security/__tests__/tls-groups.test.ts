@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   computePreferredEcdhCurve,
   defaultEcdhCurveProbe,
-  describePqHybridSupport,
   getPreferredEcdhCurve,
   resetPreferredEcdhCurveCache,
   tlsGroupOptions,
@@ -20,18 +19,6 @@ describe('computePreferredEcdhCurve', () => {
 
   it('returns undefined (runtime defaults) when no hybrid name is accepted', () => {
     expect(computePreferredEcdhCurve(() => false)).toBeUndefined();
-  });
-});
-
-describe('describePqHybridSupport', () => {
-  it('reports available for a hybrid-first list', () => {
-    expect(describePqHybridSupport('X25519MLKEM768:X25519')).toEqual({
-      available: true,
-      ecdhCurve: 'X25519MLKEM768:X25519',
-    });
-  });
-  it('reports unavailable for undefined', () => {
-    expect(describePqHybridSupport(null)).toEqual({ available: false, ecdhCurve: undefined });
   });
 });
 

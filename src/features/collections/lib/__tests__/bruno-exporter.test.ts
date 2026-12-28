@@ -18,7 +18,7 @@ import type {
   ResponseVariable,
 } from '@/types';
 import { requestOf } from '../../../../../tests/helpers/requestOf';
-import { exportBrunoCollection, exportBrunoRequest } from '../bruno-exporter';
+import { exportBrunoCollection } from '../bruno-exporter';
 import { importBrunoCollection } from '../importers/bruno';
 
 /**
@@ -377,9 +377,20 @@ describe('Bruno exporter — round trip', () => {
   });
 });
 
+/** The one `.bru` file a collection holding only `request` exports. */
+async function exportRequestText(request: HttpRequest): Promise<string> {
+  const exported = await exportBrunoCollection(
+    makeCollection([{ id: 'i-1', name: request.name, type: 'request', request }])
+  );
+  if (exported.kind !== 'directory') throw new Error('expected directory output');
+  const file = exported.entries.find((e) => e.relativePath === `${request.name}.bru`);
+  if (!file) throw new Error('expected one request file');
+  return file.content;
+}
+
 describe('Bruno exporter — single request', () => {
   it('produces a parseable .bru text for a single request', async () => {
-    const text = await exportBrunoRequest({
+    const text = await exportRequestText({
       id: 'r-1',
       name: 'health',
       type: 'http',
@@ -418,7 +429,7 @@ describe('Bruno exporter — graphql + multipart bodies', () => {
   });
 
   it('round-trips a native graphql body (raw = query, graphqlVariables)', async () => {
-    const text = await exportBrunoRequest(
+    const text = await exportRequestText(
       httpRequest({
         type: 'graphql',
         raw: 'query Q($id: ID!) { user(id: $id) { id } }',
@@ -435,7 +446,7 @@ describe('Bruno exporter — graphql + multipart bodies', () => {
   });
 
   it('still exports a legacy {query, variables} envelope', async () => {
-    const text = await exportBrunoRequest(
+    const text = await exportRequestText(
       httpRequest({
         type: 'graphql',
         raw: JSON.stringify({ query: '{ ping }', variables: '{"a":1}' }),
@@ -451,7 +462,7 @@ describe('Bruno exporter — graphql + multipart bodies', () => {
 
   it('exports multipart file rows by file name, never their base64 bytes', async () => {
     const bytes = 'SGVsbG8sIGZpbGUgYnl0ZXM=';
-    const text = await exportBrunoRequest(
+    const text = await exportRequestText(
       httpRequest({
         type: 'form-data',
         formData: [

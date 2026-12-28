@@ -2,7 +2,7 @@
  * Shared WebSocket protocol primitives. Backend-agnostic.
  *
  * Contains `validateWsUrl` (the SSRF + scheme gate used by the Worker and
- * Electron handlers) and base64 helpers for binary frames.
+ * Electron handlers).
  *
  * Transport today: on Web the renderer connects browser-direct; on Desktop it
  * goes through IPC (`window.electron.websocket`). The Worker also exposes
@@ -10,7 +10,6 @@
  * the renderer does not currently use them.
  */
 
-import { base64ToBytes, bytesToBase64 } from './crypto-utils';
 import { validateURL } from './url-validation';
 
 export interface WsValidationOptions {
@@ -31,15 +30,4 @@ export function validateWsUrl(
   });
   if (!v.valid) return { ok: false, error: v.error ?? 'invalid url' };
   return { ok: true, url: new URL(url) };
-}
-
-export function arrayBufferToBase64(buf: ArrayBuffer): string {
-  return bytesToBase64(new Uint8Array(buf));
-}
-
-export function base64ToArrayBuffer(b64: string): ArrayBuffer {
-  const bytes = base64ToBytes(b64);
-  // base64ToBytes always allocates a fresh ArrayBuffer-backed Uint8Array
-  // (never SharedArrayBuffer), so the cast is sound.
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }

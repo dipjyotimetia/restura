@@ -1,5 +1,5 @@
-import { createStructuredMerge } from '@shared/git-merge';
 import type { GitMergeConflictDetail } from '@shared/git-types';
+import { createStructuredMerge } from '@shared/sync/structured-merge';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

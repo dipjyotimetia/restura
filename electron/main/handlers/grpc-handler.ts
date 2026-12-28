@@ -40,8 +40,6 @@ import {
   unaryResult,
 } from './grpc-unary-calls';
 
-export { sanitizeErrorMessage } from './grpc-response-utils';
-
 const log = createLogger('grpc');
 
 // Unary / buffered `grpc:request` sends. Same rationale and ceiling as the

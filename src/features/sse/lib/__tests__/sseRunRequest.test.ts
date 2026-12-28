@@ -1,8 +1,8 @@
+import type { ParsedSseEvent } from '@shared/protocol/sse-stream-reader';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProtocolStreamHandle } from '@/features/registry/types';
 import { createStreamSequence } from '@/lib/shared/streaming/streamSession';
 import type { SseRequest } from '@/types';
-import type { ParsedSseEvent } from '../sseParser';
 import { runSseRequest, type SseStartStream } from '../sseRunRequest';
 
 const req = (extra: Partial<SseRequest> = {}): SseRequest => ({

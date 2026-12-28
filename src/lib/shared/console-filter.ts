@@ -258,12 +258,6 @@ export function matchesTokens(entry: ConsoleEntry, tokens: FilterToken[]): boole
   return true;
 }
 
-/** Single-entry convenience that parses the query each call. Use
- *  `parseQuery` + `matchesTokens` instead when iterating a list. */
-export function matchesQuery(entry: ConsoleEntry, query: string): boolean {
-  return matchesTokens(entry, parseQuery(query));
-}
-
 export interface FilterCriteria {
   query: string;
   statusFilter: ConsoleStatusFilter;

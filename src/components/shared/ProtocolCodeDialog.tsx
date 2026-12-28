@@ -120,5 +120,3 @@ export function ProtocolCodeDialog<T>({
     </Dialog>
   );
 }
-
-export default ProtocolCodeDialog;

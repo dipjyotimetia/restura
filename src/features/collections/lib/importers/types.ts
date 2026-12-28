@@ -61,26 +61,6 @@ export interface ImportResult {
   sourceLabel?: string;
 }
 
-/**
- * Helper for building human-readable summaries of warnings, grouped by kind.
- * Used by ImportDialog and any future CLI/import telemetry.
- */
-export function summarizeWarnings(
-  warnings: ImportWarning[]
-): Array<{ kind: string; count: number; sample: string }> {
-  const groups = new Map<string, ImportWarning[]>();
-  for (const w of warnings) {
-    const arr = groups.get(w.kind) ?? [];
-    arr.push(w);
-    groups.set(w.kind, arr);
-  }
-  return Array.from(groups.entries()).map(([kind, ws]) => ({
-    kind,
-    count: ws.length,
-    sample: describeImportWarning(ws[0]!),
-  }));
-}
-
 /** One readable line per warning, naming the affected item (also used by the MCP import tool). */
 export function describeImportWarning(w: ImportWarning): string {
   switch (w.kind) {

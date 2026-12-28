@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CollectionItem, CollectionRequest, GrpcRequest, WebSocketRequest } from '@/types';
 import { importBrunoCollection } from '../importers/bruno';
 import { importInsomniaCollection } from '../importers/insomnia';
-import { summarizeWarnings } from '../importers/types';
+import { describeImportWarning } from '../importers/types';
 import { validateImportedCollection } from '../importers/validateImported';
 
 /**
@@ -453,8 +453,8 @@ collection:
 
   it('names the Socket.IO node it still imports as HTTP', () => {
     expect(byName(items, 'Presence').type).toBe('http');
-    const summary = summarizeWarnings(result.warnings);
-    expect(summary.find((s) => s.kind === 'protocol-downgraded')?.sample).toBe(
+    const downgraded = result.warnings.find((w) => w.kind === 'protocol-downgraded');
+    expect(downgraded && describeImportWarning(downgraded)).toBe(
       '1 Socket.IO request from Insomnia was imported as HTTP (protocol-specific data was dropped): "Presence"'
     );
     expect(validateImportedCollection(result.collection)).toEqual({ ok: true });

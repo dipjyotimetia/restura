@@ -8,8 +8,6 @@ import {
   freezePersistence,
   importDexieData,
   inspectDexieBackup,
-  isPersistenceFrozen,
-  registerPeerRehydrator,
   unfreezePersistence,
 } from '../dexie-storage';
 import { encryptValue } from '../encryption';
@@ -23,6 +21,7 @@ import {
   STORAGE_PEER_CHANGED_EVENT,
   STORAGE_QUARANTINE_EVENT,
 } from '../persistence/storageEvents';
+import { isPersistenceFrozen, registerPeerRehydrator } from '../persistence/writeCoordination';
 
 vi.unmock('@/lib/shared/dexie-storage');
 

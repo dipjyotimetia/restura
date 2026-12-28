@@ -10,7 +10,7 @@ import { isModalOpen } from '@/lib/shared/modal';
 import { onMenuEvent } from '@/lib/shared/platform';
 
 const SettingsDrawer = lazyComponent(
-  () => import('@/components/shared/SettingsDrawer'),
+  () => import('@/features/settings/SettingsDrawer'),
   <LazyDialogFallback label="Loading settings…" />
 );
 

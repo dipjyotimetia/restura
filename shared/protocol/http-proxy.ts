@@ -39,11 +39,7 @@ import type {
 import { splitUrlUserinfo } from './url-userinfo';
 import { urlForValidation, validateURL } from './url-validation';
 
-export {
-  MAX_RESPONSE_SIZE,
-  PROXY_STREAM_MARKER_HEADER,
-  UPSTREAM_IDLE_TIMEOUTS,
-} from './proxy-limits';
+export { MAX_RESPONSE_SIZE, UPSTREAM_IDLE_TIMEOUTS } from './proxy-limits';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 

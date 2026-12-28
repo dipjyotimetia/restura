@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_ACCENT_TOKENS, PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
+import { PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
 import { SPATIAL_ACCENT_PRESETS } from '@/types';
 
 /**
@@ -116,6 +116,19 @@ function inkLightnessCeiling(): number {
 function lightInk(accent: Oklch): Oklch {
   return { ...accent, l: Math.min(accent.l, inkLightnessCeiling()) };
 }
+
+/** The globals.css token each protocol accent mirrors. */
+const PROTOCOL_ACCENT_TOKENS: Readonly<Record<keyof typeof PROTOCOL_ACCENTS, string>> = {
+  http: '--color-proto-http',
+  grpc: '--color-proto-grpc',
+  websocket: '--color-proto-ws',
+  graphql: '--color-proto-gql',
+  mcp: '--color-proto-mcp',
+  sse: '--color-proto-sse',
+  kafka: '--color-proto-kafka',
+  socketio: '--color-proto-socketio',
+  mqtt: '--color-proto-mqtt',
+};
 
 describe('light-theme accent contrast (WCAG 1.4.3)', () => {
   it('the converter agrees with known values', () => {

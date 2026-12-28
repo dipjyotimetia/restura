@@ -15,6 +15,8 @@
  * `{ jsonrpc, error }`, `mcpOutcome` classifies it, and transport failures
  * throw.
  */
+
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   buildMcpRunReply,
   mcpMissingMethodMessage,
@@ -23,7 +25,6 @@ import {
 } from '@shared/protocol/mcp-run';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { v4 as uuidv4 } from 'uuid';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   postmanSendBlockedReason,
   resolveInheritedAuthFor,
@@ -71,7 +72,7 @@ export type McpRunJsonRpc = (
 export const MCP_CLIENT_POOL_OPTION = 'mcpClientPool';
 
 // The MCP tab's live call (#899); see `./mcpLiveCall`.
-export { MCP_LIVE_CALL_OPTION, type McpLiveCall };
+export { MCP_LIVE_CALL_OPTION };
 
 /**
  * `protocolOptions` key overriding the rate-limit retry backoff (ms before

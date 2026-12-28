@@ -17,7 +17,6 @@ import type { MigrationDescriptor } from '@/lib/shared/persistence/types';
 interface CollectionRunState {
   runs: CollectionRunResult[];
   addRun: (run: CollectionRunResult) => void;
-  removeRun: (runId: string) => void;
   clearRuns: () => void;
 }
 
@@ -111,7 +110,6 @@ export const useCollectionRunStore = create<CollectionRunState>()(
     (set) => ({
       runs: [],
       addRun: (run) => set((s) => ({ runs: pruneCollectionRuns([run, ...s.runs]) })),
-      removeRun: (runId) => set((s) => ({ runs: s.runs.filter((run) => run.id !== runId) })),
       clearRuns: () => set({ runs: [] }),
     }),
     collectionRunPersistence

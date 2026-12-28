@@ -117,7 +117,7 @@ export function McpArgumentField({
           )}
         </div>
       ) : field.isComplex ? (
-        <CodeEditorFrame gutter={false} className="min-h-[100px]">
+        <CodeEditorFrame className="min-h-[100px]">
           <textarea
             aria-label={field.name}
             aria-invalid={error !== undefined}

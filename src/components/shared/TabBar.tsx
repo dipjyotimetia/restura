@@ -698,7 +698,3 @@ function MenuShortcut({ id }: { id: string }) {
     </span>
   ) : null;
 }
-
-// Keep the previous symbol so existing import sites (Home + tests) compile
-// without churn. New code should prefer `TabStrip`.
-export const TabBar = TabStrip;

@@ -27,7 +27,7 @@ import { isLiteralValue, isReferenceOnly } from '@shared/secrets/reference-only'
 import type { SecretValue } from '@shared/secrets/secret-ref';
 
 // Single source of truth shared with the renderer-side export redactor
-// (`src/lib/shared/collection-secret-redaction.ts`) — a field added there is
+// (`shared/secrets/collection-redaction.ts`) — a field added there is
 // redacted here too. Widened to a string-keyed record because this module
 // works on untyped auth blobs.
 const SECRET_FIELDS_BY_AUTH_TYPE: Record<string, readonly string[]> = SECRET_FIELDS_BY_AUTH_BLOCK;

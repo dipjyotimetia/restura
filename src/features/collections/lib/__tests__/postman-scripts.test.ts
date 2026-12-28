@@ -2,8 +2,8 @@ import type { PostmanV21Collection } from '@shared/collections/postman';
 import type { PostmanV21Event } from '@shared/collections/postman/v21-types';
 import { describe, expect, it } from 'vitest';
 import type { Collection, HttpRequest } from '@/types';
-import { exportToPostman } from '../exporters';
-import { importPostmanCollection } from '../importers/postman';
+import { exportToPostmanV21 } from '../exporters';
+import { importPostmanWithReport } from '../importers/postman';
 
 /** An exported event's script text. */
 const code = (e: PostmanV21Event | undefined) => [e?.script?.exec ?? []].flat().join('\n');
@@ -46,7 +46,7 @@ describe('Postman import — pm.* -> rs.* migration', () => {
         } as any,
       ],
     });
-    const collection = await importPostmanCollection(data);
+    const { collection } = importPostmanWithReport(data);
     const req = asHttp(collection.items[0]!);
     expect(req.preRequestScript).toBe('rs.variables.set("t", Date.now());');
     expect(req.testScript).toContain('rs.test("ok"');
@@ -60,7 +60,7 @@ describe('Postman import — pm.* -> rs.* migration', () => {
       item: [{ name: 'Req', request: { method: 'GET', url: 'https://x', header: [] } }],
       // biome-ignore lint/suspicious/noExplicitAny: loose
     } as any);
-    const collection = await importPostmanCollection(data);
+    const { collection } = importPostmanWithReport(data);
     expect(collection.preRequestScript).toBe('rs.variables.set("base", "v1");');
     expect(collection.testScript).toContain('rs.test("c"');
   });
@@ -76,7 +76,7 @@ describe('Postman import — pm.* -> rs.* migration', () => {
         } as any,
       ],
     });
-    const collection = await importPostmanCollection(data);
+    const { collection } = importPostmanWithReport(data);
     const folder = collection.items[0]!;
     expect(folder.type).toBe('folder');
     expect(folder.preRequestScript).toBe('rs.environment.set("k", "v");');
@@ -120,7 +120,7 @@ describe('Postman export — rs.* -> pm.* reverse migration', () => {
   };
 
   it('reverse-migrates scripts at request, folder, and collection level', () => {
-    const out = exportToPostman(collection);
+    const out = exportToPostmanV21(collection).collection;
     // collection level
     expect(code(out.event?.[0])).toBe('pm.variables.set("c", 1);');
     // folder level
@@ -150,16 +150,16 @@ describe('Postman round-trip', () => {
         } as any,
       ],
     });
-    const imported = await importPostmanCollection(data);
-    const exported = exportToPostman(imported);
+    const imported = importPostmanWithReport(data).collection;
+    const exported = exportToPostmanV21(imported).collection;
     const test = exported.item[0]?.event?.find((e) => e.listen === 'test');
     expect(code(test)).toBe(original);
   });
 });
 
-describe('exportToPostman variables', () => {
+describe('exportToPostmanV21 variables', () => {
   it('leaves private (local-only) collection variables out', () => {
-    const out = exportToPostman({
+    const out = exportToPostmanV21({
       id: 'c',
       name: 'C',
       items: [],
@@ -167,7 +167,7 @@ describe('exportToPostman variables', () => {
         { id: '1', key: 'host', value: 'api.dev', enabled: true },
         { id: '2', key: 'token', value: 'local-secret', enabled: true, private: true },
       ],
-    });
+    }).collection;
     expect(out.variable?.map((v) => v.key)).toEqual(['host']);
     expect(JSON.stringify(out)).not.toContain('local-secret');
   });

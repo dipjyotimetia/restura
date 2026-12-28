@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DialogOptionsSchema } from '../ipc/ipc-validators';
 
 describe('DialogOptionsSchema', () => {
-  it('keeps the dialog title the renderer passes (openFileDialog / saveFileDialog)', () => {
+  it('keeps the dialog title the renderer passes (dialog.openFile / saveFile)', () => {
     const parsed = DialogOptionsSchema.parse({ title: 'Export collection', defaultPath: 'a.json' });
     expect(parsed).toEqual({ title: 'Export collection', defaultPath: 'a.json' });
   });

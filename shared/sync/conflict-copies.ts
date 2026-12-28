@@ -87,12 +87,6 @@ export function classifySyncPath(relativePath: string): SyncPathClass {
   return { kind: 'normal' };
 }
 
-/** The file a conflict copy was split from, or null when `relativePath` is not one. */
-export function originalPathOfConflictCopy(relativePath: string): string | null {
-  const classified = classifySyncPath(relativePath);
-  return classified.kind === 'conflict-copy' ? classified.originalPath : null;
-}
-
 /** True for any sync-client artefact a reader must not load as collection content. */
 export function isIgnorableSyncEntry(relativePath: string): boolean {
   return classifySyncPath(relativePath).kind !== 'normal';

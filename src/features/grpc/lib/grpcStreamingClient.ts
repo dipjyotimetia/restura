@@ -15,6 +15,7 @@
 import type { DescMethod, DescService, Registry } from '@bufbuild/protobuf';
 import { ConnectError, createClient, type Transport } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
+import { withEffectiveAuth } from '@shared/auth/inheritance';
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   callKindOf,
@@ -29,7 +30,6 @@ import { toGrpcStatusCode } from '@shared/protocol/grpc-status';
 import { connectErrorDetails, type GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import { grpcBaseUrl } from '@shared/protocol/grpc-url';
 import { flattenHeaders } from '@shared/protocol/header-utils';
-import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { refreshStreamAuth } from '@/lib/shared/connectLogin';

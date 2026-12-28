@@ -129,8 +129,8 @@ rather than discover it experimentally.
 To gate UI on a capability:
 
 ```tsx
-import { CapabilityBadge } from '@/components/shared/CapabilityBadge';
-<CapabilityBadge feature="http.mtls" />
+import { hasCapability } from '@/lib/shared/capabilityHere';
+{hasCapability('http.mtls') && <MtlsFields />}
 ```
 
 To gate logic:

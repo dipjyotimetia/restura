@@ -28,10 +28,6 @@ export function isElectron(): boolean {
   return window.electron?.isElectron === true;
 }
 
-export function isWeb(): boolean {
-  return !isElectron();
-}
-
 export function getElectronAPI(): ElectronAPI | null {
   if (typeof window === 'undefined') {
     return null;
@@ -67,75 +63,6 @@ export function isAppleBrowser(): boolean {
   const hint = nav.userAgentData?.platform;
   if (hint) return /mac|ios/i.test(hint);
   return /mac|iphone|ipad/i.test(nav.userAgent ?? '');
-}
-
-export function isWindows(): boolean {
-  return getPlatform() === 'win32';
-}
-
-export function isLinux(): boolean {
-  return getPlatform() === 'linux';
-}
-
-export async function openFileDialog(options?: {
-  title?: string;
-  defaultPath?: string;
-  filters?: Array<{ name: string; extensions: string[] }>;
-}): Promise<{ canceled: boolean; filePaths: string[] }> {
-  const api = getElectronAPI();
-  if (!api) {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      if (options?.filters) {
-        const extensions = options.filters.flatMap((f) => f.extensions.map((ext) => `.${ext}`));
-        input.accept = extensions.join(',');
-      }
-      input.onchange = () => {
-        const files = input.files;
-        if (files && files.length > 0) {
-          resolve({ canceled: false, filePaths: [files[0]?.name ?? ''] });
-        } else {
-          resolve({ canceled: true, filePaths: [] });
-        }
-      };
-      input.click();
-    });
-  }
-  return api.dialog.openFile(options);
-}
-
-export async function saveFileDialog(options?: {
-  title?: string;
-  defaultPath?: string;
-  filters?: Array<{ name: string; extensions: string[] }>;
-}): Promise<{ canceled: boolean; filePath?: string }> {
-  const api = getElectronAPI();
-  if (!api) {
-    return { canceled: false, filePath: options?.defaultPath || 'download' };
-  }
-  return api.dialog.saveFile(options);
-}
-
-export async function readFileFromDisk(
-  filePath: string
-): Promise<{ success: boolean; content?: string; error?: string }> {
-  const api = getElectronAPI();
-  if (!api) {
-    return { success: false, error: 'File system access not available in web browser' };
-  }
-  return api.fs.readFile(filePath);
-}
-
-export async function writeFileToDisk(
-  filePath: string,
-  content: string
-): Promise<{ success: boolean; error?: string }> {
-  const api = getElectronAPI();
-  if (!api) {
-    return { success: false, error: 'File system access not available in web browser' };
-  }
-  return api.fs.writeFile(filePath, content);
 }
 
 export async function getAppVersion(): Promise<string> {

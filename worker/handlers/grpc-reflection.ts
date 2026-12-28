@@ -109,5 +109,3 @@ export function createGrpcReflectionHandler(
     return c.json(result.response);
   };
 }
-
-export const grpcReflection = createGrpcReflectionHandler();

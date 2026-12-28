@@ -1,10 +1,9 @@
 import type { PostmanV21Collection } from '@shared/collections/postman';
 import { describe, expect, it } from 'vitest';
 import type { HttpRequest } from '@/types';
-import { importPostmanCollection } from '../importers/postman';
-import type { ImportWarning } from '../importers/types';
+import { importPostmanWithReport } from '../importers/postman';
 
-describe('importPostmanCollection — renderer adapter over the shared parser (#1199)', () => {
+describe('importPostmanWithReport — renderer adapter over the shared parser (#1199)', () => {
   const withAuth = (auth: Record<string, unknown>): PostmanV21Collection =>
     ({
       info: {
@@ -17,7 +16,7 @@ describe('importPostmanCollection — renderer adapter over the shared parser (#
     }) as unknown as PostmanV21Collection;
 
   it('maps OAuth1 (previously dropped to none)', async () => {
-    const collection = await importPostmanCollection(
+    const collection = importPostmanWithReport(
       withAuth({
         type: 'oauth1',
         oauth1: [
@@ -25,7 +24,7 @@ describe('importPostmanCollection — renderer adapter over the shared parser (#
           { key: 'consumerSecret', value: 'cs' },
         ],
       })
-    );
+    ).collection;
     expect(asHttp(collection.items[0]!).auth).toEqual({
       type: 'oauth1',
       oauth1: { consumerKey: 'ck', consumerSecret: 'cs' },
@@ -33,9 +32,9 @@ describe('importPostmanCollection — renderer adapter over the shared parser (#
   });
 
   it('maps NTLM (previously dropped to none)', async () => {
-    const collection = await importPostmanCollection(
+    const collection = importPostmanWithReport(
       withAuth({ type: 'ntlm', ntlm: [{ key: 'username', value: 'u' }] })
-    );
+    ).collection;
     expect(asHttp(collection.items[0]!).auth).toEqual({
       type: 'ntlm',
       ntlm: { username: 'u', password: '' },
@@ -43,10 +42,8 @@ describe('importPostmanCollection — renderer adapter over the shared parser (#
   });
 
   it('warns on unsupported auth instead of dropping it silently', async () => {
-    const warnings: ImportWarning[] = [];
-    const collection = await importPostmanCollection(
-      withAuth({ type: 'hawk', hawk: [{ key: 'authKey', value: 'k' }] }),
-      warnings
+    const { collection, warnings } = importPostmanWithReport(
+      withAuth({ type: 'hawk', hawk: [{ key: 'authKey', value: 'k' }] })
     );
     expect(asHttp(collection.items[0]!).auth).toEqual({ type: 'none' });
     expect(warnings).toEqual([{ kind: 'unsupported-auth', authType: 'hawk', requestName: 'R' }]);
@@ -61,7 +58,7 @@ function asHttp(item: { request?: unknown }): HttpRequest {
   return item.request as HttpRequest;
 }
 
-describe('importPostmanCollection — OAuth2 full preservation', () => {
+describe('importPostmanWithReport — OAuth2 full preservation', () => {
   it('preserves all OAuth2 flow fields from a Postman collection', async () => {
     const postmanData: PostmanV21Collection = {
       info: {
@@ -95,7 +92,7 @@ describe('importPostmanCollection — OAuth2 full preservation', () => {
       ],
     };
 
-    const collection = await importPostmanCollection(postmanData);
+    const { collection } = importPostmanWithReport(postmanData);
     const req = asHttp(collection.items[0]!);
 
     expect(req.auth?.type).toBe('oauth2');
@@ -137,7 +134,7 @@ describe('importPostmanCollection — OAuth2 full preservation', () => {
         },
       ],
     };
-    const collection = await importPostmanCollection(postmanData);
+    const { collection } = importPostmanWithReport(postmanData);
     const o = asHttp(collection.items[0]!).auth?.oauth2;
     expect(o?.grantType).toBe('client_credentials');
     expect(o?.clientId).toBe('cid');
@@ -169,7 +166,7 @@ describe('importPostmanCollection — OAuth2 full preservation', () => {
         },
       ],
     };
-    const collection = await importPostmanCollection(postmanData);
+    const { collection } = importPostmanWithReport(postmanData);
     const o = asHttp(collection.items[0]!).auth?.oauth2;
     expect(o?.grantType).toBe('password');
     expect(o?.username).toBe('alice');
@@ -200,7 +197,7 @@ describe('importPostmanCollection — OAuth2 full preservation', () => {
         },
       ],
     };
-    const collection = await importPostmanCollection(postmanData);
+    const { collection } = importPostmanWithReport(postmanData);
     const o = asHttp(collection.items[0]!).auth?.oauth2;
     // grantType should not be set when Postman uses implicit
     expect(o?.grantType).toBeUndefined();
@@ -228,7 +225,7 @@ describe('importPostmanCollection — OAuth2 full preservation', () => {
         },
       ],
     };
-    const collection = await importPostmanCollection(postmanData);
+    const { collection } = importPostmanWithReport(postmanData);
     const o = asHttp(collection.items[0]!).auth?.oauth2;
     expect(o).toBeDefined();
     // Only accessToken should be present; other keys must not exist as `undefined`

@@ -9,8 +9,6 @@ import { leaveSendShortcut } from './leaveSendShortcut';
 
 const Select = SelectPrimitive.Root;
 
-const SelectGroup = SelectPrimitive.Group;
-
 const SelectValue = SelectPrimitive.Value;
 
 const SelectTrigger = ({
@@ -99,13 +97,6 @@ const SelectContent = ({
   </SelectPrimitive.Portal>
 );
 
-const SelectLabel = ({ className, ...props }: ComponentProps<typeof SelectPrimitive.Label>) => (
-  <SelectPrimitive.Label
-    className={cn('px-2 py-1.5 text-sm font-semibold', className)}
-    {...props}
-  />
-);
-
 const SelectItem = ({
   className,
   children,
@@ -127,22 +118,12 @@ const SelectItem = ({
   </SelectPrimitive.Item>
 );
 
-const SelectSeparator = ({
-  className,
-  ...props
-}: ComponentProps<typeof SelectPrimitive.Separator>) => (
-  <SelectPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
-);
-
 export {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectScrollDownButton,
   SelectScrollUpButton,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 };

@@ -186,5 +186,3 @@ export function GrpcMessageEditor({
     </div>
   );
 }
-
-export default GrpcMessageEditor;

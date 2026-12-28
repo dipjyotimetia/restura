@@ -17,7 +17,6 @@ import {
   formatMessageSchemaForDisplay,
   generateProtoFromReflection,
   generateRequestTemplate,
-  getFieldTypeDescription,
   getMessageSchema,
   validateRequestAgainstSchema,
 } from '../serviceDiscovery';
@@ -197,14 +196,6 @@ describe('generateRequestTemplate seeds', () => {
     messageSchemaCache.set('t.Self', self);
     expect(JSON.parse(generateRequestTemplate(self))).toEqual({ child: {} });
     expect(JSON.parse(generateRequestTemplate(self, 0))).toEqual({});
-  });
-});
-
-describe('getFieldTypeDescription', () => {
-  it('describes every type distinctly and falls back for unknown', () => {
-    const all = ALL_TYPES.map(getFieldTypeDescription);
-    expect(new Set(all).size).toBe(ALL_TYPES.length);
-    expect(getFieldTypeDescription('NOPE' as FieldType)).toBe('unknown type');
   });
 });
 

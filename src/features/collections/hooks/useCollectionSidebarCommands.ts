@@ -1,7 +1,7 @@
+import { countCollectionInlineSecrets } from '@shared/secrets/collection-redaction';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
-import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
 import { openCollectionInExplorer } from '@/store/lib/fileCollectionShell';
 import { showConflicts } from '@/store/lib/folderConflicts';
 import { relinkFolder } from '@/store/lib/relinkFolder';

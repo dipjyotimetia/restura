@@ -135,7 +135,6 @@ export default defineConfig({
         // rather than production regressions.
         'src/components/shared/GitDialog.tsx',
         'src/components/shared/CaptureImportListener.tsx',
-        'src/features/http/hooks/useHttpRequest.ts',
         'src/features/http/hooks/useHttpRequestPage.ts',
         'src/features/collections/hooks/useCollectionRun.ts',
         'src/features/registry/useRequestRunner.ts',

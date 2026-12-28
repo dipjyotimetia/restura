@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createStructuredMerge } from '@shared/git-merge';
 import type {
   GitConflictResolution,
   GitConflictSide,
@@ -20,6 +19,7 @@ import {
   loadCollectionDirectory,
   type UnreadableFile,
 } from '@shared/opencollection/node/fs-reader';
+import { createStructuredMerge } from '@shared/sync/structured-merge';
 import { errorMessage } from '../ipc/ipc-utils';
 import { assertMergeReadable } from './git-commit-check';
 import { safeWriteConflictFile, settleOwnFiles } from './git-merge-own-files';

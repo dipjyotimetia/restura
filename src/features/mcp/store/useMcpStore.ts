@@ -75,8 +75,6 @@ interface McpState {
   /** Append stdio server stderr, keeping only the most recent MAX_STDERR_CHARS. */
   appendStderr: (id: string, text: string) => void;
   clearStderr: (id: string) => void;
-
-  getActive: () => McpConnection | null;
 }
 
 const MAX_LOG = 200;
@@ -322,11 +320,6 @@ export const useMcpStore = create<McpState>()(
           const { stderr: _stderr, ...rest } = c;
           return { connections: { ...s.connections, [id]: rest } };
         }),
-
-      getActive: () => {
-        const { connections, activeConnectionId } = get();
-        return activeConnectionId ? (connections[activeConnectionId] ?? null) : null;
-      },
     }),
     createPersistedStore<McpState>({
       store: 'mcpConnections',

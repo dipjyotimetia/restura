@@ -28,10 +28,6 @@ export interface WorkflowEditorDiagnostic {
   range: JsonSourceRange | null;
 }
 
-function escapePointerSegment(segment: string): string {
-  return segment.replaceAll('~', '~0').replaceAll('/', '~1');
-}
-
 function pointerSegments(pointer: string): Array<string | number> {
   if (!pointer || pointer === '/') return [];
   return pointer
@@ -131,8 +127,4 @@ export function getWorkflowBindingsDiagnostics(
   return artifactValidation.ok
     ? []
     : issuesToDiagnostics(bindingsSource, artifactValidation.issues, 'artifact');
-}
-
-export function taskPathPointer(taskPath: string): string {
-  return `/tasks/${escapePointerSegment(taskPath)}`;
 }

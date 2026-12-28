@@ -1,6 +1,6 @@
 import type { Fetcher, FetcherResponse } from '@shared/protocol/types';
 import { describe, expect, it, vi } from 'vitest';
-import { ChatWireProviderAdapter, isChatWireProviderId } from '../chat-wire';
+import { ChatWireProviderAdapter } from '../chat-wire';
 
 function sse(events: unknown[]): FetcherResponse {
   const text = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
@@ -163,10 +163,5 @@ describe('ChatWireProviderAdapter (#1044)', () => {
     await expect(
       adapter.generate(request, { resolveCredential: async () => undefined })
     ).rejects.toThrow(/needs a credential/);
-  });
-
-  it('knows its provider ids', () => {
-    expect(isChatWireProviderId('aws.bedrock.converse')).toBe(true);
-    expect(isChatWireProviderId('openai.responses')).toBe(false);
   });
 });

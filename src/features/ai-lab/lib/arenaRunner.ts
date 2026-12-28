@@ -3,14 +3,15 @@
 // fold into an Elo leaderboard. Mirrors evalRunner's bounded-concurrency +
 // cancellation shape. Model calls cross IPC via completeLlm; the comparison
 // algorithm lives in the shared runPairwiseJudge.
+
+import { completeWithRetry } from '@shared/ai-lab/completeRetry';
+import { runPool } from '@shared/ai-lab/concurrencyPool';
+import { sameModelRef, selfJudgingMessage } from '@shared/ai-lab/judgePolicy';
 import { type JudgeComplete, runPairwiseJudge } from '@shared/protocol/ai/judge';
 import { judgeVerdictFormat } from '@shared/protocol/ai/judge-format';
 import { stopReasonLabel } from '@shared/protocol/ai/types';
-import { completeWithRetry } from '@/lib/shared/completeRetry';
 import type { AiLabProviderConfig, ArenaRunStatus, Dataset, ModelRef } from '../types';
-import { runPool } from './concurrencyPool';
 import type { PairwiseMatch } from './elo';
-import { sameModelRef, selfJudgingMessage } from './judgePolicy';
 import { completeLlm, type LlmCallSpec, type LlmChatMessage, specFor } from './llmClient';
 
 export interface ArenaInput {

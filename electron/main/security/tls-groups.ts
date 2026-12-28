@@ -73,24 +73,6 @@ export function tlsGroupOptions(): { ecdhCurve?: string } {
   return ecdhCurve ? { ecdhCurve } : {};
 }
 
-export interface PqHybridDiagnostics {
-  available: boolean;
-  /** The groups list applied to outbound connections, if any. */
-  ecdhCurve: string | undefined;
-}
-
-/**
- * Diagnostics: whether hybrid PQ key exchange is offered by this runtime.
- * Pass a list to describe it, `null` for "none", or omit to use the detected one.
- */
-export function describePqHybridSupport(curve?: string | null): PqHybridDiagnostics {
-  const ecdhCurve = curve === undefined ? getPreferredEcdhCurve() : (curve ?? undefined);
-  return {
-    available: ecdhCurve?.split(':').includes(HYBRID_GROUP) === true,
-    ecdhCurve,
-  };
-}
-
 /** Test hook: forget the memoized detection result. */
 export function resetPreferredEcdhCurveCache(): void {
   cached = undefined;

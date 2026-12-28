@@ -139,36 +139,3 @@ export function registerGraphQLLanguage(monaco: typeof Monaco) {
     },
   });
 }
-
-// Define a custom theme for GraphQL (optional, uses default theme colors)
-export function defineGraphQLTheme(monaco: typeof Monaco) {
-  monaco.editor.defineTheme('graphql-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      { token: 'keyword', foreground: 'AF00DB' },
-      { token: 'type', foreground: '267F99' },
-      { token: 'variable', foreground: '001080' },
-      { token: 'annotation', foreground: '795E26' },
-      { token: 'string', foreground: 'A31515' },
-      { token: 'number', foreground: '098658' },
-      { token: 'comment', foreground: '008000' },
-    ],
-    colors: {},
-  });
-
-  monaco.editor.defineTheme('graphql-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: 'keyword', foreground: 'C586C0' },
-      { token: 'type', foreground: '4EC9B0' },
-      { token: 'variable', foreground: '9CDCFE' },
-      { token: 'annotation', foreground: 'DCDCAA' },
-      { token: 'string', foreground: 'CE9178' },
-      { token: 'number', foreground: 'B5CEA8' },
-      { token: 'comment', foreground: '6A9955' },
-    ],
-    colors: {},
-  });
-}

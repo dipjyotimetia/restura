@@ -31,7 +31,6 @@ export interface ParamRowProps {
    */
   getStatus?: (varName: string) => VariableStatus;
   className?: string;
-  inputRef?: React.Ref<HTMLInputElement>;
   /**
    * Suggestions for the KEY column. When set, the key input becomes a
    * combobox; selecting a suggestion that comes with a paired default value
@@ -89,7 +88,6 @@ export function ParamRow({
   itemLabel = 'parameter',
   getStatus,
   className,
-  inputRef,
   keySuggestions,
   valueSuggestionsFor,
   keyReadOnly = false,
@@ -120,7 +118,6 @@ export function ParamRow({
     if (keyReadOnly) {
       return (
         <input
-          ref={inputRef}
           readOnly
           value={row.key}
           aria-label={keyLabel}
@@ -131,7 +128,6 @@ export function ParamRow({
     if (!keySuggestions || keySuggestions.length === 0) {
       return (
         <VariableInput
-          ref={inputRef}
           rawInput
           variableScope={variableScope}
           value={row.key}
@@ -143,7 +139,6 @@ export function ParamRow({
     }
     return (
       <ComboboxInput
-        ref={inputRef}
         value={row.key}
         onChange={(next) => onChange({ ...row, key: next })}
         onSelectSuggestion={(s) => {

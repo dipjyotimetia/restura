@@ -1,3 +1,4 @@
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { unwrapSecret } from '@shared/secrets/secret-ref';
 import { scanVariableTokens } from '@shared/variables/tokens';
 import { Loader2 } from 'lucide-react';
@@ -25,7 +26,6 @@ import {
 } from '@/features/auth/lib/oauth2';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { isRendererReadableSecret } from '@/features/auth/lib/readableSecret';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { buildDesktopTransportConfig } from '@/features/http/lib/requestExecutor';
 import {

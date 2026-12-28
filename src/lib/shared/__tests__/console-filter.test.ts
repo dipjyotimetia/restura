@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterEntries,
-  matchesQuery,
+  matchesTokens,
   parseQuery,
   sortEntries,
   statusClassCounts,
   statusMatchesClass,
 } from '@/lib/shared/console-filter';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
+
+const matchesQuery = (entry: ConsoleEntry, query: string) =>
+  matchesTokens(entry, parseQuery(query));
 
 const make = (overrides: Partial<ConsoleEntry> = {}): ConsoleEntry => ({
   id: overrides.id ?? 'e1',

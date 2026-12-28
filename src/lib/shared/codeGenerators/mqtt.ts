@@ -162,5 +162,3 @@ export const mqttCodeGenerators = {
   python: { name: 'Python (paho-mqtt)', generate: generateMqttPython },
   mosquitto: { name: 'mosquitto_pub', generate: generateMqttMosquitto },
 };
-
-export type MqttCodeGeneratorType = keyof typeof mqttCodeGenerators;

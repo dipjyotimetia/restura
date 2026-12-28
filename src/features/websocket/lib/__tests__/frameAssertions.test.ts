@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import {
   type ExecutorFactory,
+  MAX_MESSAGE_ASSERTION_BYTES,
+  MAX_PENDING_MESSAGE_ASSERTIONS,
+  toMessageAssertionResult,
+} from '@/lib/shared/streaming/messageAssertions';
+import {
   FrameAssertionRunner,
-  MAX_FRAME_ASSERTION_BYTES,
-  MAX_PENDING_FRAME_ASSERTIONS,
   startFrameAssertionWatcher,
   stopFrameAssertionWatcher,
-  toFrameAssertionResult,
 } from '../frameAssertions';
 
 const ok = (tests: ScriptResult['tests'] = []): ScriptResult => ({
@@ -43,22 +45,27 @@ function fakeFactory(evalImpl: (script: string, body: unknown) => Promise<Script
 const store = () => useWebSocketStore.getState();
 const messages = (id: string) => store().connections[id]?.messages ?? [];
 
-describe('toFrameAssertionResult', () => {
+describe('toMessageAssertionResult', () => {
   it('classifies passed / failed / error', () => {
-    expect(toFrameAssertionResult(ok([{ name: 'a', passed: true }])).status).toBe('passed');
-    expect(toFrameAssertionResult(ok()).status).toBe('passed');
-    expect(toFrameAssertionResult(ok([{ name: 'a', passed: false }])).status).toBe('failed');
-    expect(toFrameAssertionResult({ ...ok(), success: false }).status).toBe('error');
-    expect(toFrameAssertionResult({ ...ok(), errors: ['boom'] }).status).toBe('error');
+    expect(toMessageAssertionResult(ok([{ name: 'a', passed: true }])).status).toBe('passed');
+    expect(toMessageAssertionResult(ok()).status).toBe('passed');
+    expect(toMessageAssertionResult(ok([{ name: 'a', passed: false }])).status).toBe('failed');
+    expect(toMessageAssertionResult({ ...ok(), success: false }).status).toBe('error');
+    expect(toMessageAssertionResult({ ...ok(), errors: ['boom'] }).status).toBe('error');
     expect(
-      toFrameAssertionResult({
+      toMessageAssertionResult({
         ...ok([{ name: 'a', passed: false }]),
         success: false,
         errors: ['✗ a'],
       }).status
     ).toBe('failed');
     expect(
-      toFrameAssertionResult({ success: true, logs: [], errors: undefined, variables: {} } as never)
+      toMessageAssertionResult({
+        success: true,
+        logs: [],
+        errors: undefined,
+        variables: {},
+      } as never)
     ).toEqual({ status: 'passed', tests: [], errors: [] });
   });
 });
@@ -145,7 +152,7 @@ describe('FrameAssertionRunner', () => {
     const runner = new FrameAssertionRunner(factory);
     store().setFrameAssertion(id, { enabled: true, script: 'x' });
     runner.sync(store().connections);
-    store().addMessage(id, 'received', 'x'.repeat(MAX_FRAME_ASSERTION_BYTES + 1));
+    store().addMessage(id, 'received', 'x'.repeat(MAX_MESSAGE_ASSERTION_BYTES + 1));
     runner.sync(store().connections);
     await runner.idle(id);
     expect(messages(id)[0]?.assertion?.errors[0]).toMatch(/larger than 256 KB/);
@@ -163,7 +170,7 @@ describe('FrameAssertionRunner', () => {
       'received',
       '[binary]',
       'binary',
-      new ArrayBuffer(MAX_FRAME_ASSERTION_BYTES + 1)
+      new ArrayBuffer(MAX_MESSAGE_ASSERTION_BYTES + 1)
     );
     runner.sync(store().connections);
     await runner.idle(id);
@@ -281,7 +288,7 @@ describe('FrameAssertionRunner', () => {
     const runner = new FrameAssertionRunner(factory);
     store().setFrameAssertion(id, { enabled: true, script: 'x' });
     runner.sync(store().connections);
-    for (let i = 0; i < MAX_PENDING_FRAME_ASSERTIONS + 1; i++) {
+    for (let i = 0; i < MAX_PENDING_MESSAGE_ASSERTIONS + 1; i++) {
       store().addMessage(id, 'received', `f${i}`);
     }
     runner.sync(store().connections);

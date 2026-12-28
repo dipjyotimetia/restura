@@ -79,5 +79,3 @@ export function AiActionsMenu({ className }: Props) {
     </DropdownMenu.Root>
   );
 }
-
-export default AiActionsMenu;

@@ -3,7 +3,6 @@ import type { AgentTool } from './runner';
 import { AgentSuiteSchema, ContentBlockSchema, IdentifierSchema } from './schema';
 import type { AgentSuiteReport } from './suite-runner';
 import type { AgentToolSourceAdapter } from './tool-resolver';
-import type { ToolSource } from './types';
 
 export const AGENT_BUNDLE_SCHEMA_VERSION = 1 as const;
 
@@ -123,19 +122,6 @@ export function applyAgentBundleBaseline(
   gates: AgentBundleBaselineGate[]
 ): AgentSuiteReport {
   return gates.some((gate) => !gate.passed) ? { ...report, status: 'failed' } : report;
-}
-
-/** Resolve only deterministic, local fixture tools. Live request and MCP
- * sources remain the responsibility of their platform runtime adapters. */
-export function resolveFixtureTools(
-  sources: ToolSource[],
-  fixtures: z.infer<typeof AgentFixtureSchema>[]
-): AgentTool[] {
-  const fixtureById = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
-  return sources.flatMap((source) => {
-    if (source.kind !== 'fixture') return [];
-    return [fixtureTool(fixtureById, source.fixtureId)];
-  });
 }
 
 export function createFixtureToolSourceAdapter(

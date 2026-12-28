@@ -15,7 +15,7 @@ import {
   mergeProtocolDowngrades,
   protocolDowngrade,
 } from '../importers/protocolDowngrades';
-import { summarizeWarnings } from '../importers/types';
+import { describeImportWarning } from '../importers/types';
 
 /** #909: every lossy protocol conversion names the affected items. */
 
@@ -182,10 +182,10 @@ describe('Insomnia v5 import of gRPC / WebSocket requests', () => {
     ]);
   });
 
-  it('summarizeWarnings names the missing proto files', () => {
+  it('names the missing proto files', () => {
     const { warnings } = importInsomniaCollection(v5);
-    const summary = summarizeWarnings(warnings);
-    expect(summary.find((s) => s.kind === 'protocol-downgraded')?.sample).toContain('"Rooms"');
+    const downgraded = warnings.find((w) => w.kind === 'protocol-downgraded');
+    expect(downgraded && describeImportWarning(downgraded)).toContain('"Rooms"');
     expect(warnings.map(describeWarning).join('\n')).toMatch(
       /Insomnia v5 exports leave out proto files; .*\("Greeter"\)/
     );

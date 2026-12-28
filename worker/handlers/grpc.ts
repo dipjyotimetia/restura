@@ -93,5 +93,3 @@ export function createGrpcHandler(nodeFetch?: NodeGuardedFetch) {
     return c.json(result.response);
   };
 }
-
-export const grpc = createGrpcHandler();

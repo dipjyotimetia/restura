@@ -53,10 +53,6 @@ export interface StartRunArgs {
   retention: ResponseRetentionMode;
 }
 
-// Run-variable resolution lives in lib/ (pure store reads); re-exported here
-// for existing callers.
-export { buildBaseVars, type RunVariables } from '../lib/runVariables';
-
 /** What the console needs of a finished request; workflow runs mirror their calls with it too. */
 export type RunConsoleInfo = Pick<
   RequestCompleteInfo,

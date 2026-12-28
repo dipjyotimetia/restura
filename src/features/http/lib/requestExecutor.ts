@@ -1,12 +1,11 @@
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
   appendQueryPairs,
   applyBodyDefaultHeaders,
   buildProxyBody,
-  buildProxyFormFields,
   collectEnabledHeaders,
   collectQueryPairs,
-  mapProxyBodyType,
   type QueryPair,
 } from '@shared/protocol/request-spec';
 import type { SecretValue } from '@shared/secrets/secret-ref';
@@ -22,7 +21,6 @@ import {
   assertHandleSupported,
 } from '@/features/auth/lib/applyAuthHeaders';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { assertPostmanSendable } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { refreshForSend } from '@/features/auth/lib/tokenRefresh';
 import { withJarCookies } from '@/features/http/lib/cookieJar';
@@ -69,10 +67,9 @@ import {
 import { ignoreProgress, isStreamingAccept, proxyStreamsAccept } from './streamingAccept';
 import { createStreamCapture, streamedResponse } from './streamingCapture';
 
-export { type FailedSendScriptOutcome, scriptOutcomeOf } from './requestExecutorHelpers';
+export { scriptOutcomeOf } from './requestExecutorHelpers';
 export type {
   RequestExecutionResult,
-  StreamingCompletion,
   StreamingExecutionResult,
 } from './requestExecutorTypes';
 
@@ -159,13 +156,8 @@ interface BuiltSpec {
 // (`@/features/http/lib/requestExecutor`) keep working. The fold itself lives in
 // effectiveSettings.ts so the per-request editor can share it without pulling
 // this module's heavy deps. See globalSettingsToRequestSettings.
-// Same treatment: the shared request-to-spec step, under the names existing sites use.
 export { buildDesktopTransportConfig } from '@/features/http/lib/desktopTransportConfig';
-export {
-  buildProxyFormFields as buildFormFields,
-  mapProxyBodyType as mapBodyType,
-  resolveEffectiveSettings,
-};
+export { resolveEffectiveSettings };
 
 // Sign-at-wire auth (SigV4 / OAuth1 / WSSE) is intentionally NOT applied
 // here — the descriptor flows through `spec.auth` so the proxy signs

@@ -105,7 +105,7 @@ Three sibling directories hold logic every harness shares but that is not a prot
 
 Collection sync and sharing (ADR 0047, opt-in) has two runtime-neutral modules every backend imports:
 
-- `shared/sync/` — `prepare-collection.ts` (`prepareCollectionForSync`, the only entry point a sync or share path may upload or encrypt: always redacts, drops private variables and environments, emits the OpenCollection layout and bundled file), `structured-merge.ts` (keyed-array 3-way merge, also behind the desktop Git dialog via `shared/git-merge.ts`), `crypto.ts` (WebCrypto AES-256-GCM envelope, PBKDF2), `conflict-copies.ts` (synced-folder provider conflict copies), `engine*.ts` (bucket sync: compare-and-swap manifest, content-addressed objects, reconcile without grafting local secrets onto remote changes) and `s3/` (SigV4 S3 client and transport over `signSigV4` in `shared/protocol/auth-signer.ts`).
+- `shared/sync/` — `prepare-collection.ts` (`prepareCollectionForSync`, the only entry point a sync or share path may upload or encrypt: always redacts, drops private variables and environments, emits the OpenCollection layout and bundled file), `structured-merge.ts` (keyed-array 3-way merge, also behind the desktop Git dialog), `crypto.ts` (WebCrypto AES-256-GCM envelope, PBKDF2), `conflict-copies.ts` (synced-folder provider conflict copies), `engine*.ts` (bucket sync: compare-and-swap manifest, content-addressed objects, reconcile without grafting local secrets onto remote changes) and `s3/` (SigV4 S3 client and transport over `signSigV4` in `shared/protocol/auth-signer.ts`).
 - `shared/share/` — share-link URL format (`url.ts`), the wire contract and size caps (`contract.ts`), and bundle encryption / opening (`bundle.ts`, `api.ts`), used by the renderer, the Worker and the CLI's `restura import`.
 
 The browser-capture extension's pipeline lives in a sibling module, `shared/capture/` (normalizer, classifier, secret-extractor, HAR / OpenCollection exporters — ADR 0024).
@@ -143,7 +143,7 @@ Each backend supplies a `Fetcher` — `(req: FetcherRequest) => Promise<FetcherR
 
 - **Cloudflare Worker** — `worker/handlers/*.ts` wrap `globalThis.fetch`. The Hono app itself is built by `createApp(deps)` in `worker/app.ts`; `worker/index.ts` composes it with Cloudflare adapters. Worker-only feature: upstream-proxy via the Cloudflare Sockets API in `worker/shared/tcp-proxy.ts`.
 - **Self-hosted Node/Docker server** — `worker/node-entry.ts` runs the same `createApp` in a single Node process that serves both the SPA and `/api/*`. Node-native adapters live in `worker/shared/tcp-proxy-node.ts`, `worker/shared/dns-guard-node.ts`, and `worker/handlers/websocket-node.ts` (see ADR 0009 and `docs/SELF_HOSTING.md`).
-- **Electron main process** — `electron/main/handlers/http-handler.ts` wraps Node's `http`/`https` (via undici). Electron-only features (PAC resolution, SOCKS4/5 tunnel, mTLS, CA cert, interceptor registry, manual redirect handling, connect-time DNS-rebind pinning for HTTP/gRPC/WebSocket/SSE via `Agent.connect.lookup` + `electron/main/security/safe-connect.ts`, and a pre-flight DNS guard via `electron/main/security/dns-guard.ts` for the remaining transports) live inside the Electron fetcher closures — **not** in shared. The shared core stays backend-agnostic. Long-lived streaming handlers (`grpc-handler.ts`, `mcp-handler.ts`, `sse-handler.ts`, `websocket-handler.ts`, `socketio-handler.ts`, `kafka-handler.ts`, `mqtt-handler.ts`) share connection bookkeeping via `electron/main/ipc/stream-registry.ts` and `electron/main/ipc/connection-cleanup.ts` (`bindRendererCleanup`, `disposeByOwner`) — see ADR-0006. `StreamRegistry` also owns the connect claim: reserved before the awaited dial, then committed or released after it. Whether an explicit disconnect cancels a claim stays handler policy.
+- **Electron main process** — `electron/main/handlers/http-handler.ts` wraps Node's `http`/`https` (via undici). Electron-only features (PAC resolution, SOCKS4/5 tunnel, mTLS, CA cert, manual redirect handling, connect-time DNS-rebind pinning for HTTP/gRPC/WebSocket/SSE via `Agent.connect.lookup` + `electron/main/security/safe-connect.ts`, and a pre-flight DNS guard via `electron/main/security/dns-guard.ts` for the remaining transports) live inside the Electron fetcher closures — **not** in shared. The shared core stays backend-agnostic. Long-lived streaming handlers (`grpc-handler.ts`, `mcp-handler.ts`, `sse-handler.ts`, `websocket-handler.ts`, `socketio-handler.ts`, `kafka-handler.ts`, `mqtt-handler.ts`) share connection bookkeeping via `electron/main/ipc/stream-registry.ts` and `electron/main/ipc/connection-cleanup.ts` (`bindRendererCleanup`, `disposeByOwner`) — see ADR-0006. `StreamRegistry` also owns the connect claim: reserved before the awaited dial, then committed or released after it. Whether an explicit disconnect cancels a claim stays handler policy.
 
 ### Adding a new protocol
 
@@ -185,7 +185,7 @@ restura/
 │
 ├── src/                          # Renderer source (shared by web and desktop)
 │   ├── features/                 # Feature modules (co-located components, hooks, stores)
-│   │   ├── http/                 # HTTP/REST: RequestBuilder, requestExecutor, useHttpRequest, useCookieStore
+│   │   ├── http/                 # HTTP/REST: RequestBuilder, requestExecutor, useHttpRequestPage, useCookieStore
 │   │   ├── grpc/                 # gRPC: GrpcRequestBuilder, grpcClient, grpcReflection
 │   │   ├── graphql/              # GraphQL: GraphQLRequestBuilder, GraphQLBodyEditor, SchemaExplorer
 │   │   ├── websocket/            # WebSocket: WebSocketClient
@@ -208,10 +208,10 @@ restura/
 │   ├── components/
 │   │   ├── ui/                   # Radix UI primitives (shadcn/ui patterns)
 │   │   ├── shared/               # Header, ResponseViewer, KeyValueEditor, CodeEditor, etc.
-│   │   └── providers/            # PlatformProvider, ThemeProvider
+│   │   └── providers/            # ThemeProvider, AccentProvider
 │   │
 │   ├── routes/                   # React Router route components (index, not-found)
-│   ├── store/                    # Zustand store re-exports
+│   ├── store/                    # Shared Zustand stores
 │   └── lib/shared/               # utils, encryption, storage, platform, validations, lazyComponent
 │
 ├── shared/                       # Backend-agnostic cores (used by Worker + Node + Electron)
@@ -314,7 +314,7 @@ restura/
 
 ### State Management
 
-All global state lives in Zustand stores with `persist` middleware, wired through `createPersistedStore` (`src/lib/shared/persistence/`); the "hand-wired persist storage" architecture ratchet fails a store that sets up persist storage by hand. Stores are validated with Zod schemas in `src/lib/shared/store-validators.ts`; console entry schemas live in `src/lib/shared/console-store-schemas.ts`. Persistence goes through `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie) on both targets; on desktop the Dexie data is encrypted with a `safeStorage`-wrapped key, and `src/lib/shared/secure-storage.ts` (electron-store via IPC) holds only secret material. The legacy `src/lib/shared/storage.ts` localStorage adapter has been removed.
+All global state lives in Zustand stores with `persist` middleware, wired through `createPersistedStore` (`src/lib/shared/persistence/`); the "hand-wired persist storage" architecture ratchet fails a store that sets up persist storage by hand. Stores are validated with Zod schemas in `src/lib/shared/store-validators.ts`; console entry schemas live in `src/lib/shared/console-store-schemas.ts`. Persistence goes through `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie) on both targets; on desktop the Dexie data is encrypted with a `safeStorage`-wrapped key, and `src/lib/shared/secure-storage.ts` (electron-store via IPC) holds only secret material.
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
@@ -348,7 +348,7 @@ The renderer holds open requests as tabs in `useRequestStore`:
 
 The page-level request mode is derived from the active tab's `request.type` — there is no separate "current protocol" state. Tabs persist to Dexie (`requestTabs` table, schema v2) so refresh/restart preserves the open set, including the last response per tab.
 
-Saved requests opened from the sidebar focus an existing matching tab (by `savedRequestId`) before opening a new one. The `TabBar` component (`src/components/shared/TabBar.tsx`) renders the tab strip; tab actions go through `useRequestStore` (`openTab`, `closeTab`, `switchTab`, `duplicateTab`, `reorderTabs`, `closeOtherTabs`, `closeAllTabs`, `createNewRequest`).
+Saved requests opened from the sidebar focus an existing matching tab (by `savedRequestId`) before opening a new one. The `TabStrip` component (`src/components/shared/TabBar.tsx`) renders the tab strip; tab actions go through `useRequestStore` (`openTab`, `closeTab`, `switchTab`, `duplicateTab`, `reorderTabs`, `closeOtherTabs`, `closeAllTabs`, `createNewRequest`).
 
 Editor state (cursor, undo, fold) is preserved per tab via Monaco's `path` prop — each tab's editor uses `path="tab-<id>-<role>"` (where role ∈ `body | response | grpc-message | graphql-query | graphql-variables`), so Monaco automatically maintains a separate `ITextModel` per path.
 
@@ -367,7 +367,7 @@ Restura streams `text/event-stream`, `application/x-ndjson`, and `application/js
 
 **Renderer:** `src/features/http/lib/streamingResponseReader.ts` consumes a `Response` as an `AsyncIterable<StreamEvent>` (sse | ndjson | raw + terminating end/error). The new `StreamingResponseViewer` (`src/components/shared/StreamingResponseViewer.tsx`) renders events incrementally via a tiny windowed-list helper (no `react-window` dep) with auto-scroll, pause/resume, and a "Jump to latest" pill.
 
-**Electron HTTP:** Migrated from `node:http`/`https` to `undici.request`. undici negotiates ALPN automatically, exposes `negotiatedProtocol` for HTTP/2 detection, and gives us streaming response bodies via `Readable.toWeb`. All features of the shared protocol layer are preserved: PAC resolution, HTTP/HTTPS proxy via `ProxyAgent`, SOCKS4/5 via a custom dispatcher that opens a fresh tunnel for every fetcher call (so a Digest retry or redirect hop targets its own SSRF-validated URL instead of reusing a closed tunnel bound to the first host), mTLS / CA via `Agent.connect`, DNS-rebind guard via `Agent.connect.lookup`. Redirects are owned solely by the shared `followRedirects` (the fetcher sends with `redirect: 'manual'`); Electron no longer wraps it in an outer redirect loop, so the 3xx statuses the follower doesn't follow (300, 304, 305, 306) are returned as-is, matching web and self-host, and Digest credentials or cookies are never re-sent outside the follower's cross-origin stripping.
+**Electron HTTP:** Migrated from `node:http`/`https` to `undici.request`. undici negotiates ALPN automatically, a connector wrapper records the result as `negotiatedAlpn` for HTTP/2 detection, and undici gives us streaming response bodies via `Readable.toWeb`. All features of the shared protocol layer are preserved: PAC resolution, HTTP/HTTPS proxy via `ProxyAgent`, SOCKS4/5 via a custom dispatcher that opens a fresh tunnel for every fetcher call (so a Digest retry or redirect hop targets its own SSRF-validated URL instead of reusing a closed tunnel bound to the first host), mTLS / CA via `Agent.connect`, DNS-rebind guard via `Agent.connect.lookup`. Redirects are owned solely by the shared `followRedirects` (the fetcher sends with `redirect: 'manual'`); Electron no longer wraps it in an outer redirect loop, so the 3xx statuses the follower doesn't follow (300, 304, 305, 306) are returned as-is, matching web and self-host, and Digest credentials or cookies are never re-sent outside the follower's cross-origin stripping.
 
 **Response decoding (desktop):** undici returns compressed bytes as-is, so `electron/main/handlers/http-response-stream.ts` removes `Content-Encoding` itself: `gzip`/`x-gzip`, `br`, `deflate` and `zstd`, including stacked codings decoded in reverse order of application. Limits against decompression amplification: at most 3 stacked codings (a longer list is left raw); zstd frames are refused above an 8 MB window (`ZSTD_d_windowLogMax` 23, per RFC 9659) instead of zstd's 128 MB default; and the response size cap (`maxResponseBytes`: the user's setting, else the 10 MB `MAX_RESPONSE_SIZE`; [ADR 0050](adr/0050-response-size-limit-and-send-and-download.md)) runs after **every** decode stage, so an intermediate layer that inflates past it fails the request even if the next layer would shrink it. When the body can't be decoded (unknown coding, or too many), the raw bytes are returned with `Content-Encoding` kept and a human-readable `bodyNotice` on the response, which the response viewer shows above the body. HEAD, 204 and 304 responses — and empty bodies — are never run through a decoder. The Worker and self-host paths rely on the runtime's `fetch`, which decodes on its own and never sets `bodyNotice`.
 
@@ -392,7 +392,7 @@ Some Restura features depend on capabilities the browser doesn't expose. They're
 
 The web client surfaces a "Desktop only" badge (`src/components/shared/DesktopOnlyBadge.tsx`) on UI fields that depend on these capabilities, with a tooltip explaining the difference. Inside Electron the badge renders nothing.
 
-Feature code asks the capability registry, not the runtime: `hasCapability('kafka.basic')` (`src/lib/shared/capabilityHere.ts`) reads the current Target's column of the row in `src/lib/shared/capabilities/`, the same row that drives `<CapabilityBadge>` and the generated `docs/CAPABILITY_MATRIX.md` (ADR 0012). `isElectron()` stays for picking a transport and for preload-bridge plumbing (below); the `isElectron() calls in the renderer` ratchet in `scripts/architecture.config.mts` caps its use in `src/` and may only go down.
+Feature code asks the capability registry, not the runtime: `hasCapability('kafka.basic')` (`src/lib/shared/capabilityHere.ts`) reads the current Target's column of the row in `src/lib/shared/capabilities/`, the same row that drives the generated `docs/CAPABILITY_MATRIX.md` (ADR 0012). `isElectron()` stays for picking a transport and for preload-bridge plumbing (below); the `isElectron() calls in the renderer` ratchet in `scripts/architecture.config.mts` caps its use in `src/` and may only go down.
 
 ### Protocol Transport Abstraction
 
@@ -529,7 +529,7 @@ main.ts (entry — startFeatures(createDesktopFeatures(...)); quit disposes only
 
 ## Collection format
 
-Restura speaks **OpenCollection v1.0.0** natively (the format Bruno 3.1+ uses). The runtime-neutral implementation lives at [`shared/opencollection/`](../shared/opencollection/) — vendored JSON Schema, generated TS types, Zod runtime validators, YAML serializer, Node fs adapters, and bidirectional bridges to the internal `Collection` model. Renderer paths under `src/lib/opencollection/` are compatibility re-exports. SSE and MCP requests live under the spec's `extensions` field as `x-restura-sse` / `x-restura-mcp` (round-trip stable), as do Kafka / MQTT connection presets (`x-restura-kafka` / `x-restura-mqtt`, secret-free — credentials stay in the desktop secure store).
+Restura speaks **OpenCollection v1.0.0** natively (the format Bruno 3.1+ uses). The runtime-neutral implementation lives at [`shared/opencollection/`](../shared/opencollection/) — vendored JSON Schema, generated TS types, Zod runtime validators, YAML serializer, Node fs adapters, and bidirectional bridges to the internal `Collection` model. SSE and MCP requests live under the spec's `extensions` field as `x-restura-sse` / `x-restura-mcp` (round-trip stable), as do Kafka / MQTT connection presets (`x-restura-kafka` / `x-restura-mqtt`, secret-free — credentials stay in the desktop secure store).
 
 A legacy `.http.yaml`/`.grpc.yaml`/`.sse.yaml`/`.mcp.yaml` per-request format also exists at `shared/collections/legacy-file-schema.ts` and is still read by the CLI runner (`cli/src/runner/collectionLoader.ts`); it's marked `@deprecated` and migration to OpenCollection is tracked in the Phase 1/3 roadmap. See [`docs/opencollection.md`](./opencollection.md) for the user-facing format guide.
 

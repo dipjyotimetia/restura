@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grpcCodeGenerators } from './index';
+import { grpcCodeGenerators } from './grpc';
 
 const base = {
   service: 'greet.v1.GreetService',

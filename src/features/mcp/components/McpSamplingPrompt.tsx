@@ -100,7 +100,7 @@ export function McpSamplingPrompt({ params, onRespond }: McpSamplingPromptProps)
             </Button>
           )}
         </div>
-        <CodeEditorFrame gutter={false} className="min-h-[100px]">
+        <CodeEditorFrame className="min-h-[100px]">
           <textarea
             aria-label="Sampling response"
             value={text}

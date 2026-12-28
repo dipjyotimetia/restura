@@ -94,7 +94,6 @@ interface RequestState {
     updates: Partial<Request>,
     options?: { keepClean?: boolean }
   ) => boolean;
-  setCurrentResponse: (response: Response | null) => void;
   setCurrentResponseForTab: (tabId: string, response: Response | null) => void;
   setScriptResult: (result: ScriptResults | null) => void;
   setScriptResultForTab: (tabId: string, result: ScriptResults | null) => void;
@@ -107,14 +106,11 @@ interface RequestState {
   setLoading: (loading: boolean, tabId?: string) => void;
   setDirty: (dirty: boolean) => void;
   /**
-   * Attach an in-flight streaming response to the active tab. Replaces any
-   * prior streaming events on that tab and clears the buffered response so
+   * Attach an in-flight streaming response to a tab. Replaces any prior
+   * streaming events on that tab and clears the buffered response so
    * `ResponseViewer` dispatches to `StreamingResponseViewer`.
    */
-  setStreamingEvents: (events: AsyncIterable<StreamEventLike>) => void;
   setStreamingEventsForTab: (tabId: string, events: AsyncIterable<StreamEventLike>) => void;
-  /** Drop the streaming events from the active tab (no-op if none). */
-  clearStreamingEvents: () => void;
   /** Drop streaming events from a specified extant tab (no-op if none). */
   clearStreamingEventsForTab: (tabId: string) => void;
 
@@ -512,27 +508,9 @@ export const useRequestStore = create<RequestState>()(
           return true;
         },
 
-        setCurrentResponse: (response) => {
-          set((s) => ({
-            tabs: patchActiveTab(s, (t) => ({ ...t, response })),
-          }));
-        },
-
         setCurrentResponseForTab: (tabId, response) => {
           set((s) => ({
             tabs: patchTab(s.tabs, tabId, (tab) => ({ ...tab, response })),
-          }));
-        },
-
-        setStreamingEvents: (events) => {
-          set((s) => ({
-            tabs: patchActiveTab(s, (t) => ({
-              ...t,
-              streamingEvents: events,
-              // Clear any prior buffered response so the viewer dispatches
-              // unambiguously to the streaming view.
-              response: null,
-            })),
           }));
         },
 
@@ -543,16 +521,6 @@ export const useRequestStore = create<RequestState>()(
               streamingEvents: events,
               response: null,
             })),
-          }));
-        },
-
-        clearStreamingEvents: () => {
-          set((s) => ({
-            tabs: patchActiveTab(s, (t) => {
-              if (!t.streamingEvents) return t;
-              const { streamingEvents: _drop, ...rest } = t;
-              return rest;
-            }),
           }));
         },
 

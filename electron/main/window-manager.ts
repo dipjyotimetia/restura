@@ -285,9 +285,6 @@ function windowLimiters(): KeyedRateLimiter[] {
     ...optionalLimiters('kafka', () => [require('./handlers/kafka-handler').kafkaRateLimiter]),
     ...optionalLimiters('mqtt', () => [require('./handlers/mqtt-handler').mqttRateLimiter]),
     ...optionalLimiters('git', () => [require('./handlers/git-handler').gitRateLimiter]),
-    ...optionalLimiters('notifications', () => [
-      require('./notifications').notificationRateLimiter,
-    ]),
     ...optionalLimiters('secret-handles', () => [
       require('./security/secret-handle-store').secretRateLimiter,
     ]),

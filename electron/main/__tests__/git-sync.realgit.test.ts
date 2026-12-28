@@ -42,8 +42,8 @@ import { loadCollectionFromDir } from '@shared/opencollection/node/fs-reader';
 import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
 import { saveOwsWorkflowArtifact } from '@shared/ows/node/workspace';
 import type { OwsWorkflow } from '@shared/ows/workflow-profile';
-import { gitPush, gitWorktreeFingerprint, setGitDirectoryAllowlist } from '../handlers/git-handler';
-import { GitError } from '../handlers/git-runtime';
+import { gitPush, gitWorktreeFingerprint } from '../handlers/git-handler';
+import { GitError, setGitDirectoryAllowlist } from '../handlers/git-runtime';
 import { gitSync } from '../handlers/git-sync-handler';
 
 let gitAvailable = true;

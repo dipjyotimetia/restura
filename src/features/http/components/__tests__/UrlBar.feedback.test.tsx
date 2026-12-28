@@ -5,7 +5,7 @@ import type { HttpMethod } from '@/types';
 const toastMocks = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMocks }));
 
-import { UrlBar } from '../UrlBar';
+import UrlBar from '../UrlBar';
 
 function renderUrlBar(url: string) {
   const props = {

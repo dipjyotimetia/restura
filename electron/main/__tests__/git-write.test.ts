@@ -17,8 +17,8 @@ import {
   gitPush,
   gitStatus,
   gitUnstageFiles,
-  setGitDirectoryAllowlist,
 } from '../handlers/git-handler';
+import { setGitDirectoryAllowlist } from '../handlers/git-runtime';
 
 let gitAvailable = true;
 try {

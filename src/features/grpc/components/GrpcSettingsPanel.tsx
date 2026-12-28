@@ -143,5 +143,3 @@ export function GrpcSettingsPanel({
     </div>
   );
 }
-
-export default GrpcSettingsPanel;

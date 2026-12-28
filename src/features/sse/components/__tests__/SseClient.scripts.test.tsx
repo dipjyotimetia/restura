@@ -5,10 +5,10 @@ import type { SseRequest } from '@/types';
 const manager = vi.hoisted(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
 vi.mock('@/features/sse/lib/sseManager', () => ({ sseManager: manager }));
 
+import type { ParsedSseEvent } from '@shared/protocol/sse-stream-reader';
 import { protocolRegistry } from '@/features/registry/registry';
 import type { ProtocolStreamHandle } from '@/features/registry/types';
 import SseClient from '@/features/sse/components/SseClient';
-import type { ParsedSseEvent } from '@/features/sse/lib/sseParser';
 import { runSseRequest, type SseStartStream } from '@/features/sse/lib/sseRunRequest';
 import { sseProtocolMeta } from '@/features/sse/protocolMeta';
 import { useSseStore } from '@/features/sse/store/useSseStore';

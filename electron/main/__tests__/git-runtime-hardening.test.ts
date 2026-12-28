@@ -3,8 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gitAddFiles, gitCommit, gitDiff, setGitDirectoryAllowlist } from '../handlers/git-handler';
-import { runGit } from '../handlers/git-runtime';
+import { gitAddFiles, gitCommit, gitDiff } from '../handlers/git-handler';
+import { runGit, setGitDirectoryAllowlist } from '../handlers/git-runtime';
 
 let gitAvailable = true;
 try {

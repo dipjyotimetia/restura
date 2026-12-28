@@ -9,7 +9,7 @@ import { AiLabShortcuts } from '../AiLabShortcuts';
 const menu = new Map<string, Set<(...args: unknown[]) => void>>();
 const choose = (event: string) => act(() => menu.get(event)?.forEach((run) => void run()));
 
-vi.mock('@/components/shared/SettingsDrawer', () => ({
+vi.mock('@/features/settings/SettingsDrawer', () => ({
   default: ({ open, initialSection }: { open: boolean; initialSection: string }) =>
     open ? (
       <div role="dialog" data-state="open" aria-label={`Settings: ${initialSection}`} />

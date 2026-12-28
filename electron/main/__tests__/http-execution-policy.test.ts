@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resolveHttpExecutionPolicy } from '../handlers/http-handler';
+import { resolveHttpExecutionPolicy } from '../handlers/http-transport-policy';
 import { setExecutionPolicy } from '../security/execution-policy';
 
 const globalClientCert = { format: 'pfx' as const, pfx: 'Z2xvYmFs' };

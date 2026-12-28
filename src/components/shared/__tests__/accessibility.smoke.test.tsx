@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { Floater } from '@/components/ui/spatial';
-import { UrlBar } from '@/features/http/components/UrlBar';
+import UrlBar from '@/features/http/components/UrlBar';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpMethod } from '@/types';
 import { EnvironmentQuickSwitch } from '../EnvironmentQuickSwitch';

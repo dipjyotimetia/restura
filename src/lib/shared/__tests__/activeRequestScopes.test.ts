@@ -4,9 +4,8 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
-import type { HttpRequest } from '@/types/http';
+import type { HttpRequest } from '@/types';
 import {
-  buildActiveRequestValueMap,
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
   createActiveRequestTextResolver,
@@ -28,7 +27,7 @@ function makeRequest(overrides: Partial<HttpRequest> = {}): HttpRequest {
   };
 }
 
-describe('buildActiveRequestValueMap', () => {
+describe('buildActiveRequestVariableResolution values', () => {
   beforeEach(() => {
     useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
     useGlobalsStore.setState({ vars: {} });
@@ -66,7 +65,7 @@ describe('buildActiveRequestValueMap', () => {
     });
     useRequestStore.getState().openTab(makeRequest(), { savedRequestId: 'item-1' });
 
-    const map = buildActiveRequestValueMap();
+    const map = buildActiveRequestVariableResolution().values;
     expect(map.envVar).toBe('ev');
     expect(map.gVar).toBe('gv');
     expect(map.colVar).toBe('cv');
@@ -94,7 +93,7 @@ describe('buildActiveRequestValueMap', () => {
     // Ad-hoc tab (no savedRequestId) — not opened from the collection tree.
     useRequestStore.getState().openTab(makeRequest());
 
-    const map = buildActiveRequestValueMap();
+    const map = buildActiveRequestVariableResolution().values;
     expect(map.gVar).toBe('gv');
     expect('colVar' in map).toBe(false);
   });
@@ -136,7 +135,7 @@ describe('buildActiveRequestValueMap', () => {
     });
     useRequestStore.getState().openTab(makeRequest(), { savedRequestId: 'item-1' });
 
-    expect(buildActiveRequestValueMap()).toMatchObject({ shared: 'folder' });
+    expect(buildActiveRequestVariableResolution().values).toMatchObject({ shared: 'folder' });
   });
 
   it('does not apply a collection-owned environment to a different collection', () => {
@@ -162,7 +161,7 @@ describe('buildActiveRequestValueMap', () => {
     });
     useRequestStore.getState().openTab(makeRequest(), { savedRequestId: 'item-2' });
 
-    expect(buildActiveRequestValueMap()).not.toHaveProperty('host');
+    expect(buildActiveRequestVariableResolution().values).not.toHaveProperty('host');
   });
 
   it('keeps winning SecretRef variables opaque while a later plaintext scope clears them', () => {

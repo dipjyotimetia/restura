@@ -3,7 +3,7 @@
  * carry a credential. Shared by the two security predicates that must not drift:
  *  - `shared/protocol/ai/redaction.ts` — scrubs request context before it goes
  *    to an AI provider.
- *  - `src/lib/shared/keyvalue-secret-redaction.ts` — blanks secret rows before a
+ *  - `shared/secrets/key-value-redaction.ts` — blanks secret rows before a
  *    collection is exported / written to disk.
  *
  * A credential header added here is covered by BOTH surfaces. Each consumer

@@ -3,8 +3,8 @@
 // the desktop-only agent runner with it.
 import type { AgentSuite, AgentSuiteReport } from '@shared/agent-lab';
 import { AgentSuiteSchema, ContentBlockSchema, TraceEventSchema } from '@shared/agent-lab/schema';
+import { evalPassOutcome } from '@shared/ai-lab/evalPassThreshold';
 import { z } from 'zod';
-import { evalPassOutcome } from '../lib/evalPassThreshold';
 import type { ArenaRun, EvalRun } from '../types';
 import type { RunStatus } from './types';
 

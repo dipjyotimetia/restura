@@ -5,7 +5,7 @@ import { executeMcp } from './mcp';
 import { executeSse } from './sse';
 import type { ExecuteOptions, ExecuteOutcome } from './types';
 import { refusedOutcome } from './variable-guard';
-import { executeWebSocket, executeWebSocketItem } from './websocket';
+import { executeWebSocketItem } from './websocket';
 
 /**
  * Route a loaded request to the executor for its protocol. Each executor
@@ -38,5 +38,3 @@ export async function executeRequest(
       return refusedOutcome(`no executor for request type: ${requestType}`);
   }
 }
-
-export { executeWebSocket };
