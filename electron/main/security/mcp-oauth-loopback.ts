@@ -1,5 +1,6 @@
 /**
- * RFC 8252 loopback redirect receiver for the MCP OAuth flow (#856, ADR 0031).
+ * RFC 8252 loopback redirect receiver for MCP OAuth (#856, ADR 0031) and for
+ * the OAuth 2.0 sign-in of a request (request-oauth.ts).
  *
  * A one-shot HTTP listener bound to `127.0.0.1` (never `0.0.0.0`) on an
  * ephemeral port — or a caller-pinned port for a statically registered
@@ -15,8 +16,9 @@
  *     it is single-use;
  *   - the wait is bounded by a timeout and an AbortSignal (disconnect).
  *
- * The authorization code never leaves the main process: the callback params
- * are handed to the OAuth provider for the PKCE token exchange. The AS's
+ * For MCP the authorization code never leaves the main process: the callback
+ * params go to the OAuth provider for the PKCE token exchange. A request's
+ * sign-in returns the code to the window, which holds its verifier. The AS's
  * `error_description` / `error_uri` are attacker-controlled in a mix-up
  * attack, so only a sanitised `error` code is surfaced.
  */
@@ -69,6 +71,29 @@ const PAGE_HEADERS = {
 
 function page(title: string, body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;padding:3rem;text-align:center"><h1 style="font-size:1.25rem">${title}</h1><p>${body}</p></body></html>`;
+}
+
+/** Validate a user-supplied fixed redirect URI: loopback http with an explicit port. */
+export function parseLoopbackRedirect(raw: string): { url: URL; port: number } {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('The redirect URI is not a valid URL');
+  }
+  // The receiver listens on 127.0.0.1 only: `localhost` may resolve to ::1
+  // (or be remapped), and [::1] would need an IPv6 listener.
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
+    throw new Error(
+      'The redirect URI must be a loopback address that starts with http://127.0.0.1, such as http://127.0.0.1:8080/callback'
+    );
+  }
+  if (!url.port)
+    throw new Error('The redirect URI needs a port, such as http://127.0.0.1:8080/callback');
+  if (url.search || url.hash || url.username || url.password) {
+    throw new Error('The redirect URI must not carry a query, fragment or credentials');
+  }
+  return { url, port: Number(url.port) };
 }
 
 function safeEqual(a: string, b: string): boolean {

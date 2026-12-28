@@ -13,7 +13,6 @@ type PlatformApi = Pick<
   | 'app'
   | 'updater'
   | 'shell'
-  | 'window'
   | 'quit'
   | 'savedData'
   | 'store'
@@ -21,6 +20,7 @@ type PlatformApi = Pick<
   | 'keychain'
   | 'telemetry'
   | 'security'
+  | 'oauth'
   | 'bugReport'
   | 'on'
 >;
@@ -62,9 +62,6 @@ export const platformApi: PlatformApi = {
   },
   shell: {
     openExternal: invoke<ElectronAPI['shell']['openExternal']>(IPC.shell.openExternal),
-  },
-  window: {
-    openNew: invoke<ElectronAPI['window']['openNew']>(IPC.window.new),
   },
   quit: {
     onRequest: (callback: (request: QuitRequest) => void): (() => void) => {
@@ -109,6 +106,10 @@ export const platformApi: PlatformApi = {
   },
   telemetry: {
     setConsent: invoke<ElectronAPI['telemetry']['setConsent']>(IPC.telemetry.setConsent),
+  },
+  oauth: {
+    signIn: invoke<ElectronAPI['oauth']['signIn']>(IPC.oauth.signIn),
+    cancelSignIn: invoke<ElectronAPI['oauth']['cancelSignIn']>(IPC.oauth.cancelSignIn),
   },
   security: {
     setExecutionPolicy: invoke<ElectronAPI['security']['setExecutionPolicy']>(

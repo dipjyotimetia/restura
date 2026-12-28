@@ -132,10 +132,6 @@ export interface ElectronUpdaterAPI {
   onStatus: (callback: (status: UpdaterStatus) => void) => () => void;
 }
 
-export interface ElectronWindowAPI {
-  openNew: () => Promise<void>;
-}
-
 /** What the renderer found when it opened its database. */
 export type SavedDataReport = { status: 'open'; rows: number } | { status: 'unopenable' };
 

@@ -1,4 +1,4 @@
-// IPC channels: Secrets, vault, keychain and execution policy.
+// IPC channels: Secrets, vault, keychain, OAuth sign-in and execution policy.
 // Composed into IPC / EVENT / EVENT_PREFIX by ../channels.ts.
 
 export const SECURITY_IPC = {
@@ -31,6 +31,10 @@ export const SECURITY_IPC = {
   keychain: {
     status: 'keychain:status',
     rotate: 'keychain:rotate',
+  },
+  oauth: {
+    signIn: 'oauth:signIn',
+    cancelSignIn: 'oauth:cancelSignIn',
   },
   security: {
     setExecutionPolicy: 'security:setExecutionPolicy',

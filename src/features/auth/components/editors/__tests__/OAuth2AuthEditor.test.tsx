@@ -1,21 +1,16 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthConfig } from '@/types';
 
 const m = vi.hoisted(() => ({
   isElectron: vi.fn(() => false),
-  isCapableHere: vi.fn(() => true),
 }));
 
 vi.mock('@/lib/shared/platform', async (orig) => ({
   ...(await orig<typeof import('@/lib/shared/platform')>()),
   isElectron: m.isElectron,
-}));
-vi.mock('@/lib/shared/capabilities', async (orig) => ({
-  ...(await orig<typeof import('@/lib/shared/capabilities')>()),
-  isCapableHere: m.isCapableHere,
 }));
 vi.mock('@/lib/shared/transport', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -58,7 +53,6 @@ const getToken = () => screen.getByRole('button', { name: /Get access token|Gett
 beforeEach(() => {
   vi.clearAllMocks();
   m.isElectron.mockReturnValue(false);
-  m.isCapableHere.mockReturnValue(true);
 });
 
 describe('OAuth2AuthEditor rendering', () => {
@@ -123,19 +117,10 @@ describe('OAuth2AuthEditor rendering', () => {
     });
     expect(onChange.mock.calls.at(-1)?.[0].oauth2.deviceAuthorizationUrl).toBe('https://d');
   });
-
-  it('disables token acquisition and explains it when the popup is unavailable', () => {
-    m.isCapableHere.mockReturnValue(false);
-    render(
-      <OAuth2AuthEditor auth={authOf({ grantType: 'authorization_code' })} onChange={vi.fn()} />
-    );
-    expect(screen.getByTestId('oauth2-authcode-unavailable')).toBeInTheDocument();
-    expect(getToken()).toBeDisabled();
-  });
 });
 
 describe('OAuth2AuthEditor Get access token', () => {
-  it('requires client id, token url and grant type', async () => {
+  it('requires a client id and a token url', async () => {
     const user = userEvent.setup();
     render(<OAuth2AuthEditor auth={authOf({ clientId: '' })} onChange={vi.fn()} />);
     await user.click(getToken());
@@ -154,15 +139,6 @@ describe('OAuth2AuthEditor Get access token', () => {
     await user.click(getToken());
     expect(await screen.findByRole('alert')).toHaveTextContent(/password.*can't be read/i);
     expect(oauth2.fetchPasswordToken).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when the auth-code popup is unavailable (button forced)', async () => {
-    m.isCapableHere.mockReturnValue(false);
-    render(
-      <OAuth2AuthEditor auth={authOf({ grantType: 'authorization_code' })} onChange={vi.fn()} />
-    );
-    fireEvent.click(getToken());
-    expect(oauth2.buildAuthorizationUrl).not.toHaveBeenCalled();
   });
 
   it('refuses a token-request variable that only exists in the keychain', async () => {
@@ -244,6 +220,110 @@ describe('OAuth2AuthEditor Get access token', () => {
     expect(saved.refreshToken).toEqual({ kind: 'inline', value: 'rt' });
     expect(saved.tokenType).toBe('Bearer');
     expect(saved.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  describe('on desktop', () => {
+    const signIn = vi.fn();
+    const cancelSignIn = vi.fn(async () => undefined);
+    const codeAuth = (extra: Partial<OAuth2> = {}) =>
+      authOf({
+        grantType: 'authorization_code',
+        authorizationUrl: 'https://auth.example.com/authorize',
+        ...extra,
+      });
+    beforeEach(() => {
+      signIn.mockReset();
+      window.electron = { oauth: { signIn, cancelSignIn } } as unknown as typeof window.electron;
+      vi.mocked(oauth2.buildAuthorizationUrl).mockResolvedValue({
+        url: 'https://auth.example.com/authorize?x',
+        codeVerifier: 'verifier',
+        state: 'st',
+      });
+    });
+    afterEach(() => {
+      delete (window as { electron?: unknown }).electron;
+    });
+
+    it('signs in with the browser and repeats its redirect address in the exchange', async () => {
+      const user = userEvent.setup();
+      signIn.mockResolvedValue({ ok: true, code: 'c', redirectUri: 'http://127.0.0.1:5000/cb' });
+      vi.mocked(oauth2.exchangeCodeForToken).mockResolvedValue({ access_token: 'at' });
+      const onChange = vi.fn();
+      render(<OAuth2AuthEditor auth={codeAuth({ grantType: undefined })} onChange={onChange} />);
+      await user.click(getToken());
+      await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+      expect(onChange.mock.calls[0]?.[0].oauth2.grantType).toBe('authorization_code');
+      expect(signIn).toHaveBeenCalledWith({
+        authorizationUrl: 'https://auth.example.com/authorize?x',
+        tokenUrl: 'https://auth.example.com/token',
+        state: 'st',
+      });
+      expect(oauth2.exchangeCodeForToken).toHaveBeenCalledWith(
+        expect.objectContaining({ redirectUri: 'http://127.0.0.1:5000/cb' }),
+        'c',
+        'verifier',
+        expect.anything()
+      );
+      expect(oauth2.authorizeWithPopup).not.toHaveBeenCalled();
+      // The local address is of this sign-in only; the saved settings keep theirs.
+      expect(onChange.mock.calls[0]?.[0].oauth2).not.toHaveProperty('redirectUri');
+    });
+
+    it('passes on a redirect address the user registered', async () => {
+      const user = userEvent.setup();
+      signIn.mockResolvedValue({ ok: false, error: 'Port 8080 is in use' });
+      render(
+        <OAuth2AuthEditor
+          auth={codeAuth({ redirectUri: 'http://127.0.0.1:8080/cb' })}
+          onChange={vi.fn()}
+        />
+      );
+      await user.click(getToken());
+      expect(await screen.findByRole('alert')).toHaveTextContent('Port 8080 is in use');
+      expect(signIn).toHaveBeenCalledWith(
+        expect.objectContaining({ redirectUri: 'http://127.0.0.1:8080/cb' })
+      );
+    });
+
+    it('shows a refused call without the transport prefix', async () => {
+      const user = userEvent.setup();
+      signIn.mockRejectedValue(
+        new Error("Error invoking remote method 'oauth:signIn': Error: Rate limit exceeded")
+      );
+      render(<OAuth2AuthEditor auth={codeAuth()} onChange={vi.fn()} />);
+      await user.click(getToken());
+      expect((await screen.findByRole('alert')).textContent).toBe('Rate limit exceeded');
+    });
+
+    it('can be cancelled while the browser is open', async () => {
+      const user = userEvent.setup();
+      let settle: (value: unknown) => void = () => {};
+      signIn.mockImplementation(() => new Promise((resolve) => (settle = resolve)));
+      cancelSignIn.mockImplementation(async () => {
+        settle({ ok: false, error: 'Authorization was cancelled' });
+        return undefined;
+      });
+      render(<OAuth2AuthEditor auth={codeAuth()} onChange={vi.fn()} />);
+      await user.click(getToken());
+      expect(
+        await screen.findByText('Sign in on the page that opened in your browser.')
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await vi.waitFor(() => expect(getToken()).toBeEnabled());
+      expect(screen.queryByText('Sign in on the page that opened in your browser.')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(oauth2.exchangeCodeForToken).not.toHaveBeenCalled();
+    });
+  });
+
+  it('uses the authorization-code grant it shows by default', async () => {
+    const user = userEvent.setup();
+    vi.mocked(oauth2.buildAuthorizationUrl).mockRejectedValue(
+      new Error('Redirect URI is required')
+    );
+    render(<OAuth2AuthEditor auth={authOf({ grantType: undefined })} onChange={vi.fn()} />);
+    await user.click(getToken());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Redirect URI is required');
   });
 
   it('reports a cancelled or blocked popup', async () => {

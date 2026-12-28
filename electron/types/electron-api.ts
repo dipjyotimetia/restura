@@ -22,6 +22,7 @@ import type {
   ElectronTelemetryAPI,
   ElectronVaultAPI,
 } from './api/integrations';
+import type { ElectronOAuthAPI } from './api/oauth';
 import type {
   ElectronAppAPI,
   ElectronDialogAPI,
@@ -30,7 +31,6 @@ import type {
   ElectronSavedDataAPI,
   ElectronShellAPI,
   ElectronUpdaterAPI,
-  ElectronWindowAPI,
 } from './api/platform';
 import type {
   ElectronGrpcAPI,
@@ -51,7 +51,6 @@ export interface ElectronAPI {
   app: ElectronAppAPI;
   updater: ElectronUpdaterAPI;
   shell: ElectronShellAPI;
-  window: ElectronWindowAPI;
   quit: ElectronQuitAPI;
   savedData: ElectronSavedDataAPI;
   http: ElectronHttpAPI;
@@ -80,6 +79,7 @@ export interface ElectronAPI {
   bugReport: ElectronBugReportAPI;
   telemetry: ElectronTelemetryAPI;
   security: ElectronSecurityAPI;
+  oauth: ElectronOAuthAPI;
   on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
 }
 
@@ -90,5 +90,6 @@ declare global {
 }
 
 export * from './api/integrations';
+export * from './api/oauth';
 export * from './api/platform';
 export * from './api/protocols';

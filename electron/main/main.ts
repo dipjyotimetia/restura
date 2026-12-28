@@ -94,9 +94,8 @@ let quittingAtStartup = false;
  */
 
 // Helper to get the renderer window UI surfaces should target. Delegates to
-// the window-manager registry so multi-window scenarios (window:new IPC,
-// macOS dock activate) all return the currently-focused window instead of a
-// stale reference to the first one we created.
+// the window-manager registry, because macOS can close the window and open
+// another from the dock while the app keeps running.
 const getMainWindow = (): BrowserWindow | null => getActiveWindow();
 
 // Single instance lock — must be before app.whenReady(). The MCP stdio shim is

@@ -15,7 +15,8 @@ import { IPC } from '../../shared/channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import { createValidatedEventHandler } from '../ipc/ipc-validators';
 import { isLoopbackHost, type McpOAuthCarveOut, mcpOAuthCarveOut } from './mcp-oauth-fetch';
-import { type McpOAuthDeps, McpOAuthSession, parseLoopbackRedirect } from './mcp-oauth-provider';
+import { parseLoopbackRedirect } from './mcp-oauth-loopback';
+import { type McpOAuthDeps, McpOAuthSession } from './mcp-oauth-provider';
 import { clearMcpOAuthRecord, type McpOAuthStatus, mcpOAuthStatus } from './mcp-oauth-store';
 import { unwrapSecretValueMain } from './secret-handle-store';
 

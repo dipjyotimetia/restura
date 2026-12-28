@@ -2,7 +2,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { TEST_AUTH_FIXTURES } from '../../e2e/mocks/authRoutes';
 import { startMockOAuthServer } from '../../e2e/mocks/mcpOAuthServer';
 import { startMockMcpServer } from '../../e2e/mocks/mcpServer';
-import { setUrl, switchMode } from '../../e2e/utils/selectors';
+import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
 /** Sign-ins that finish in a browser: what to do there, how to stop, and what it ended in. */
@@ -60,6 +60,39 @@ test('OAuth 2.0 device code with a confidential client', async ({
   await expect(page.getByLabel('Access token', { exact: true })).not.toHaveValue('', {
     timeout: 15_000,
   });
+});
+
+test('OAuth 2.0 authorization code, signed in with the system browser', async ({
+  app: page,
+  _electronApp,
+  servers,
+}) => {
+  const base = servers.http.url;
+  const opened = await recordOpenedUrls(_electronApp.electronApp);
+  await switchMode(page, 'http');
+  await setUrl(page, `${base}/oauth/protected`);
+  await page.getByRole('tab', { name: 'Auth', exact: true }).click();
+  await page.getByRole('button', { name: 'OAuth 2.0', exact: true }).click();
+  await typeInto(page, 'Client ID', TEST_AUTH_FIXTURES.client.id);
+  await typeInto(page, 'Client secret (optional)', TEST_AUTH_FIXTURES.client.secret);
+  await typeInto(page, 'Authorization URL', `${base}/oauth/authorize`);
+  await typeInto(page, 'Token URL', `${base}/oauth/token`);
+
+  // The browser window is closed without signing in.
+  const getToken = page.getByRole('button', { name: 'Get access token' });
+  await getToken.click();
+  await expect(page.getByText('Sign in on the page that opened in your browser.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByText('Sign in on the page that opened in your browser.')).toHaveCount(0);
+
+  await getToken.click();
+  await expect.poll(async () => (await opened()).length).toBe(2);
+  // The mock approves and redirects to the app.
+  const receipt = await fetch((await opened())[1] ?? '');
+  expect(await receipt.text()).toContain('Sign-in received');
+  await expect(page.getByLabel('Access token', { exact: true })).not.toHaveValue('');
+  await sendButton(page).click();
+  await expect(page.getByText('200').first()).toBeVisible();
 });
 
 test('MCP sign-in can be abandoned, and shows as signed in once done', async ({

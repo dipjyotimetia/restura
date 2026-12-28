@@ -18,12 +18,12 @@ vi.mock('../security/encrypted-key', () => ({
 }));
 
 import { createMcpOAuthSession } from '../security/mcp-oauth-connect';
+import { parseLoopbackRedirect } from '../security/mcp-oauth-loopback';
 import {
   describeOAuthError,
   isMcpOAuthReauthRequired,
   McpOAuthReauthRequiredError,
   McpOAuthSession,
-  parseLoopbackRedirect,
 } from '../security/mcp-oauth-provider';
 import {
   canonicalMcpResource,
