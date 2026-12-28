@@ -188,7 +188,7 @@ export class ResturaDB extends Dexie {
     });
 
     this.version(7).stores({
-      // Gap #6 migration: hoist useGraphQLSchemaStore + useProtoRegistryStore
+      // Gap #6 migration: hoist useGraphQLSchemaStore + useProtoRegistryStore (since removed)
       // off raw localStorage onto the encrypted Dexie pipeline. Same shape as
       // every other NamedEncryptedRecord table.
       graphqlSchemas: 'id, name, updatedAt',

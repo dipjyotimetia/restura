@@ -23,7 +23,8 @@
  * connecting anonymously.
  */
 
-import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { resolveEffectiveAuth, withEffectiveAuth } from '@shared/auth/inheritance';
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { withStreamScheme, withWebSocketScheme } from '@shared/protocol/default-scheme';
 import {
@@ -36,11 +37,9 @@ import { mergeWsSubprotocols } from '@shared/protocol/ws-subprotocols';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { referencesSecretVariable } from '@shared/variables/secret-variable-token';
 import { scanVariableTokens } from '@shared/variables/tokens';
-import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
 import { withNewestToken } from '@/features/auth/lib/loginSessions';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   postmanSendBlockedReason,
   resolveInheritedAuthFor,

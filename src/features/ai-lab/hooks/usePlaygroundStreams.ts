@@ -1,6 +1,6 @@
+import { MAX_CONCURRENT_STREAMS } from '@shared/ai-lab/concurrencyPool';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { finalCellStatus } from '../lib/cellStatus';
-import { MAX_CONCURRENT_STREAMS } from '../lib/concurrencyPool';
 import { type LlmCallSpec, streamLlm } from '../lib/llmClient';
 import { applyCellEvent, type CellState } from '../lib/playgroundCell';
 import { StreamRunGuard } from '../lib/streamRunGuard';

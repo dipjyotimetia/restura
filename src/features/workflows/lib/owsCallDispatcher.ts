@@ -1,3 +1,4 @@
+import { findInheritedAuth, withEffectiveAuth } from '@shared/auth/inheritance';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import type { OwsTaskBinding } from '@shared/ows/bindings';
 import { owsCallFailure, owsCallOutput, owsScriptFailure } from '@shared/ows/call-output';
@@ -5,7 +6,6 @@ import { ExecutionTimeoutError } from '@shared/ows/execution-scope';
 import type { OwsBoundCallRequest, OwsCallDispatcher } from '@shared/ows/executor';
 import { getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
 import { v4 as uuidv4 } from 'uuid';
-import { findInheritedAuth, withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { pushConsoleEntry } from '@/features/collections/hooks/useCollectionRun';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { protocolRegistry } from '@/features/registry/registry';

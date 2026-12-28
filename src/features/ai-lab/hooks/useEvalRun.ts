@@ -1,3 +1,4 @@
+import { DEFAULT_PASS_THRESHOLD } from '@shared/ai-lab/evalPassThreshold';
 import {
   type AskExecApproval,
   createExecApprovalGate,
@@ -6,7 +7,6 @@ import {
 } from '@shared/ai-lab/execApproval';
 import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { create } from 'zustand';
-import { DEFAULT_PASS_THRESHOLD } from '../lib/evalPassThreshold';
 import { type EvalProgress, runEval } from '../lib/evalRunner';
 import { executeExtractedRequest } from '../lib/execCell';
 import { modelKey, modelLabelFor } from '../lib/modelOptions';

@@ -111,7 +111,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'src/lib/shared/dexie-storage.ts': 713,
     'src/lib/shared/store-validators.ts': 636,
     'src/store/useConsoleStore.ts': 656,
-    'src/store/useFileCollectionStore.ts': 780,
+    'src/store/useFileCollectionStore.ts': 779,
     'src/store/useRequestStore.ts': 710,
   },
   // Type scale (UI/UX Phase 6): sizes come from the text-sp-* tokens, 11px

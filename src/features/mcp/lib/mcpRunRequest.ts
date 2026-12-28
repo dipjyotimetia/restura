@@ -15,6 +15,8 @@
  * `{ jsonrpc, error }`, `mcpOutcome` classifies it, and transport failures
  * throw.
  */
+
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   buildMcpRunReply,
   mcpMissingMethodMessage,
@@ -23,7 +25,6 @@ import {
 } from '@shared/protocol/mcp-run';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { v4 as uuidv4 } from 'uuid';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   postmanSendBlockedReason,
   resolveInheritedAuthFor,

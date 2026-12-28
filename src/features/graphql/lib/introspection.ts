@@ -1,3 +1,4 @@
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
 import {
   buildClientSchema,
   type GraphQLSchema as GQLSchema,
@@ -5,7 +6,6 @@ import {
   type IntrospectionQuery,
   printSchema,
 } from 'graphql';
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { executeRequest, resolveEffectiveSettings } from '@/features/http/lib/requestExecutor';
 import {

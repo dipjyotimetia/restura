@@ -16,9 +16,9 @@
  * Protocols that don't have a script pipeline may omit the call entirely.
  */
 
+import { withEffectiveAuth } from '@shared/auth/inheritance';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
-import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
   mergeEnvironmentMutations,

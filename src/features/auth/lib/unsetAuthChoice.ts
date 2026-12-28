@@ -1,10 +1,9 @@
-import { isNoAuth } from '@shared/auth/inheritance';
+import { type AuthPlacement, findAuthPlacement, isNoAuth } from '@shared/auth/inheritance';
 import {
   hasUnsupportedPostmanAuth,
   postmanBlockedReasonFor,
 } from '@shared/collections/postman/auth-guard';
 import type { AuthConfig, Collection } from '@/types';
-import { type AuthPlacement, findAuthPlacement } from './authInheritance';
 import { authTypeLabel } from './authTypeLabel';
 
 /** What an unset auth can mean where something is above to inherit: that, or no auth at all. */

@@ -1,3 +1,4 @@
+import { isNoAuth } from '@shared/auth/inheritance';
 import {
   hasUnsupportedPostmanAuth,
   unreadSettingsFile,
@@ -28,7 +29,6 @@ import { HelpTip, Segmented } from '@/components/ui/spatial';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthTab } from '@/features/auth/components/AuthTab';
-import { isNoAuth } from '@/features/auth/lib/authInheritance';
 import { type UnsetAuthChoice, withUnsetAuth } from '@/features/auth/lib/unsetAuthChoice';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import ScriptPermissionsFields from '@/features/scripts/components/ScriptPermissionsFields';

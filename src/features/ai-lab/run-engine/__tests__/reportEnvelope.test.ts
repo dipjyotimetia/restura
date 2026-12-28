@@ -1,5 +1,5 @@
+import { evalPassOutcome } from '@shared/ai-lab/evalPassThreshold';
 import { describe, expect, it } from 'vitest';
-import { evalPassOutcome } from '../../lib/evalPassThreshold';
 import type { ArenaMatch, ArenaRun, EvalCellResult, EvalRun } from '../../types';
 import {
   AiLabReportEnvelopeSchema,

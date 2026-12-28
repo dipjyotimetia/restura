@@ -1,4 +1,5 @@
 import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
+import { extractVars, renderTemplate } from '@shared/ai-lab/promptTemplate';
 import type { ChatAttachment } from '@shared/protocol/ai/types';
 import { Check, Copy, Maximize2, Minimize2, Play, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,7 +31,6 @@ import { type LlmChatMessage, specFor } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
 import { followUpMessages, openingMessages, parseTemperature } from '../lib/playgroundConversation';
 import { plural } from '../lib/plural';
-import { extractVars, renderTemplate } from '../lib/promptTemplate';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { CompletionBadge } from './CompletionBadge';

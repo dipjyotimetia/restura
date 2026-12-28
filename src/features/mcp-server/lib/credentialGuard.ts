@@ -6,9 +6,9 @@
  * would carry those credentials there.
  */
 
+import { isConfiguredAuth, isNoAuth, storedAuth } from '@shared/auth/inheritance';
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
-import { isConfiguredAuth, isNoAuth, storedAuth } from '@/features/auth/lib/authInheritance';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import type {
   AuthConfig,

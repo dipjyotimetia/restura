@@ -103,26 +103,18 @@ interface AuthState {
   tokens: Map<string, IssuedToken>;
   codes: Map<string, AuthCode>;
   devices: Map<string, DeviceAuth>;
-  /** Number of times any auth challenge was issued (across all flows). */
-  challengeCount: number;
-  /** Number of access tokens minted. */
-  tokenIssueCount: number;
 }
 
 const state: AuthState = {
   tokens: new Map(),
   codes: new Map(),
   devices: new Map(),
-  challengeCount: 0,
-  tokenIssueCount: 0,
 };
 
 export function resetAuthState(): void {
   state.tokens.clear();
   state.codes.clear();
   state.devices.clear();
-  state.challengeCount = 0;
-  state.tokenIssueCount = 0;
   issuedDigestNonces.clear();
 }
 
@@ -257,7 +249,6 @@ function issueToken(opts: {
     clientId: opts.clientId,
   };
   state.tokens.set(accessToken, token);
-  state.tokenIssueCount += 1;
   return token;
 }
 
@@ -516,7 +507,6 @@ const tokenEndpoint: AuthRoute = {
       : clientId === CLIENT.id && clientSecret === CLIENT.secret;
 
     if (!credsOk) {
-      state.challengeCount += 1;
       if (headerCreds) res.setHeader('www-authenticate', 'Basic realm="restura-mock"');
       json(res, 401, { error: 'invalid_client' });
       return;
@@ -804,7 +794,6 @@ const userinfoEndpoint: AuthRoute = {
   handle: ({ req, res }) => {
     const token = bearerToken(req);
     if (!token) {
-      state.challengeCount += 1;
       res.setHeader('www-authenticate', 'Bearer realm="restura-mock"');
       json(res, 401, { error: 'unauthorized' });
       return;
@@ -829,7 +818,6 @@ const protectedEndpoint: AuthRoute = {
   handle: ({ req, res }) => {
     const token = bearerToken(req);
     if (!token) {
-      state.challengeCount += 1;
       res.setHeader('www-authenticate', 'Bearer realm="restura-mock"');
       json(res, 401, { error: 'unauthorized' });
       return;
@@ -857,7 +845,6 @@ const apiKeyHeaderEndpoint: AuthRoute = {
     const expectedValue = decodeURIComponent(match![2]!);
     const provided = String(req.headers[expectedKey.toLowerCase()] ?? '');
     if (provided !== expectedValue) {
-      state.challengeCount += 1;
       res.writeHead(401, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'unauthorized', expected: 'header api key' }));
       return;
@@ -873,7 +860,6 @@ const apiKeyQueryEndpoint: AuthRoute = {
     const expectedKey = decodeURIComponent(match![1]!);
     const expectedValue = decodeURIComponent(match![2]!);
     if (url.searchParams.get(expectedKey) !== expectedValue) {
-      state.challengeCount += 1;
       json(res, 401, { error: 'unauthorized', expected: 'query api key' });
       return;
     }
@@ -890,7 +876,6 @@ const digestEndpoint: AuthRoute = {
     const pass = decodeURIComponent(match![2]!);
     const algorithm = (match![3] ?? 'MD5') as DigestAlgorithm;
     if (!verifyDigest(req, user, pass, undefined, algorithm)) {
-      state.challengeCount += 1;
       res.setHeader(
         'www-authenticate',
         `Digest realm="${DIGEST_REALM}", qop="auth", algorithm=${algorithm}, nonce="${issueDigestNonce()}", opaque="restura"`
@@ -912,7 +897,6 @@ const awsProtectedEndpoint: AuthRoute = {
   handle: ({ req, res, body }) => {
     const result = verifySigV4(req, body);
     if (!result.ok) {
-      state.challengeCount += 1;
       json(res, 401, { authenticated: false, reason: result.reason });
       return;
     }
@@ -926,7 +910,6 @@ const wsseProtectedEndpoint: AuthRoute = {
   handle: ({ req, res }) => {
     const result = verifyWsse(req, USER.username, USER.password);
     if (!result.ok) {
-      state.challengeCount += 1;
       json(res, 401, { authenticated: false, reason: result.reason });
       return;
     }
@@ -940,7 +923,6 @@ const oauth1ProtectedEndpoint: AuthRoute = {
   handle: ({ req, res, url }) => {
     const authHeader = req.headers.authorization ?? '';
     if (!/^OAuth\s/i.test(authHeader)) {
-      state.challengeCount += 1;
       json(res, 401, { authenticated: false, reason: 'missing OAuth Authorization header' });
       return;
     }
@@ -953,7 +935,6 @@ const oauth1ProtectedEndpoint: AuthRoute = {
       tokenSecret: OAUTH1.accessTokenSecret,
     });
     if (!valid) {
-      state.challengeCount += 1;
       json(res, 401, { authenticated: false, reason: 'invalid oauth_signature' });
       return;
     }

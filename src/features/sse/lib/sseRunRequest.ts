@@ -18,6 +18,8 @@
  * with `protocol.ts`): the proxied fetch on web, the `sse:connect` IPC channel
  * on desktop, so the SSRF / header / auth pipeline is the interactive client's.
  */
+
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import {
   SSE_RUN_DEFAULT_DURATION_MS,
   sseEventFilter,
@@ -27,7 +29,6 @@ import {
 import type { ParsedSseEvent } from '@shared/protocol/sse-stream-reader';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { v4 as uuidv4 } from 'uuid';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import type { ProtocolStreamHandle, RunContext } from '@/features/registry/types';
 import {
   type PmRunContextOptions,

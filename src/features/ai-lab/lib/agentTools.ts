@@ -1,12 +1,9 @@
 import type { AgentTool, AgentToolSourceAdapter, ToolSource } from '@shared/agent-lab';
+import { findInheritedAuthWithSource, resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { redactBody, redactHeaders } from '@shared/protocol/ai/redaction';
 import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
-import {
-  findInheritedAuthWithSource,
-  resolveEffectiveAuth,
-} from '@/features/auth/lib/authInheritance';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import {
   buildSavedRequestVariableResolution,

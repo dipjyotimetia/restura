@@ -40,6 +40,7 @@ import { useSettingsStore } from './useSettingsStore';
 interface HistoryState {
   history: HistoryItem[];
   favorites: string[]; // IDs of favorite history items
+  /** Persisted only: kept so saved rows and older builds keep their shape. */
   pageSize: number;
 
   // Actions
@@ -56,7 +57,6 @@ interface HistoryState {
   clearHistory: () => void;
   toggleFavorite: (id: string) => void;
   getHistoryById: (id: string) => HistoryItem | undefined;
-  setPageSize: (size: number) => void;
 
   // Type-specific selectors
   getHttpHistory: () => HistoryItem[];
@@ -487,8 +487,6 @@ export const useHistoryStore = create<HistoryState>()(
         }),
 
       getHistoryById: (id) => get().history.find((item) => item.id === id),
-
-      setPageSize: (size) => set({ pageSize: size }),
 
       getHttpHistory: () => {
         return get().history.filter((item) => item.request.type === 'http');

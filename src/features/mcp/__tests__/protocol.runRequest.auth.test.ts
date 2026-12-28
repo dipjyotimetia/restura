@@ -6,8 +6,9 @@
  * except the wire (fetch on web, `window.electron.mcp` on desktop), so the
  * real `runJsonRpc` → `createAndInitClient` → `buildMcpConnectAuth` path runs.
  */
+
+import { withEffectiveAuth } from '@shared/auth/inheritance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { mcpProtocol } from '@/features/mcp/protocol';
 import type { AuthConfig, McpRequest } from '@/types';
 import type { McpClient } from '../lib/mcpClient';

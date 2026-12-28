@@ -53,8 +53,7 @@ import { whenSettingsHydrated } from './lib/whenSettingsHydrated';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
-// Runtime UI sync state (distinct from the persisted file `SyncState` in
-// shared/collections/legacy-file-schema.ts, which tracks git file states like 'new'/'deleted').
+// Runtime UI sync state.
 export type FileSyncUiState = 'synced' | 'modified' | 'conflict' | 'loading' | 'error';
 
 export type { ConflictState };

@@ -1,3 +1,4 @@
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
   appendQueryPairs,
@@ -20,7 +21,6 @@ import {
   assertHandleSupported,
 } from '@/features/auth/lib/applyAuthHeaders';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { assertPostmanSendable } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { refreshForSend } from '@/features/auth/lib/tokenRefresh';
 import { withJarCookies } from '@/features/http/lib/cookieJar';
