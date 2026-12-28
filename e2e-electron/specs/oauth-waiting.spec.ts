@@ -2,7 +2,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { TEST_AUTH_FIXTURES } from '../../e2e/mocks/authRoutes';
 import { startMockOAuthServer } from '../../e2e/mocks/mcpOAuthServer';
 import { startMockMcpServer } from '../../e2e/mocks/mcpServer';
-import { setUrl, switchMode } from '../../e2e/utils/selectors';
+import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
 /** Sign-ins that finish in a browser: what to do there, how to stop, and what it ended in. */
@@ -81,9 +81,9 @@ test('OAuth 2.0 authorization code, signed in with the system browser', async ({
   // The browser window is closed without signing in.
   const getToken = page.getByRole('button', { name: 'Get access token' });
   await getToken.click();
-  await expect(page.getByText('Finish signing in in your browser.')).toBeVisible();
+  await expect(page.getByText('Sign in on the page that opened in your browser.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByText('Finish signing in in your browser.')).toHaveCount(0);
+  await expect(page.getByText('Sign in on the page that opened in your browser.')).toHaveCount(0);
 
   await getToken.click();
   await expect.poll(async () => (await opened()).length).toBe(2);
@@ -91,7 +91,7 @@ test('OAuth 2.0 authorization code, signed in with the system browser', async ({
   const receipt = await fetch((await opened())[1] ?? '');
   expect(await receipt.text()).toContain('Sign-in received');
   await expect(page.getByLabel('Access token', { exact: true })).not.toHaveValue('');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await sendButton(page).click();
   await expect(page.getByText('200').first()).toBeVisible();
 });
 

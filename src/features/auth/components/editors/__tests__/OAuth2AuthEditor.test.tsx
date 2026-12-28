@@ -120,7 +120,7 @@ describe('OAuth2AuthEditor rendering', () => {
 });
 
 describe('OAuth2AuthEditor Get access token', () => {
-  it('requires client id, token url and grant type', async () => {
+  it('requires a client id and a token url', async () => {
     const user = userEvent.setup();
     render(<OAuth2AuthEditor auth={authOf({ clientId: '' })} onChange={vi.fn()} />);
     await user.click(getToken());
@@ -294,13 +294,25 @@ describe('OAuth2AuthEditor Get access token', () => {
       });
       render(<OAuth2AuthEditor auth={codeAuth()} onChange={vi.fn()} />);
       await user.click(getToken());
-      expect(await screen.findByText('Finish signing in in your browser.')).toBeInTheDocument();
+      expect(
+        await screen.findByText('Sign in on the page that opened in your browser.')
+      ).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       await vi.waitFor(() => expect(getToken()).toBeEnabled());
-      expect(screen.queryByText('Finish signing in in your browser.')).toBeNull();
+      expect(screen.queryByText('Sign in on the page that opened in your browser.')).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
       expect(oauth2.exchangeCodeForToken).not.toHaveBeenCalled();
     });
+  });
+
+  it('uses the authorization-code grant it shows by default', async () => {
+    const user = userEvent.setup();
+    vi.mocked(oauth2.buildAuthorizationUrl).mockRejectedValue(
+      new Error('Redirect URI is required')
+    );
+    render(<OAuth2AuthEditor auth={authOf({ grantType: undefined })} onChange={vi.fn()} />);
+    await user.click(getToken());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Redirect URI is required');
   });
 
   it('reports a cancelled or blocked popup', async () => {

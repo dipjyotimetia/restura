@@ -151,8 +151,9 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
 
   const handleGetToken = async () => {
     if (!auth.oauth2) return;
-    const oauth = auth.oauth2;
-    if (!oauth.grantType || !oauth.tokenUrl || !oauth.clientId) {
+    // The grant shown is the one used, also while the default was never touched.
+    const oauth = { ...auth.oauth2, grantType };
+    if (!oauth.tokenUrl || !oauth.clientId) {
       setTokenError('Enter a client ID and a token URL');
       return;
     }
@@ -195,7 +196,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       // The template `oauth` is what gets saved; only the request uses the resolved copy.
       const flowOauth = resolveFlowSettings(auth) ?? oauth;
       const config = {
-        grantType: flowOauth.grantType ?? oauth.grantType,
+        grantType,
         clientId: flowOauth.clientId ?? oauth.clientId,
         tokenUrl: flowOauth.tokenUrl ?? oauth.tokenUrl,
         ...(flowOauth.clientSecret !== undefined && {
@@ -498,7 +499,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       )}
       {inBrowser && (
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <p role="status">Finish signing in in your browser.</p>
+          <p role="status">Sign in on the page that opened in your browser.</p>
           <Button
             type="button"
             variant="outline"

@@ -205,6 +205,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **Get access token works with the grant type shown by default.** A new OAuth 2.0
+  setup showed **Authorization code**, but the button asked for a client ID and a
+  token URL that were already filled in until the grant type was picked again.
 - **A Git merge no longer loses a teammate's work without a word** (desktop).
   **Unstage** and **Discard** are gone while a merge is open, a file with
   conflict markers cannot be staged, and a merge commit is refused while one is
