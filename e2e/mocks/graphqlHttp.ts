@@ -38,7 +38,7 @@ export interface GraphQLHttpOptions {
   maxTokens?: number;
   /** A reason to refuse a valid document before it runs, or null. */
   refuseDocument?: (document: DocumentNode, sentChars: number) => string | null;
-  /** Longest reply. Error messages repeat names from the query, so they count too. */
+  /** Longest reply. Error messages repeat names from the query, so they count too. Not applied to a batch. */
   maxReplyChars?: number;
 }
 

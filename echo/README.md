@@ -75,7 +75,7 @@ It needs no sign-in, so each visitor gets a fair share. The limits protect the W
 | New long-polling sessions | 10 a minute for each visitor | `429` |
 | HTTP body | 1 MB | The echo is cut, with `bodyTruncated: true` |
 | AI body | 1 MB | `413` |
-| GraphQL | 64 KB body, 1,000 tokens, about 1 MB of reply, no aliases in introspection | `413`, `400` or `422` |
+| GraphQL | 64 KB body, 1,000 tokens, 1 million characters of reply, no aliases in introspection | `413`, `400` or `422` |
 | MCP | 1 MB body, no change subscriptions | `413` or an error |
 | gRPC call | 1 MB and 1,000 messages from the client | `RESOURCE_EXHAUSTED` |
 | WebSocket | 256 KB a message, 1,000 messages a minute, 10 minutes without a message | Closed with 1009, 1008 or 1000 |
