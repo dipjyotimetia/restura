@@ -3,6 +3,7 @@ import { ONBOARDING_KEY } from '@/components/shared/onboardingState';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { secureStorage } from '@/lib/shared/secure-storage';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { CollectionItem } from '@/types';
 import {
   addSampleCollection,
@@ -46,10 +47,12 @@ describe('buildSampleCollection', () => {
       'PUT',
     ]);
     for (const r of reqs) {
-      expect(Object.values(ECHO_URLS)).toContain('url' in r ? r.url : undefined);
+      expect(['{{echoUrl}}', ...Object.values(ECHO_URLS)]).toContain(
+        'url' in r ? r.url : undefined
+      );
     }
     // The POST uses the collection variable; the GET carries a test.
-    expect(c.variables?.[0]?.key).toBe('greeting');
+    expect(c.variables?.map((v) => v.key)).toContain('greeting');
     expect(JSON.stringify(reqs)).toContain('{{greeting}}');
     expect(reqs.some((r) => r.type === 'http' && r.testScript?.includes('rs.test'))).toBe(true);
   });
@@ -60,7 +63,31 @@ describe('buildSampleCollection', () => {
 });
 
 describe('addSampleCollection', () => {
-  beforeEach(() => useCollectionStore.setState({ collections: [] }));
+  beforeEach(() => {
+    useCollectionStore.setState({ collections: [] });
+    useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
+  });
+
+  it('adds an environment of its own and makes it active', () => {
+    addSampleCollection();
+    const [collection] = useCollectionStore.getState().collections;
+    const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+    expect(environments).toHaveLength(1);
+    expect(environments[0]?.collectionId).toBe(collection?.id);
+    expect(activeEnvironmentId).toBe(environments[0]?.id);
+    // Without the environment, the collection's own variables fill in every name.
+    const own = collection?.variables?.map((v) => v.key);
+    for (const { key } of environments[0]?.variables ?? []) expect(own).toContain(key);
+  });
+
+  it('keeps the environment the user has chosen', () => {
+    useEnvironmentStore.setState({
+      environments: [{ id: 'mine', name: 'Mine', variables: [] }],
+      activeEnvironmentId: 'mine',
+    });
+    addSampleCollection();
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('mine');
+  });
 
   it('adds the sample to the workspace', () => {
     addSampleCollection();

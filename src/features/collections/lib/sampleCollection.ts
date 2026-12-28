@@ -1,8 +1,16 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ECHO_GRAPHQL_QUERY, ECHO_URLS } from '@/lib/shared/echo-defaults';
-import type { Collection, CollectionItem, CollectionRequest, HttpRequest, KeyValue } from '@/types';
+import type {
+  Collection,
+  CollectionItem,
+  CollectionRequest,
+  Environment,
+  HttpRequest,
+  KeyValue,
+} from '@/types';
 
 export const SAMPLE_COLLECTION_NAME = 'Restura Echo (sample)';
+export const SAMPLE_ENVIRONMENT_NAME = 'Echo server (sample)';
 
 const row = (key: string, value: string): KeyValue => ({
   id: uuidv4(),
@@ -35,7 +43,7 @@ const http = (
     name,
     type: 'http',
     method,
-    url: ECHO_URLS.http,
+    url: '{{echoUrl}}',
     headers: [],
     params: [],
     body: { type: 'none' },
@@ -114,8 +122,8 @@ rs.test('the pre-request script added the signature', () => {
   }),
   http('Echo a PUT', 'PUT', {
     headers: [JSON_HEADER()],
-    body: { type: 'json', raw: '{\n  "name": "Ada",\n  "role": "engineer"\n}' },
-    testScript: echoesBody('PUT', 'name', 'Ada'),
+    body: { type: 'json', raw: '{\n  "name": "{{userName}}",\n  "role": "engineer"\n}' },
+    testScript: echoesBody('PUT', 'role', 'engineer'),
   }),
   http('Echo a PATCH', 'PATCH', {
     headers: [JSON_HEADER()],
@@ -157,7 +165,7 @@ rs.test('the server received a DELETE for item 42', () => {
   http('Call another request first', 'GET', {
     headers: [row('X-Started-At', '{{startedAt}}')],
     preRequestScript: `// Fetch a value from another request and use it in this one.
-const first = await rs.sendRequest('${ECHO_URLS.http}?step=1');
+const first = await rs.sendRequest('{{echoUrl}}?step=1');
 rs.variables.set('startedAt', first.json().timestamp);`,
     testScript: `rs.test('the value from the first request was sent', () => {
   rs.expect(rs.response.json().headers['x-started-at']).to.equal(rs.variables.get('startedAt'));
@@ -269,9 +277,13 @@ export function buildSampleCollection(): Collection {
       '- **Echo a GET** saves the time from its response, and **Echo a JSON POST** sends it as `{{lastEcho}}`.\n' +
       '- **Echo a JSON POST** has a pre-request script that sets a variable and signs the request.\n' +
       '- **Call another request first** gets a value from another request in its pre-request script.\n' +
-      '- `{{greeting}}` is a collection variable (Collection settings → Variables).\n\n' +
+      `- The **${SAMPLE_ENVIRONMENT_NAME}** environment sets \`{{echoUrl}}\`, \`{{greeting}}\` and \`{{userName}}\`. ` +
+      'Without it, the values in Collection settings → Variables are used.\n\n' +
       'Delete the collection whenever you like.',
+    // An environment wins over these. They keep the requests working when none is chosen.
     variables: [
+      row('echoUrl', ECHO_URLS.http),
+      row('userName', 'Ada'),
       row('greeting', 'hello from Restura'),
       row('lastEcho', 'send Echo a GET to fill this in'),
     ],
@@ -354,6 +366,20 @@ export function buildSampleCollection(): Collection {
   rs.expect(result.content[0].text).to.include('echo:');
 });`,
       }),
+    ],
+  };
+}
+
+/** The sample's own environment: it applies to that collection only and is deleted with it. */
+export function buildSampleEnvironment(collectionId: string): Environment {
+  return {
+    id: uuidv4(),
+    name: SAMPLE_ENVIRONMENT_NAME,
+    collectionId,
+    variables: [
+      row('echoUrl', ECHO_URLS.http),
+      row('greeting', 'hello from the sample environment'),
+      row('userName', 'Grace'),
     ],
   };
 }
