@@ -20,6 +20,7 @@ type PlatformApi = Pick<
   | 'keychain'
   | 'telemetry'
   | 'security'
+  | 'oauth'
   | 'bugReport'
   | 'on'
 >;
@@ -105,6 +106,10 @@ export const platformApi: PlatformApi = {
   },
   telemetry: {
     setConsent: invoke<ElectronAPI['telemetry']['setConsent']>(IPC.telemetry.setConsent),
+  },
+  oauth: {
+    signIn: invoke<ElectronAPI['oauth']['signIn']>(IPC.oauth.signIn),
+    cancelSignIn: invoke<ElectronAPI['oauth']['cancelSignIn']>(IPC.oauth.cancelSignIn),
   },
   security: {
     setExecutionPolicy: invoke<ElectronAPI['security']['setExecutionPolicy']>(

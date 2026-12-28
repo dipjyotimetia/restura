@@ -237,6 +237,8 @@ describe('IPC channel registry shape', () => {
         "IPC.mqtt.requestCancel": "mqtt:request-cancel",
         "IPC.mqtt.subscribe": "mqtt:subscribe",
         "IPC.mqtt.unsubscribe": "mqtt:unsubscribe",
+        "IPC.oauth.cancelSignIn": "oauth:cancelSignIn",
+        "IPC.oauth.signIn": "oauth:signIn",
         "IPC.owsWorkspace.delete": "ows-workspace:delete",
         "IPC.owsWorkspace.list": "ows-workspace:list",
         "IPC.owsWorkspace.load": "ows-workspace:load",

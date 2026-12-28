@@ -15,6 +15,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **OAuth 2.0 sign-in with an authorization code on desktop.** **Get access token**
+  opens your browser and receives the redirect on this computer. Leave **Redirect
+  URI** empty for a free port, or enter the `http://127.0.0.1` address you registered.
 - **Socket.IO and MCP on the public echo server**: new Socket.IO and MCP tabs open
   with `https://echo.restura.dev` and `https://echo.restura.dev/mcp`, so both can be
   tried without running a server. The docs have a sample for each. Self-hosted builds

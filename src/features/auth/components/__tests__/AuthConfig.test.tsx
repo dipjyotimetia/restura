@@ -8,6 +8,7 @@ import type { AuthConfig as AuthConfigType } from '@/types';
 // Mock the platform helper so we can flip between Electron and web modes.
 vi.mock('@/lib/shared/platform', () => ({
   isElectron: vi.fn(() => false),
+  getElectronAPI: () => window.electron ?? null,
 }));
 
 // Mock the OAuth2 helpers — they make network calls we don't want in unit tests.
@@ -532,36 +533,6 @@ describe('AuthConfiguration — new auth variants', () => {
       expect(next.oauth2?.accessToken).toEqual({ kind: 'inline', value: 'at-2' });
       expect(next.oauth2).not.toHaveProperty('refreshToken');
       expect(next.oauth2).not.toHaveProperty('expiresAt');
-    });
-
-    it('reports the authorization-code popup flow as unavailable on desktop', async () => {
-      vi.mocked(platform.isElectron).mockReturnValue(true);
-      const user = userEvent.setup();
-      const open = vi.spyOn(window, 'open');
-      render(
-        <AuthConfiguration
-          auth={{
-            type: 'oauth2',
-            oauth2: {
-              grantType: 'authorization_code',
-              clientId: 'client-id',
-              authorizationUrl: 'https://auth.example.com/authorize',
-              tokenUrl: 'https://auth.example.com/token',
-              accessToken: '',
-            },
-          }}
-          onChange={vi.fn()}
-        />
-      );
-
-      expect(screen.getByTestId('oauth2-authcode-unavailable')).toBeInTheDocument();
-      const button = screen.getByRole('button', { name: 'Get access token' });
-      expect(button).toBeDisabled();
-      await user.click(button);
-      expect(oauth2.buildAuthorizationUrl).not.toHaveBeenCalled();
-      expect(oauth2.authorizeWithPopup).not.toHaveBeenCalled();
-      expect(open).not.toHaveBeenCalled();
-      open.mockRestore();
     });
   });
 

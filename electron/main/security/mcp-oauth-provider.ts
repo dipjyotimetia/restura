@@ -56,6 +56,7 @@ import {
   DEFAULT_AUTHORIZATION_TIMEOUT_MS,
   LOOPBACK_CALLBACK_PATH,
   type LoopbackReceiver,
+  parseLoopbackRedirect,
   startLoopbackReceiver,
 } from './mcp-oauth-loopback';
 import {
@@ -157,28 +158,6 @@ export interface McpOAuthDeps {
   authorizationTimeoutMs?: number;
   /** Called while the user is in the browser (the connect timeout pauses). */
   onAuthorizationWait?: (waiting: boolean) => void;
-}
-
-/** Validate a user-supplied fixed redirect URI: loopback http with an explicit port. */
-export function parseLoopbackRedirect(raw: string): { url: URL; port: number } {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error('Redirect URI is not a valid URL');
-  }
-  // The receiver listens on 127.0.0.1 only: `localhost` may resolve to ::1
-  // (or be remapped), and [::1] would need an IPv6 listener.
-  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
-    throw new Error(
-      'MCP OAuth redirect URI must be a loopback http://127.0.0.1:<port>/… address (RFC 8252)'
-    );
-  }
-  if (!url.port) throw new Error('MCP OAuth redirect URI needs an explicit port');
-  if (url.search || url.hash || url.username || url.password) {
-    throw new Error('MCP OAuth redirect URI must not carry a query, fragment or credentials');
-  }
-  return { url, port: Number(url.port) };
 }
 
 async function defaultOpenExternal(url: string): Promise<void> {

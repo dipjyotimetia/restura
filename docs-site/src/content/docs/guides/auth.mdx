@@ -27,7 +27,7 @@ Choose whether the key goes in a header or a query parameter, and give it a name
 
 Four grants. **PKCE (S256) is always sent on the authorization-code grant** and is not sent on the other three. There is no PKCE toggle:
 
-- **Authorization code**: on the web, **Get access token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
+- **Authorization code**: on the web, **Get access token** opens the authorization URL in a popup and reads the redirect. The desktop app opens your normal browser and receives the redirect on this computer (`127.0.0.1`). Leave **Redirect URI** empty to use a free port with the path `/oauth/callback`; servers that follow RFC 8252 accept any port on a registered `http://127.0.0.1` address. If yours needs an exact address, register one such as `http://127.0.0.1:8080/callback` and enter the same. The desktop app can't receive an `https://`, `localhost` or custom-scheme redirect.
 - **Client credentials**: service-to-service.
 - **Resource owner password**: when you must.
 - **Device code**: for CLIs and headless clients. **Get access token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.

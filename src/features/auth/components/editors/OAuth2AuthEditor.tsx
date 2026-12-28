@@ -24,6 +24,11 @@ import {
   pollForDeviceToken,
   tokenExpiresAt,
 } from '@/features/auth/lib/oauth2';
+import {
+  authorizeWithBrowser,
+  hasBrowserSignIn,
+  LOOPBACK_REDIRECT,
+} from '@/features/auth/lib/oauth2-browser';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { isRendererReadableSecret } from '@/features/auth/lib/readableSecret';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
@@ -32,7 +37,6 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
-import { hasCapability } from '@/lib/shared/capabilityHere';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -40,11 +44,6 @@ import type { AuthConfig } from '@/types';
 import SecretInput from '../SecretInput';
 import { type DeviceCodeInfo, DeviceCodeNotice } from './DeviceCodeNotice';
 import type { AuthEditorProps } from './types';
-import { UnappliedAuthNotice } from './UnappliedAuthNotice';
-
-// Desktop denies renderer popups, so the redirect can never be captured there.
-const AUTH_CODE_DESKTOP_MESSAGE =
-  'The desktop app can’t sign in with an authorization code yet. Use another grant type or paste an access token below.';
 
 type OAuth2Settings = NonNullable<AuthConfig['oauth2']>;
 
@@ -123,6 +122,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
   const [tokenLoading, setTokenLoading] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [deviceCodeInfo, setDeviceCodeInfo] = useState<DeviceCodeInfo | null>(null);
+  const [inBrowser, setInBrowser] = useState(false);
   // The device-code poll can run for minutes: unmounting the editor (switching
   // tab / auth type) cancels it, and says so, instead of leaving it polling the IdP.
   const flowAbortRef = useRef<AbortController | null>(null);
@@ -145,8 +145,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
   }, [auth]);
   const oauth2 = auth.oauth2;
   const grantType = oauth2?.grantType ?? 'authorization_code';
-  const authCodeUnavailable =
-    grantType === 'authorization_code' && !hasCapability('http.auth.oauth2AuthCodePopup');
+  const browserSignIn = hasBrowserSignIn();
 
   if (auth.type !== 'oauth2') return null;
 
@@ -157,7 +156,6 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       setTokenError('Enter a client ID and a token URL');
       return;
     }
-    if (authCodeUnavailable) return;
 
     // A keychain handle or external-vault reference is opaque in the renderer
     // (ADR-0007): reading it yields a masked placeholder, which must never be
@@ -225,13 +223,38 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       } else if (oauth.grantType === 'password') {
         response = await fetchPasswordToken(config, transport);
       } else if (oauth.grantType === 'authorization_code') {
-        const { url, codeVerifier, state } = await buildAuthorizationUrl(config);
-        const result = await authorizeWithPopup(url, state);
-        if (!result) {
-          setTokenError('Authorization was cancelled or the popup was blocked');
-          return;
+        if (browserSignIn) {
+          const redirectUri = config.redirectUri?.trim();
+          const { url, codeVerifier, state } = await buildAuthorizationUrl({
+            ...config,
+            redirectUri: redirectUri || LOOPBACK_REDIRECT,
+          });
+          setInBrowser(true);
+          const result = await authorizeWithBrowser(
+            {
+              authorizationUrl: url,
+              tokenUrl: config.tokenUrl,
+              state,
+              ...(redirectUri && { redirectUri }),
+            },
+            flow.signal
+          );
+          setInBrowser(false);
+          response = await exchangeCodeForToken(
+            { ...config, redirectUri: result.redirectUri },
+            result.code,
+            codeVerifier,
+            transport
+          );
+        } else {
+          const { url, codeVerifier, state } = await buildAuthorizationUrl(config);
+          const result = await authorizeWithPopup(url, state);
+          if (!result) {
+            setTokenError('Authorization was cancelled or the popup was blocked');
+            return;
+          }
+          response = await exchangeCodeForToken(config, result.code, codeVerifier, transport);
         }
-        response = await exchangeCodeForToken(config, result.code, codeVerifier, transport);
       } else if (oauth.grantType === 'device_code') {
         const device = await fetchDeviceCode(config, transport);
         setDeviceCodeInfo({ userCode: device.user_code, verificationUri: device.verification_uri });
@@ -271,6 +294,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
         flowAbortRef.current = null;
         // A failed or expired device flow must not leave its user code on screen.
         setDeviceCodeInfo(null);
+        setInBrowser(false);
         setTokenLoading(false);
       }
     }
@@ -410,7 +434,11 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
             onChange={(event) =>
               onChange({ ...auth, oauth2: { ...oauth2!, redirectUri: event.target.value } })
             }
-            placeholder="https://your-app.com/callback"
+            placeholder={
+              browserSignIn
+                ? 'Optional, e.g. http://127.0.0.1:8080/callback'
+                : 'https://your-app.com/callback'
+            }
             className="font-mono"
           />
         </div>
@@ -455,17 +483,11 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
           </div>
         </>
       )}
-      {authCodeUnavailable && (
-        <UnappliedAuthNotice
-          message={AUTH_CODE_DESKTOP_MESSAGE}
-          testId="oauth2-authcode-unavailable"
-        />
-      )}
       <Button
         variant="outline"
         size="sm"
         onClick={handleGetToken}
-        disabled={tokenLoading || authCodeUnavailable}
+        disabled={tokenLoading}
         className="w-full"
       >
         {tokenLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
@@ -473,6 +495,19 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       </Button>
       {deviceCodeInfo && (
         <DeviceCodeNotice info={deviceCodeInfo} onCancel={() => flowAbortRef.current?.abort()} />
+      )}
+      {inBrowser && (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p role="status">Finish signing in in your browser.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => flowAbortRef.current?.abort()}
+          >
+            Cancel
+          </Button>
+        </div>
       )}
       {tokenError && (
         <p role="alert" className="text-xs text-danger">

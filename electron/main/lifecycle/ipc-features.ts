@@ -182,6 +182,11 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
         require('../security/execution-policy') as typeof import('../security/execution-policy');
       m.registerExecutionPolicyIPC();
     }),
+    feature('request-oauth', () => {
+      const m = require('../security/request-oauth') as typeof import('../security/request-oauth');
+      m.registerRequestOAuthIPC();
+      return () => m.stopRequestOAuth();
+    }),
     feature('bug-report', () => {
       const m =
         require('../handlers/bug-report-handler') as typeof import('../handlers/bug-report-handler');
