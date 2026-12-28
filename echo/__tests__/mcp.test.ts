@@ -26,6 +26,11 @@ describe('MCP echo', () => {
 
   it.each(['auto', 'legacy'] as const)('serves a client in %s mode', async (mode) => {
     const client = await connect(mode);
+    expect(client.getServerCapabilities()).toMatchObject({
+      tools: { listChanged: false },
+      resources: { listChanged: false },
+      prompts: { listChanged: false },
+    });
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(
       mode === 'auto' ? ['echo', 'add', 'fail', 'confirm-deploy'] : ['echo', 'add', 'fail']
@@ -70,5 +75,21 @@ describe('MCP echo', () => {
     });
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
     expect(res.headers.get('access-control-allow-headers')).toContain('mcp-protocol-version');
+  });
+});
+
+describe('MCP echo limits', () => {
+  beforeEach(() => resetRateLimiter());
+
+  it('refuses a body over 1 MB', async () => {
+    const res = await app.request('http://localhost/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', pad: 'x'.repeat(1_048_576) }),
+    });
+    expect(res.status).toBe(413);
   });
 });

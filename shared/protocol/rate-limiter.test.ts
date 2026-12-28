@@ -42,3 +42,20 @@ describe('createIsolateRateLimiter', () => {
     expect((await hit()).status).toBe(429);
   });
 });
+
+describe('buildBucketKey', () => {
+  it('counts an IPv6 network as one client, and other networks apart', async () => {
+    const hit = appWith(createIsolateRateLimiter(2, 1_000));
+    expect((await hit('2001:db8:1:2::1')).status).toBe(200);
+    expect((await hit('2001:db8:1:2:ffff::9')).status).toBe(200);
+    expect((await hit('2001:DB8:1:2:0:0:0:3')).status).toBe(429);
+    expect((await hit('2001:db8:1:3::1')).status).toBe(200);
+  });
+
+  it('counts IPv4-mapped addresses apart, and as their IPv4 address', async () => {
+    const hit = appWith(createIsolateRateLimiter(1, 1_000));
+    expect((await hit('::ffff:10.0.0.1')).status).toBe(200);
+    expect((await hit('::ffff:10.0.0.2')).status).toBe(200);
+    expect((await hit('10.0.0.1')).status).toBe(429);
+  });
+});

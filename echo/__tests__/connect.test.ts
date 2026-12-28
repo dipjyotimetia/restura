@@ -330,3 +330,63 @@ describe('gRPC-Web (and native gRPC after conversion)', () => {
     expect(services).toEqual(['echo.v1.EchoService']);
   });
 });
+
+describe('connectEcho handler: limits', () => {
+  const client = createClient(
+    EchoService,
+    createTransport({
+      baseUrl: 'http://localhost',
+      useBinaryFormat: true,
+      interceptors: [],
+      acceptCompression: [],
+      sendCompression: null,
+      compressMinBytes: 1024,
+      readMaxBytes: 10_000_000,
+      writeMaxBytes: 10_000_000,
+      httpClient: async (req) =>
+        universalClientResponseFromFetch(
+          await app.request(req.url, {
+            method: req.method,
+            headers: req.header,
+            body: req.body ? streamOf(req.body) : null,
+            duplex: 'half',
+          } as RequestInit)
+        ),
+    })
+  );
+  function streamOf(chunks: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array> {
+    const iterator = chunks[Symbol.asyncIterator]();
+    return new ReadableStream({
+      async pull(controller) {
+        const { done, value } = await iterator.next();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+    });
+  }
+  async function* repeat(message: string, times: number) {
+    for (let n = 0; n < times; n++) yield { message };
+  }
+  const exhausted = { code: Code.ResourceExhausted };
+
+  it('refuses a message over 1 MB', async () => {
+    const message = 'x'.repeat(1_100_000);
+    await expect(client.unaryEcho({ message })).rejects.toMatchObject(exhausted);
+  });
+
+  it('refuses a stream over 1 MB in total, or over 1,000 messages', async () => {
+    const large = client.clientStreamingEcho(repeat('x'.repeat(100_000), 12));
+    await expect(large).rejects.toMatchObject(exhausted);
+    await expect(client.clientStreamingEcho(repeat('x', 1_001))).rejects.toMatchObject(exhausted);
+    expect((await client.clientStreamingEcho(repeat('x', 1_000))).messageCount).toBe(1_000);
+  });
+
+  it('refuses a message by the length it declares, before the bytes arrive', async () => {
+    const res = await app.request('http://localhost/echo.v1.EchoService/ClientStreamingEcho', {
+      method: 'POST',
+      headers: { 'content-type': 'application/grpc-web+proto' },
+      body: new Uint8Array([0, 0x7f, 0xff, 0xff, 0xff]),
+    });
+    expect(await res.text()).toContain('grpc-status: 8');
+  });
+});

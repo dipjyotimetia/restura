@@ -14,13 +14,17 @@
 import type { Context } from 'hono';
 import { Decoder, Encoder, type Packet, PacketType } from 'socket.io-parser';
 import type { EchoEnv } from '../index';
+import { createMessageBudget, readTextCapped } from '../limits';
+import { acceptWebSocket, type SocketLike } from '../webSocket';
 
 const PING_INTERVAL_MS = 25_000;
 const PING_TIMEOUT_MS = 20_000;
 /** How long a WebSocket may take to take over from polling. */
 const UPGRADE_TIMEOUT_MS = 10_000;
-/** A client that sends no events for this long is disconnected, so abandoned tabs cost nothing. */
+/** A client that sends no events for this long is disconnected. */
 const IDLE_LIMIT_MS = 10 * 60_000;
+/** Longest life of a session, however busy: a polling one uses metered Durable Object time. */
+const MAX_AGE_MS = 15 * 60_000;
 const MAX_PAYLOAD = 100_000;
 const MAX_QUEUED = 1_000;
 const MAX_QUEUED_BYTES = 1_000_000;
@@ -34,15 +38,6 @@ const ADMIN_TOKEN = 'admin-token';
 
 /** An Engine.IO packet: text with its type digit in front, or a binary message. */
 type EnginePacket = string | Uint8Array;
-
-/** What `WebSocket` in workerd and in the `ws` package have in common. */
-export interface SocketLike {
-  binaryType?: string;
-  send(data: string | Uint8Array): void;
-  close(code?: number, reason?: string): void;
-  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
-  addEventListener(type: 'close' | 'error', listener: () => void): void;
-}
 
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -64,6 +59,8 @@ function toBytes(value: unknown): Uint8Array {
 export class SocketIoSession {
   readonly sid: string;
   closed = false;
+  /** The session is over, but a polling client has not been told yet. */
+  private ending = false;
   private readonly encoder = new Encoder();
   private readonly decoder = new Decoder();
   private readonly namespaces = new Set<string>();
@@ -77,7 +74,9 @@ export class SocketIoSession {
   private upgrading = false;
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private awaitingPong = false;
+  private readonly startedAt = Date.now();
   private lastEventAt = Date.now();
+  private readonly withinBudget = createMessageBudget();
   private nextAckId = 0;
   /** Whether the handshake has gone out: so a socket attached now is an upgrade. */
   private sent = false;
@@ -106,6 +105,7 @@ export class SocketIoSession {
     return new Promise((resolve) => {
       this.pendingPoll = resolve;
       this.flush();
+      if (this.ending) this.close();
     });
   }
 
@@ -182,6 +182,27 @@ export class SocketIoSession {
     this.sockets.clear();
   }
 
+  /**
+   * Close, and tell the client that the server meant it. A client that only loses
+   * its connection opens a new one, so an abandoned tab would never stop.
+   */
+  private end(): void {
+    if (this.closed || this.ending) return;
+    this.ending = true;
+    for (const nsp of this.namespaces) {
+      const packets = this.encoder.encode({ type: PacketType.DISCONNECT, nsp } as Packet);
+      this.queue.push(...packets.map((packet) => `4${packet}`));
+    }
+    if (this.socket || this.pendingPoll) {
+      this.flush();
+      this.close();
+      return;
+    }
+    // Between two polls: the next one takes the queue, if it comes.
+    clearTimeout(this.pingTimer as number | null);
+    this.pingTimer = setTimeout(() => this.close(), PING_TIMEOUT_MS);
+  }
+
   private switchTo(socket: SocketLike): void {
     this.socket = socket;
     this.upgrading = false;
@@ -191,7 +212,11 @@ export class SocketIoSession {
   }
 
   private receive(packet: EnginePacket): void {
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
+    if (!this.withinBudget()) {
+      this.end();
+      return;
+    }
     try {
       if (typeof packet !== 'string') this.decoder.add(packet);
       else if (packet[0] === 'b') this.decoder.add(fromBase64(packet.slice(1)));
@@ -205,7 +230,7 @@ export class SocketIoSession {
   }
 
   private sendEngine(packet: EnginePacket): void {
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
     if (this.queue.length >= MAX_QUEUED) {
       this.close();
       return;
@@ -247,8 +272,9 @@ export class SocketIoSession {
     clearTimeout(this.pingTimer as number | null);
     this.awaitingPong = false;
     this.pingTimer = setTimeout(() => {
-      if (Date.now() - this.lastEventAt > IDLE_LIMIT_MS) {
-        this.close();
+      const now = Date.now();
+      if (now - this.lastEventAt > IDLE_LIMIT_MS || now - this.startedAt > MAX_AGE_MS) {
+        this.end();
         return;
       }
       this.awaitingPong = true;
@@ -333,25 +359,8 @@ const refuse = (code: number, message: string): Response =>
   Response.json({ code, message }, { status: 400 });
 const unknownSession = () => refuse(1, 'Session ID unknown');
 
-function acceptSocket(session: SocketIoSession): Response {
-  const { 0: client, 1: server } = new WebSocketPair();
-  server.accept();
-  session.attach(server as unknown as SocketLike);
-  return new Response(null, { status: 101, webSocket: client });
-}
-
-/** The body as text, or null as soon as it is over the limit. */
-async function readBody(request: Request): Promise<string | null> {
-  const decoder = new TextDecoder();
-  let text = '';
-  let size = 0;
-  for await (const chunk of request.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_PAYLOAD) return null;
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
-}
+const acceptSocket = (session: SocketIoSession): Response =>
+  acceptWebSocket((socket) => session.attach(socket));
 
 /** One long-polling session, kept in memory only. */
 export class SocketIoSessionObject {
@@ -373,7 +382,7 @@ export class SocketIoSessionObject {
     if (request.headers.get('upgrade') === 'websocket') return acceptSocket(session);
     if (request.method === 'GET') return this.poll(session);
 
-    const body = await readBody(request);
+    const body = await readTextCapped(request, MAX_PAYLOAD);
     if (body === null) {
       session.close();
       return new Response(null, { status: 413 });
@@ -389,7 +398,7 @@ export class SocketIoSessionObject {
   }
 }
 
-export function socketIoEcho(c: Context<{ Bindings: EchoEnv }>): Response | Promise<Response> {
+export async function socketIoEcho(c: Context<{ Bindings: EchoEnv }>): Promise<Response> {
   const { method } = c.req;
   const sid = c.req.query('sid');
   const transport = c.req.query('transport');
@@ -409,5 +418,12 @@ export function socketIoEcho(c: Context<{ Bindings: EchoEnv }>): Response | Prom
   } catch {
     return unknownSession();
   }
-  return sessions.get(id).fetch(c.req.raw);
+  try {
+    return await sessions.get(id).fetch(c.req.raw);
+  } catch (error) {
+    // Most likely the daily Durable Object allowance of the free plan.
+    console.error('Socket.IO session failed', error);
+    const message = 'Long-polling is unavailable right now. Use the WebSocket transport.';
+    return Response.json({ code: 3, message }, { status: 503 });
+  }
 }

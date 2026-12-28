@@ -6,7 +6,7 @@
  * endpoints (`/v1/chat/completions`, `/v1/messages`).
  */
 
-import { upgradeWebSocket } from '@hono/cloudflare-workers';
+import type { RateLimitBinding } from '@shared/protocol/rate-limiter';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { handleAnthropicChat, handleOpenAiChat } from './handlers/ai';
@@ -22,6 +22,9 @@ import { rateLimitMiddleware } from './middleware/rateLimiter';
 export type EchoEnv = {
   ENVIRONMENT?: string;
   SOCKET_IO_SESSIONS: DurableObjectNamespace;
+  REQUEST_LIMITER?: RateLimitBinding;
+  POLL_LIMITER?: RateLimitBinding;
+  POLLING_SESSION_LIMITER?: RateLimitBinding;
 };
 
 const app = new Hono<{ Bindings: EchoEnv }>();
@@ -29,7 +32,7 @@ const app = new Hono<{ Bindings: EchoEnv }>();
 app.use('*', cors({ origin: '*' }));
 app.use('*', rateLimitMiddleware);
 
-app.get('/ws', upgradeWebSocket(websocketEcho));
+app.get('/ws', websocketEcho);
 app.get('/sse', sseEcho);
 app.all('/socket.io/', socketIoEcho);
 app.all('/mcp', mcpEcho);

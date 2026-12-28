@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { SocketIoSession, SocketIoSessionObject, type SocketLike } from '../handlers/socketio';
+import { SocketIoSession, SocketIoSessionObject } from '../handlers/socketio';
 import app from '../index';
 import { resetRateLimiter } from '../middleware/rateLimiter';
+import type { SocketLike } from '../webSocket';
 
 /** Durable Objects as the Worker sees them: one object per id, ids it issued only. */
 function fakeNamespace() {
@@ -227,5 +228,73 @@ describe('Socket.IO echo timers', () => {
       session.receivePayload('3');
     }
     expect(session.closed).toBe(true);
+  });
+});
+
+describe('Socket.IO echo session length', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('ends a busy session after 15 minutes, with a disconnect the client will not retry', async () => {
+    const session = new SocketIoSession('s', []);
+    session.receivePayload('40');
+    await session.poll();
+    let last = '';
+    let minutes = 0;
+    while (!session.closed && minutes < 30) {
+      const poll = session.poll();
+      vi.advanceTimersByTime(25_000);
+      minutes += 25 / 60;
+      last = await poll;
+      session.receivePayload('3\x1e42["e"]');
+      if (!session.closed) await session.poll();
+    }
+    expect(last).toBe('41');
+    expect(minutes).toBeGreaterThan(15);
+    expect(minutes).toBeLessThan(16);
+  });
+
+  it('ends a client that sends too many messages in a minute', () => {
+    const session = new SocketIoSession('s', []);
+    const sent: unknown[] = [];
+    session.attach({ send: (data) => sent.push(data), close: vi.fn(), addEventListener: vi.fn() });
+    session.receivePayload('40');
+    for (let n = 0; n < 1_000; n++) session.receivePayload('42["e"]');
+    expect(session.closed).toBe(true);
+    expect(sent.at(-1)).toBe('41');
+  });
+});
+
+describe('Socket.IO echo over its message budget, on polling', () => {
+  it('gets its replies and a disconnect, so the client stays away', async () => {
+    const client = connect({ transports: ['polling'], reconnection: true });
+    await next(client, 'connect');
+    let replies = 0;
+    client.on('n:echo', () => replies++);
+    for (let n = 0; n < 1_100; n++) client.emit('n', n);
+    expect((await next(client, 'disconnect'))[0]).toBe('io server disconnect');
+    expect(client.active).toBe(false);
+    expect(replies).toBeGreaterThan(900);
+  });
+
+  it('ends anyway when the client never polls again', () => {
+    vi.useFakeTimers();
+    const session = new SocketIoSession('s', []);
+    session.receivePayload('40');
+    for (let n = 0; n < 1_000; n++) session.receivePayload('41');
+    expect(session.closed).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(session.closed).toBe(true);
+    vi.useRealTimers();
+  });
+});
+
+describe('Socket.IO echo without Durable Objects', () => {
+  it('points to WebSocket when a polling session cannot start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    namespace.get = () => ({ fetch: () => Promise.reject(new Error('over quota')) }) as never;
+    const res = await get('EIO=4&transport=polling');
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ message: expect.stringContaining('WebSocket') });
   });
 });

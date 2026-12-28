@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { getIntrospectionQuery } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import app from '../index';
 
@@ -263,5 +264,63 @@ describe('graphqlEcho handler — media types', () => {
     const res = await gql(body);
     expect(res.status).toBe(422);
     expect(((await res.json()) as ErrorResponse).errors[0]?.message).toMatch(message);
+  });
+});
+
+describe('graphqlEcho handler — limits', () => {
+  const aliases = (count: number, field: string) =>
+    Array.from({ length: count }, (_, n) => `a${n}: ${field}`).join(' ');
+
+  it('refuses a query that asks for its own text many times', async () => {
+    const query = `{ echo(message: "${'x'.repeat(20_000)}") { ${aliases(100, 'query')} } }`;
+    const res = await gql({ query });
+    expect(res.status).toBe(422);
+    const json = (await res.json()) as ErrorResponse;
+    expect(json.errors[0]?.message).toBe('The reply to this query would be too large');
+  });
+
+  it('counts fragments each time they are used', async () => {
+    const fragment = `fragment F on EchoResult { ${aliases(100, 'query')} }`;
+    const once = await gql({ query: `{ echo(message: "x") { ...F } } ${fragment}` });
+    expect(once.status).toBe(200);
+    const echoes = aliases(20, 'echo(message: "x") { ...F }');
+    expect((await gql({ query: `{ ${echoes} } ${fragment}` })).status).toBe(422);
+  });
+
+  it('refuses aliases in introspection, also through a fragment', async () => {
+    for (const query of [
+      '{ a: __schema { queryType { name } } }',
+      '{ __type(name: "Query") { ...T } } fragment T on __Type { a: name b: name }',
+    ]) {
+      const res = await gql({ query });
+      expect(res.status, query).toBe(422);
+      expect(((await res.json()) as ErrorResponse).errors[0]?.message).toContain('Aliases');
+    }
+  });
+
+  it('answers the standard introspection query, and a few aliases', async () => {
+    expect((await gql({ query: getIntrospectionQuery() })).status).toBe(200);
+    const query = '{ a: echo(message: "1") { message } b: echo(message: "2") { message } }';
+    expect(await (await gql({ query })).json()).toMatchObject({
+      data: { a: { message: '1' }, b: { message: '2' } },
+    });
+  });
+
+  it('refuses a query with too many tokens, and a body over 64 KB', async () => {
+    expect((await gql({ query: `{ ${'__typename '.repeat(1_001)} }` })).status).toBe(400);
+    expect((await gql({ query: '{ __typename }', pad: 'x'.repeat(65_536) })).status).toBe(413);
+  });
+
+  it('limits error replies, which repeat names from the query', async () => {
+    const unused = Array.from({ length: 200 }, (_, n) => `$v${n}: Int`).join(' ');
+    const query = `query ${'N'.repeat(60_000)}(${unused}) { __typename }`;
+    const res = await gql({ query });
+    expect(res.status).toBe(422);
+    expect((await res.text()).length).toBeLessThan(1_000);
+  });
+
+  it('counts characters that JSON escapes', async () => {
+    const query = `#${'\u0001'.repeat(9_000)}\n{ echo(message: "x") { ${aliases(90, 'query')} } }`;
+    expect((await gql({ query })).status).toBe(422);
   });
 });

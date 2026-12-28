@@ -1,5 +1,6 @@
 // echo/handlers/ai.ts
 import type { Context } from 'hono';
+import { readTextCapped } from '../limits';
 
 const PIECES = ['echo: ', 'hello'];
 const TEXT = PIECES.join('');
@@ -11,11 +12,22 @@ interface ChatRequest {
   includeUsage: boolean;
 }
 
-async function readChatRequest(c: Context): Promise<ChatRequest> {
-  const body: unknown = await c.req.json().catch(() => null);
+const MAX_MODEL_CHARS = 200;
+const TOO_LARGE = 'Request body is over 1 MB';
+
+/** The request, or null when its body is too large. */
+async function readChatRequest(c: Context): Promise<ChatRequest | null> {
+  const text = await readTextCapped(c.req.raw);
+  if (text === null) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Answer with the defaults, as for an empty body.
+  }
   const { model, stream, stream_options } = (body ?? {}) as Record<string, unknown>;
   return {
-    model: typeof model === 'string' ? model : 'echo',
+    model: typeof model === 'string' ? model.slice(0, MAX_MODEL_CHARS) : 'echo',
     stream: stream === true,
     includeUsage: (stream_options as { include_usage?: unknown } | null)?.include_usage === true,
   };
@@ -121,6 +133,10 @@ export async function handleOpenAiChat(c: Context): Promise<Response> {
     return sseResponse(streamChunks(['data: {not-json}\n\n']));
   }
   const request = await readChatRequest(c);
+  if (!request) {
+    const error = { message: TOO_LARGE, type: 'invalid_request_error', param: null, code: null };
+    return c.json({ error }, 413);
+  }
   if (request.stream) return sseResponse(streamChunks(openAiChunks(request)));
   return c.json({
     id: 'e1',
@@ -149,6 +165,10 @@ export async function handleAnthropicChat(c: Context): Promise<Response> {
     return sseResponse(streamChunks(['event: content_block_delta\ndata: {not-json}\n\n']));
   }
   const request = await readChatRequest(c);
+  if (!request) {
+    const error = { type: 'request_too_large', message: TOO_LARGE };
+    return c.json({ type: 'error', error, request_id: 'req_echo' }, 413);
+  }
   if (request.stream) return sseResponse(streamChunks(anthropicEvents(request)));
   return c.json(anthropicMessage(request.model));
 }

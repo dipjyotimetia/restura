@@ -1,4 +1,5 @@
 import type { Context, Next } from 'hono';
+import { clientNetwork } from './client-network';
 
 /**
  * Cloudflare Rate Limiting binding shape. Declared inline so we don't pull in
@@ -35,11 +36,12 @@ declare module 'hono' {
  * (`anon` when unset). The IP is the host-supplied `clientIp` when present,
  * else `CF-Connecting-IP`, `True-Client-IP`, dev-only `X-Real-IP`, then a
  * UA-derived hash — it NEVER collapses to a single shared `'unknown'` bucket,
- * which would let one noisy client exhaust the limit for everyone.
+ * which would let one noisy client exhaust the limit for everyone. An IPv6
+ * address counts as its /64 network (see `clientNetwork`).
  */
 export function buildBucketKey(c: Context): string {
   const principal: string | undefined = c.get('authPrincipal');
-  return `${resolveClientIp(c)}|${principal ?? 'anon'}`;
+  return `${clientNetwork(resolveClientIp(c))}|${principal ?? 'anon'}`;
 }
 
 function resolveClientIp(c: Context): string {

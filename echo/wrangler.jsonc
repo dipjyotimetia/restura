@@ -11,5 +11,18 @@
     "bindings": [{ "name": "SOCKET_IO_SESSIONS", "class_name": "SocketIoSessionObject" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SocketIoSessionObject"] }],
-  "observability": { "enabled": true }
+  // Per visitor and Cloudflare location (echo/middleware/rateLimiter.ts). The ids
+  // are account-wide: the main Worker uses 1001 to 1006 (../wrangler.jsonc).
+  "ratelimits": [
+    { "name": "REQUEST_LIMITER", "namespace_id": "1007", "simple": { "limit": 100, "period": 60 } },
+    { "name": "POLL_LIMITER", "namespace_id": "1008", "simple": { "limit": 600, "period": 60 } },
+    {
+      "name": "POLLING_SESSION_LIMITER",
+      "namespace_id": "1009",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
+  // Keep the Worker's own messages, but no log of each request: its URL, headers
+  // and address belong to the visitor, who may have sent a real credential.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }
