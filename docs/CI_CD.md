@@ -29,7 +29,6 @@ secret scanning, required reviewers, secrets).
 | **Formal models**         | `.github/workflows/formal-models.yml`            | PR / push touching `docs/learning/models/**`, the checker or `.github/tools/quint/**`, manual | Runs `npm run models:check`: typechecks, tests and exhaustively model-checks the Quint learning models (TLC through `quint verify --backend tlc`), including two negative controls that must fail. |
 | **Workflow lint**         | `.github/workflows/workflow-lint.yml`            | PR / push touching `.github/**`, weekly, manual | [zizmor](https://docs.zizmor.sh) static analysis of every workflow and action; SARIF to code scanning (category `zizmor`); fails on medium+ findings. |
 | **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Renovate and alert remediation are the fix path).                                                                           |
-| **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
 | **Release**               | `.github/workflows/release.yml`                  | manual only (`workflow_dispatch` on `main`) | One run: check CI is green → bump the version on `main` → tag, notes, SBOM → desktop installers and provenance → Docker (only if `publish_docker` is ticked) → Cloudflare → npm CLI → publish. Also cuts betas and retries a failed version. |
 | **Release targets**       | `.github/workflows/release-{desktop,docker,web}.yml`| Called by `release.yml` only | Desktop installers and their provenance; Docker image and its provenance; Cloudflare Worker, Pages and docs deploy. |
@@ -97,8 +96,8 @@ These cannot be committed to the repo — enable them in the GitHub UI / CLI.
 **Settings → Branches → Add branch ruleset** (or classic _Branch protection
 rules_) for `main`:
 
-- ✅ **Require a pull request before merging** (≥ 1 approval; _Require review
-  from Code Owners_ — `CODEOWNERS` already routes to `@dipjyotimetia`).
+- ✅ **Require a pull request before merging** (no required approvals, so that
+  Renovate and merge-lane PRs can land; see step 4).
 - ✅ **Require status checks to pass before merging** + **Require branches to be
   up to date**. Select these checks (names must match exactly — these are the
   job `name:` values that run on **pull requests**):
@@ -246,33 +245,20 @@ default setup is enabled`), which is why there is no `codeql.yml` here.
 ### 4. Renovate auto-merge
 
 Version updates come from [Renovate](https://docs.renovatebot.com/) (the hosted
-Mend Renovate GitHub App), configured in `.github/renovate.json5`. Updates are
-**grouped**. Each weekly npm run (Tuesday, Melbourne time) opens one PR for all
-patch/minor bumps to the root and workspaces, and one for `docs-site`. GitHub
-Actions, the root Dockerfile and the CI tools under `.github/tools/*` are
-checked monthly. Majors come in separate PRs and always need a manual review.
-Families that move together (React, Vite/Vitest, Radix, protobuf, Astro) share
-one PR each. The **Dependency Dashboard** issue lists every pending, held, or
-rate-limited update.
+Mend Renovate GitHub App). The strategy is the shared preset in
+[`repo-index`](https://github.com/dipjyotimetia/repo-index/blob/main/default.json):
+Monday mornings (Melbourne time), a five-day cooldown, one PR per ecosystem for
+minor and patch updates, and separate majors. Change the strategy there.
 
-For patch/minor groups only, Renovate turns on GitHub auto-merge itself
-(`automerge: true`, `platformAutomerge`). `renovate-auto-approve.yml` then
-approves as **restura-bot**. The merge lane keeps the PR up to date, and GitHub
-merges once the required status checks (step 1) go green. The approval
-requires all of these:
+`.github/renovate.json5` holds only what is specific to Restura: how the merge
+lane lands PRs, separate groups for `docs-site` and `.github/tools/*`, major
+families that move together (React, Vite/Vitest, Radix, protobuf, Astro), and
+version holds with the reason for each. The **Dependency Dashboard** issue lists
+every pending, held, or rate-limited update.
 
-- the actor and PR author are `renovate[bot]`
-- the head branch is in `renovate/`
-- `auto_merge.enabled_by` is `renovate[bot]`
-- every commit is authored by `renovate[bot]` and committed and signed by
-  GitHub (`web-flow`) or `renovate[bot]`
-
-The review is pinned to the head SHA that was checked (`commit_id`). If a person
-turns on auto-merge for a major, or pushes a commit, the PR is not approved.
-Turn on "Dismiss stale pull request approvals when new commits are pushed" in
-the `main` ruleset, so that a commit pushed after approval doesn't inherit it.
-The trade-off: a merge-lane `update-branch` then dismisses the approval too, and
-that PR needs a manual approval.
+For minor and patch groups, Renovate turns on GitHub auto-merge
+(`platformAutomerge`), the merge lane keeps the PR up to date, and GitHub merges
+once the required status checks (step 1) go green.
 
 To make it work:
 
@@ -280,18 +266,14 @@ To make it work:
   (github.com/apps/renovate). Renovate reads its config from `main`.
 - ✅ **Settings → Advanced Security → "Dependabot security updates"**: off.
   Renovate opens the vulnerability PRs now (`vulnerabilityAlerts`).
-  **Dependabot alerts** stay on, because `dependabot-remediate.yml` reads them.
+  **Dependabot alerts** stay on, because Renovate and
+  `dependabot-remediate.yml` read them.
 - ✅ **Settings → General → Pull Requests → "Allow auto-merge"**: on. Without
   it, Renovate can't queue the merge.
 - ✅ **Branch protection with required status checks** (step 1). Auto-merge
   waits on _required_ checks only. A red required check holds the merge.
-- ✅ **Actions secrets `RELEASE_PR_APP_ID` + `RELEASE_PR_APP_PRIVATE_KEY`**: the
-  restura-bot App the release flow already uses. Renovate can't approve its own
-  PRs, and `GITHUB_TOKEN` can't approve PRs at all. Without the App, the
-  workflow warns and the PR waits for a person to approve it. The workflow runs
-  on `pull_request_target`, which always uses `main`'s copy of the file and
-  never PR code. It scopes the minted token to `pull-requests: write`, so a
-  Renovate PR that bumps an action can't hand the App key to unreviewed code.
+- ✅ **No required approval** in the `main` ruleset. Nothing approves Renovate
+  PRs automatically, so if you require an approval, each one waits for a person.
 
 How dependency-bot runs are hardened:
 
@@ -300,17 +282,15 @@ How dependency-bot runs are hardened:
   that gate merges. A bump that adds a new install script fails
   `npm run lockfile:check` until someone records an `allowScripts` decision.
   Renovate also generates lockfiles with scripts disabled.
-- **Cooldowns** (`minimumReleaseAge` + `internalChecksFilter: strict`): routine
-  bumps wait until a release has been public for 3–7 days. npm patches wait 3,
-  minors 5, and majors 7. Every GitHub Actions, Docker and CI-tool bump waits 7.
-  That is long enough for most malicious releases to be yanked. Vulnerability
-  fixes skip the cooldown. Any update without a release timestamp stays held
-  (`timestamp-required`) and shows on the dashboard.
-- **Majors are never auto-merged.** Only patch/minor groups (plus first-time
-  action digest pins) qualify. Two kinds of update are always left for a person
-  to review. One is a same-version action `digest` change, which is what a
-  repointed tag looks like. The other is a vulnerability PR, which skips the
-  cooldown and so also skips auto-merge.
+- **Cooldown** (`minimumReleaseAge` + `internalChecksFilter: strict`): routine
+  bumps wait until a release has been public for five days, long enough for most
+  malicious releases to be yanked. Vulnerability fixes skip it. An update
+  without a release timestamp stays held and shows on the dashboard, except for
+  container images, which a person merges.
+- **Left for a person:** majors, container images, Quint, and a same-version
+  action `digest` change, which is what a repointed tag looks like. Vulnerability
+  fixes that are not majors do merge by themselves once the required checks pass,
+  even though they skip the cooldown.
 - **Secrets:** Renovate PRs are ordinary same-repo PRs, so unlike Dependabot's
   they **do** get repository secrets. `deploy-preview` skips them by PR author:
   it would build the bumped code with the Cloudflare token. A new PR job that
@@ -321,10 +301,10 @@ How dependency-bot runs are hardened:
   and Node majors in the Dockerfile) are excluded. They move together with
   `scripts/verify-toolchain.mjs` and `.github/actions/setup-node-npm`.
 
-To change the auto-merge scope (for example, patch only), edit the
-`automerge: true` package rules in `.github/renovate.json5`. Check a config
-change with
-`npx -p renovate renovate-config-validator --strict .github/renovate.json5`.
+To change what auto-merges, edit the shared preset, or add a rule with
+`automerge: false` to `.github/renovate.json5` to hold something back here only.
+Check a config change with
+`npx -p renovate renovate-config-validator --strict --no-global .github/renovate.json5`.
 
 #### Dependabot alert remediation
 
@@ -393,7 +373,7 @@ keep working until you move them:
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | `release`  | Windows signing         | Optional until a Windows certificate is available.      |
 | `SENTRY_DSN`                                               | `release`  | desktop crash reporting | Required for stable releases; public ingest id.         |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`        | `release`  | source-map upload       | Required for stable releases; symbolicated stacks.      |
-| `RELEASE_PR_APP_ID`, `RELEASE_PR_APP_PRIVATE_KEY`          | repository | release PR, merge bots  | restura-bot App. Also read by `merge-lane.yml`, `renovate-auto-approve.yml` and `dependabot-remediate.yml`, which run outside the environment. |
+| `RELEASE_PR_APP_ID`, `RELEASE_PR_APP_PRIVATE_KEY`          | repository | release PR, merge bots  | restura-bot App. Also read by `merge-lane.yml` and `dependabot-remediate.yml`, which run outside the environment. |
 
 A separate Pages-only token keeps the production Cloudflare token out of
 pull-request runs:
@@ -457,9 +437,8 @@ release:
   `CLOUDFLARE_PAGES_API_TOKEN` as a repository secret, run one release, then
   delete the repository-level copies of the `release` secrets only. Leave
   `RELEASE_PR_APP_*`, `CLOUDFLARE_ACCOUNT_ID` and `WORKER_PROXY_TOKEN` at
-  repository level: the merge lane, Renovate auto-approve, Dependabot
-  remediation, PR previews and the docs deploy read them outside the
-  environment. Until you create it, GitHub auto-creates an unprotected
+  repository level: the merge lane, Dependabot remediation, PR previews and
+  the docs deploy read them outside the environment. Until you create it, GitHub auto-creates an unprotected
   `release` environment and the jobs keep reading the repository secrets.
   Required reviewers are optional, but each job that enters the environment
   waits for its own approval (about eight per stable release, plus the weekly
@@ -478,8 +457,8 @@ transitive package is integrity-checked (OpenSSF Scorecard
 *Pinned-Dependencies*) and covered by `npm run lockfile:check`. Each tool's
 `package.json` carries its own `allowScripts` decisions. To bump one, edit its
 `package.json` and run `npm install --package-lock-only --ignore-scripts` in
-that folder. Renovate proposes monthly, cooled-down bumps for every
-`.github/tools/*` folder (`ci-tools` group).
+that folder. Renovate proposes cooled-down bumps for every
+`.github/tools/*` folder (`ci-tools non-major` group).
 
 ### AI-agent workflows
 
@@ -494,11 +473,11 @@ run no agent.
 
 **Required repository setting:** GitHub blocks `pull_request_target` in public
 repositories by default (the run ends in `startup_failure`). Settings → Actions
-→ Policies must hold an active policy that targets `claude-code-review.yml`,
-`merge-lane.yml` and `renovate-auto-approve.yml`, and allows
+→ Policies must hold an active policy that targets `claude-code-review.yml`
+and `merge-lane.yml`, and allows
 `pull_request_target`, `push`, `schedule`, `workflow_dispatch` and
 `workflow_run`. Update it when a workflow gains or loses that trigger, or one
-of these three gains another event.
+of these two gains another event.
 
 | Workflow | Untrusted input it reads | Gating | Tokens it holds | Agent tools |
 |---|---|---|---|---|

@@ -8,7 +8,7 @@ name: Security Audit
 
 on:
   schedule:
-    # Mondays 00:00 UTC — weekly, ahead of the Tuesday Renovate npm run.
+    # Mondays 00:00 UTC — weekly, the same morning as Renovate's run.
     - cron: '0 0 * * 1'
   workflow_dispatch:
 

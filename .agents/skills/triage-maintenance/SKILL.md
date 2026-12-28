@@ -15,14 +15,13 @@ streams with nothing actionable.
 1. List open Renovate PRs (`gh pr list --author "app/renovate"` locally,
    GitHub MCP remotely), and check the Renovate Dependency Dashboard issue for
    updates held by `minimumReleaseAge` or awaiting approval.
-2. Green + patch/minor: leave for Renovate auto-merge
-   (`renovate-auto-approve.yml` approves; the merge lane lands it); do nothing.
+2. Green + minor/patch with auto-merge on: the merge lane lands it; do nothing.
+   Container images and action `digest` changes wait for a person: report them.
 3. Red CI: diagnose. If the branch is merely stale or conflicted, tick the
    rebase checkbox in the PR body instead of pushing. If the repo needs a
    mechanical adaptation (renamed import, changed type), apply it on the
    Renovate branch and push. Renovate stops updating a branch once someone
-   else commits to it, and auto-approve skips PRs with non-Renovate commits,
-   so from that point the PR is yours to land. If the bump
+   else commits to it, so from that point the PR is yours to land. If the bump
    itself is breaking, comment with the diagnosis and label it for a human.
 4. Major bumps: never merge; summarize the changelog delta and the migration
    surface in a PR comment.

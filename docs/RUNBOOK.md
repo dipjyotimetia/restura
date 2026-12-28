@@ -203,7 +203,6 @@ e2e stays optional on purpose (Docker brokers, xvfb, intermittent Electron
 | `release-signing-check.yml` | Weekly/manual macOS Developer ID sign (no notarize/publish) |
 | `security-audit.yml` | Non-blocking `npm audit --audit-level=critical` |
 | `dependabot-remediate.yml` | Claude + policy gate opens lockfile-only security PRs |
-| `renovate-auto-approve.yml` | Approves Renovate patch/minor auto-merge PRs as restura-bot |
 | `workflow-lint.yml` | zizmor on workflows |
 | `scorecard.yml` | OpenSSF Scorecard |
 | Extension `*-release.yml` | Tag-driven extension publish |
@@ -325,7 +324,7 @@ table: [`CI_CD.md` §6](./CI_CD.md#6-release-secrets). Apple cert export notes:
 | `CLOUDFLARE_API_TOKEN` | Production Worker/Pages (environment) |
 | `CLOUDFLARE_ACCOUNT_ID`, `WORKER_PROXY_TOKEN` | Repository (also used by CI previews) |
 | `CLOUDFLARE_PAGES_API_TOKEN` | Repository; CI preview/docs without Workers scope |
-| `RELEASE_PR_APP_ID`, `RELEASE_PR_APP_PRIVATE_KEY` | restura-bot (release PR, merge lane, Renovate approve, Dependabot remediate) |
+| `RELEASE_PR_APP_ID`, `RELEASE_PR_APP_PRIVATE_KEY` | restura-bot (release PR, merge lane, Dependabot remediate) |
 
 npm: trusted publishing on npmjs.com for workflow `release.yml`, **no
 environment**, no long-lived npm token.
@@ -413,7 +412,7 @@ Extension-only recovery: delete release/tag and re-tag
 | Release mid-flight signing fail (historical) | electron-builder keychain / cert | Signing-check workflow exists because v1.12.0 shipped npm+web while macOS signing failed |
 | `Tag … does not match … version` (extensions) | Tag ≠ authoritative version file | Bump or retag; see EXTENSION_RELEASE.md |
 | Web Store “version already exists” | Version already uploaded | Bump Chrome manifest, new tag |
-| Renovate PR not merging | Missing App approval / red required check / auto-merge off | Check restura-bot secrets, required checks, “Allow auto-merge” |
+| Renovate PR not merging | Red required check / auto-merge off / merge lane idle | Check required checks, “Allow auto-merge”, `RELEASE_PR_APP_*` for the merge lane |
 | Merge lane idle | Missing `RELEASE_PR_APP_*` or PR held | Secrets; remove `merge-lane:hold`; resolve `merge-lane:conflict` |
 | Docs claim check fails | Backticked path/script in docs-site does not exist | `npm run docs:claims` |
 | Capability / codegen gate fails | Generated files drifted | `npm run capabilities:matrix`, OpenCollection/Postman type generators, commit outputs |
@@ -440,7 +439,7 @@ Extension-only recovery: delete release/tag and re-tag
 | Signal | Response |
 | --- | --- |
 | Dependabot alerts | `dependabot-remediate.yml` (schedule every 5 days or dispatch). Policy gate → PR. `force` input retries a cached attempt |
-| Renovate PRs | Patch/minor auto-merge after restura-bot approve + required checks; majors manual |
+| Renovate PRs | Minor/patch auto-merge once required checks pass; majors, container images and action digest changes manual. Strategy: the `repo-index` preset |
 | `security-audit.yml` | Visibility only; fix via Renovate / remediation, not by ignoring the audit |
 | CodeQL / zizmor SARIF | Code scanning alerts; treat workflow findings like CI |
 | Compromised dependency / leaked cred / bad release | Incident steps in [`SUPPLY_CHAIN_HARDENING.md` §5](./SUPPLY_CHAIN_HARDENING.md#5-incident-runbook) |

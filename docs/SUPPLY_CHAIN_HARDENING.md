@@ -135,7 +135,7 @@ review like any other code.
   change and weekly. Findings at medium severity and above fail the check, and
   every suppression is inline with a reason.
 - **All third-party actions are pinned to a commit SHA.** Renovate bumps them
-  (SHA + version comment) after a 7-day `minimumReleaseAge`.
+  (SHA + version comment) after a five-day `minimumReleaseAge`.
 
 ### AI agents
 
