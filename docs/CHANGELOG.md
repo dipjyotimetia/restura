@@ -202,6 +202,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **Deleting a collection also deletes the Arazzo files imported into it**, with
+  the broker passwords and key passphrases saved for them (desktop). They stayed
+  behind, out of sight. The question before the delete now counts them, and
+  **Undo** brings them back.
 - **A Git merge no longer loses a teammate's work without a word** (desktop).
   **Unstage** and **Discard** are gone while a merge is open, a file with
   conflict markers cannot be staged, and a merge commit is refused while one is
