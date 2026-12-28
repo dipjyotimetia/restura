@@ -156,6 +156,23 @@ describe('Socket.IO echo sessions', () => {
   });
 });
 
+describe('Socket.IO echo limits', () => {
+  it('refuses a reply that repeats one attachment many times', async () => {
+    const session = new SocketIoSession('s', []);
+    session.receivePayload('40');
+    const placeholders = Array(900).fill('{"_placeholder":true,"num":0}').join();
+    session.receivePayload(`451-["e",${placeholders}]\x1eb${btoa('x'.repeat(50_000))}`);
+    expect(session.closed).toBe(true);
+  });
+
+  it('closes a client that sends but never polls', () => {
+    const session = new SocketIoSession('s', []);
+    session.receivePayload('40');
+    for (let n = 0; n < 11; n++) session.receivePayload(`42["e","${'x'.repeat(99_000)}"]`);
+    expect(session.closed).toBe(true);
+  });
+});
+
 describe('Socket.IO echo timers', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -168,6 +185,38 @@ describe('Socket.IO echo timers', () => {
     expect(await ping).toBe('2');
     vi.advanceTimersByTime(20_000);
     expect(session.closed).toBe(true);
+  });
+
+  it('pings a client that keeps sending', async () => {
+    const session = new SocketIoSession('s', []);
+    await session.poll();
+    const ping = session.poll();
+    for (let s = 0; s < 25; s += 5) {
+      session.receivePayload('3');
+      vi.advanceTimersByTime(5_000);
+    }
+    expect(await ping).toBe('2');
+  });
+
+  it('closes an upgrade that is never finished, and every socket with the session', async () => {
+    const socket = () => ({ send: vi.fn(), close: vi.fn(), addEventListener: vi.fn() });
+    const session = new SocketIoSession('s', ['websocket']);
+    await session.poll();
+    const stalled = socket();
+    session.attach(stalled);
+    const second = socket();
+    session.attach(second);
+    expect(second.close).toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    expect(stalled.close).toHaveBeenCalled();
+
+    const open = socket();
+    session.attach(open);
+    session.close();
+    expect(open.close).toHaveBeenCalled();
+    const late = socket();
+    session.attach(late);
+    expect(late.close).toHaveBeenCalled();
   });
 
   it('closes a client that sends no events for ten minutes', async () => {

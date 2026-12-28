@@ -17,10 +17,14 @@ import type { EchoEnv } from '../index';
 
 const PING_INTERVAL_MS = 25_000;
 const PING_TIMEOUT_MS = 20_000;
+/** How long a WebSocket may take to take over from polling. */
+const UPGRADE_TIMEOUT_MS = 10_000;
 /** A client that sends no events for this long is disconnected, so abandoned tabs cost nothing. */
 const IDLE_LIMIT_MS = 10 * 60_000;
 const MAX_PAYLOAD = 100_000;
 const MAX_QUEUED = 1_000;
+/** One attachment can appear many times in an event, so a small request can ask for a huge reply. */
+const MAX_QUEUED_BYTES = 1_000_000;
 /** Separates packets in a polling body. */
 const SEPARATOR = '\x1e';
 
@@ -63,11 +67,15 @@ export class SocketIoSession {
   private readonly decoder = new Decoder();
   private readonly namespaces = new Set<string>();
   private socket: SocketLike | null = null;
+  /** Every open socket, also one that has not finished its upgrade. */
+  private readonly sockets = new Set<SocketLike>();
   private queue: EnginePacket[] = [];
+  private queuedBytes = 0;
   private pendingPoll: ((body: string) => void) | null = null;
   /** The client is moving to WebSocket: its polls must return at once. */
   private upgrading = false;
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
+  private awaitingPong = false;
   private lastEventAt = Date.now();
   private nextAckId = 0;
   /** Whether the handshake has gone out: so a socket attached now is an upgrade. */
@@ -110,6 +118,12 @@ export class SocketIoSession {
   /** Use a WebSocket: from the start, or as the upgrade of a polling session. */
   attach(socket: SocketLike): void {
     const isUpgrade = this.sent;
+    // One socket per session, as in the reference server.
+    if (this.closed || this.sockets.size > 0) {
+      socket.close();
+      return;
+    }
+    this.sockets.add(socket);
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('message', ({ data }) => {
       const size = typeof data === 'string' ? data.length : toBytes(data).byteLength;
@@ -131,12 +145,21 @@ export class SocketIoSession {
       this.receive(typeof data === 'string' ? data : toBytes(data));
     });
     const onGone = () => {
+      this.sockets.delete(socket);
       if (this.socket === socket) this.close();
       else this.upgrading = false;
     };
     socket.addEventListener('close', onGone);
     socket.addEventListener('error', onGone);
-    if (!isUpgrade) this.switchTo(socket);
+    if (!isUpgrade) {
+      this.switchTo(socket);
+      return;
+    }
+    setTimeout(() => {
+      if (this.socket === socket || !this.sockets.has(socket)) return;
+      onGone();
+      socket.close();
+    }, UPGRADE_TIMEOUT_MS);
   }
 
   close(): void {
@@ -147,11 +170,15 @@ export class SocketIoSession {
     // `1` tells a polling client that the session is over.
     this.pendingPoll?.('1');
     this.pendingPoll = null;
-    try {
-      this.socket?.close(1000);
-    } catch {
-      // The client closed it first.
+    this.queue = [];
+    for (const socket of this.sockets) {
+      try {
+        socket.close(1000);
+      } catch {
+        // The client closed it first.
+      }
     }
+    this.sockets.clear();
   }
 
   private switchTo(socket: SocketLike): void {
@@ -164,13 +191,12 @@ export class SocketIoSession {
 
   private receive(packet: EnginePacket): void {
     if (this.closed) return;
-    this.schedulePing();
     try {
       if (typeof packet !== 'string') this.decoder.add(packet);
       else if (packet[0] === 'b') this.decoder.add(fromBase64(packet.slice(1)));
       else if (packet[0] === '4') this.decoder.add(packet.slice(1));
       else if (packet[0] === '1') this.close();
-      // A pong (3) only has to restart the ping timer.
+      else if (packet === '3' && this.awaitingPong) this.schedulePing();
     } catch {
       // Not a Socket.IO packet: the reference server drops the connection too.
       this.close();
@@ -184,45 +210,62 @@ export class SocketIoSession {
       return;
     }
     this.queue.push(packet);
+    this.queuedBytes += packet.length;
     this.flush();
   }
 
   private flush(): void {
     if (this.queue.length === 0) return;
     if (this.socket) {
-      const packets = this.queue;
-      this.queue = [];
+      const packets = this.takeQueue();
       this.sent = true;
       for (const packet of packets) this.socket.send(packet);
     } else if (this.pendingPoll) {
       const resolve = this.pendingPoll;
       this.pendingPoll = null;
-      const body = this.queue
+      const body = this.takeQueue()
         .map((packet) => (typeof packet === 'string' ? packet : `b${toBase64(packet)}`))
         .join(SEPARATOR);
-      this.queue = [];
       this.sent = true;
       resolve(body);
     }
   }
 
-  /** Ping after a quiet interval; close when nothing comes back. */
+  private takeQueue(): EnginePacket[] {
+    const packets = this.queue;
+    this.queue = [];
+    this.queuedBytes = 0;
+    return packets;
+  }
+
+  /**
+   * Ping, and close when no pong comes back. Only a pong starts the next round:
+   * clients expect a ping every 25 seconds however much they send themselves.
+   */
   private schedulePing(): void {
     clearTimeout(this.pingTimer as number | null);
+    this.awaitingPong = false;
     this.pingTimer = setTimeout(() => {
       if (Date.now() - this.lastEventAt > IDLE_LIMIT_MS) {
         this.close();
         return;
       }
+      this.awaitingPong = true;
       this.sendEngine('2');
       this.pingTimer = setTimeout(() => this.close(), PING_TIMEOUT_MS);
     }, PING_INTERVAL_MS);
   }
 
   private send(packet: Packet): void {
-    for (const part of this.encoder.encode(packet)) {
-      this.sendEngine(typeof part === 'string' ? `4${part}` : toBytes(part));
+    const parts: EnginePacket[] = this.encoder
+      .encode(packet)
+      .map((part) => (typeof part === 'string' ? `4${part}` : toBytes(part)));
+    const bytes = parts.reduce((sum, part) => sum + part.length, this.queuedBytes);
+    if (bytes > MAX_QUEUED_BYTES) {
+      this.close();
+      return;
     }
+    for (const part of parts) this.sendEngine(part);
   }
 
   private onPacket(packet: Packet): void {
@@ -296,6 +339,19 @@ function acceptSocket(session: SocketIoSession): Response {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+/** The body as text, or null as soon as it is over the limit. */
+async function readBody(request: Request): Promise<string | null> {
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_PAYLOAD) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 /** One long-polling session, kept in memory only. */
 export class SocketIoSessionObject {
   session: SocketIoSession | null = null;
@@ -316,8 +372,8 @@ export class SocketIoSessionObject {
     if (request.headers.get('upgrade') === 'websocket') return acceptSocket(session);
     if (request.method === 'GET') return this.poll(session);
 
-    const body = await request.text();
-    if (body.length > MAX_PAYLOAD) {
+    const body = await readBody(request);
+    if (body === null) {
       session.close();
       return new Response(null, { status: 413 });
     }

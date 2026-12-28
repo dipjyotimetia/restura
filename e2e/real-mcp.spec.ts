@@ -147,7 +147,7 @@ test.describe('Real MCP server', () => {
   }) => {
     await switchMode(page, 'mcp');
 
-    await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcp.url);
+    await page.getByRole('textbox', { name: 'MCP server URL' }).fill(servers.mcp.url);
     await page.getByRole('button', { name: /Connect/i }).click();
 
     // Tools tab badge increases as the client discovers them.

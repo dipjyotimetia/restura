@@ -56,6 +56,7 @@ import {
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { formatClockTime } from '@/lib/shared/console-format';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { setSocketIoComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
@@ -376,7 +377,7 @@ function SocketIOClient() {
                 value={connection.url}
                 onValueChange={(url) => updateConnectionField(activeConnectionId, 'url', url)}
                 variableScope="request"
-                placeholder="https://your-server.example.com"
+                placeholder={ECHO_URLS.socketio}
                 aria-label="Socket.IO server URL"
                 className="h-7 flex-1"
                 textClassName="px-1.5 text-sp-13 placeholder:italic"

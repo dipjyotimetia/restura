@@ -17,7 +17,7 @@ test.describe('Desktop MCP (official SDK client)', () => {
   test('connect discovers the tool catalog', async ({ app: page, servers }) => {
     await switchMode(page, 'mcp');
 
-    await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcp.url);
+    await page.getByRole('textbox', { name: 'MCP server URL' }).fill(servers.mcp.url);
     await page.getByRole('button', { name: /Connect/i }).click();
 
     // Wait for the discovered tools.
@@ -37,7 +37,7 @@ test.describe('Desktop MCP (official SDK client)', () => {
   }) => {
     await switchMode(page, 'mcp');
 
-    await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcpV2.url);
+    await page.getByRole('textbox', { name: 'MCP server URL' }).fill(servers.mcpV2.url);
     await page.getByRole('button', { name: /Connect/i }).click();
 
     await expect(page.getByRole('tab', { name: /Tools\s+7/ })).toBeVisible({ timeout: 15_000 });
@@ -51,7 +51,7 @@ test.describe('Desktop MCP (official SDK client)', () => {
   }) => {
     await switchMode(page, 'mcp');
 
-    await page.getByPlaceholder('https://mcp.example.com/v1/server').fill(servers.mcpV2.url);
+    await page.getByRole('textbox', { name: 'MCP server URL' }).fill(servers.mcpV2.url);
     await page.getByRole('button', { name: /Connect/i }).click();
     await expect(page.getByRole('tab', { name: /Tools\s+7/ })).toBeVisible({ timeout: 15_000 });
 
