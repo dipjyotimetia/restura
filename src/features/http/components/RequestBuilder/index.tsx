@@ -24,9 +24,6 @@ import { type SubTabKey, subTabForShortcut } from './subTabShortcut';
 const CodeGeneratorDialog = lazyComponent(
   () => import('@/features/http/components/CodeGeneratorDialog')
 );
-const LoadTestDialog = lazyComponent(
-  () => import('@/features/load-testing/components/LoadTestDialog')
-);
 
 function RequestBuilder() {
   const { httpRequest, isLoading, globalSettings, handlers, counts } = useHttpRequestPage();
@@ -42,15 +39,11 @@ function RequestBuilder() {
   // when switching protocols.
   const codeGenOpen = useUiStore((s) => s.codeGenOpen);
   const setCodeGenOpen = useUiStore((s) => s.setCodeGenOpen);
-  const loadTestOpen = useUiStore((s) => s.loadTestOpen);
-  const loadTestSetup = useUiStore((s) => s.loadTestSetup);
-  const setLoadTestOpen = useUiStore((s) => s.setLoadTestOpen);
   useEffect(
     () => () => {
       setCodeGenOpen(false);
-      setLoadTestOpen(false);
     },
-    [setCodeGenOpen, setLoadTestOpen]
+    [setCodeGenOpen]
   );
 
   // Alt+1..6 sub-tab jump
@@ -138,15 +131,6 @@ function RequestBuilder() {
         <CodeGeneratorDialog
           open={codeGenOpen}
           onOpenChange={setCodeGenOpen}
-          request={httpRequest}
-        />
-      )}
-
-      {loadTestOpen && (
-        <LoadTestDialog
-          open={loadTestOpen}
-          onClose={() => setLoadTestOpen(false)}
-          setup={loadTestSetup}
           request={httpRequest}
         />
       )}

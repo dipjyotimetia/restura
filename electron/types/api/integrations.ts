@@ -204,34 +204,6 @@ export interface ElectronGitAPI {
   >;
 }
 
-export interface ElectronMockStatus {
-  running: boolean;
-  port?: number;
-  baseUrl?: string;
-  collectionId?: string;
-  routeCount?: number;
-}
-
-export interface ElectronMockRoute {
-  method: string;
-  path: string;
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  bodyEncoding?: 'base64';
-  delayMs?: number;
-}
-
-export interface ElectronMockAPI {
-  start: (config: {
-    collectionId: string;
-    port?: number;
-    routes: ElectronMockRoute[];
-  }) => Promise<{ ok: true; status: ElectronMockStatus } | { ok: false; error: string }>;
-  stop: () => Promise<{ ok: true; status: ElectronMockStatus } | { ok: false; error: string }>;
-  status: () => Promise<{ ok: true; status: ElectronMockStatus } | { ok: false; error: string }>;
-}
-
 export interface ElectronCaptureBridgeStatus {
   running: boolean;
   port?: number;

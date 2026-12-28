@@ -8,7 +8,6 @@ import { invoke } from './invoke';
 type IntegrationApi = Pick<
   ElectronAPI,
   | 'git'
-  | 'mock'
   | 'capture'
   | 'mcpControl'
   | 'deepLinks'
@@ -88,11 +87,6 @@ export const integrationApi: IntegrationApi = {
     cancel: (directoryPath) => ipcRenderer.invoke(IPC.git.cancel, { directoryPath }),
     worktreeFingerprint: (directoryPath) =>
       ipcRenderer.invoke(IPC.git.worktreeFingerprint, { directoryPath }),
-  },
-  mock: {
-    start: invoke<ElectronAPI['mock']['start']>(IPC.mock.start),
-    stop: invoke<ElectronAPI['mock']['stop']>(IPC.mock.stop),
-    status: invoke<ElectronAPI['mock']['status']>(IPC.mock.status),
   },
   capture: {
     startBridge: invoke<ElectronAPI['capture']['startBridge']>(IPC.captureBridge.start),

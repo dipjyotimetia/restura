@@ -31,7 +31,6 @@ describe('fuzzyScore', () => {
   it('finds commands by their initials', () => {
     const candidates = [
       'Reopen closed tab',
-      'Run load test on current request',
       'Generate code for current request',
       'Toggle network console',
     ];

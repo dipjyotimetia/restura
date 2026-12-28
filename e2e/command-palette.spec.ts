@@ -12,9 +12,6 @@ test.describe('Command palette', () => {
     const input = page.getByPlaceholder('Search requests and commands');
     await expect(input).toBeVisible();
 
-    await input.fill('load test');
-    await expect(page.getByText('Run load test on current request')).toBeVisible();
-
     await input.fill('generate code');
     await expect(page.getByText('Generate code for current request')).toBeVisible();
 

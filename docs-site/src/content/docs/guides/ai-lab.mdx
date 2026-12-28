@@ -74,7 +74,7 @@ After a Playground run, **Save outputs as dataset** captures the current vars pl
 
 ## Evals
 
-An eval is the cross-product of **dataset cases × selected models**, each cell scored by your configured scorers. The runner is a bounded-concurrency sweep (like the load-test runner): render the prompt → call the model → score → emit progress. Model calls cross IPC to the main process; scorers run in the renderer.
+An eval is the cross-product of **dataset cases × selected models**, each cell scored by your configured scorers. The runner is a bounded-concurrency sweep: render the prompt → call the model → score → emit progress. Model calls cross IPC to the main process; scorers run in the renderer.
 
 <Steps>
 

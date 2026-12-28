@@ -22,7 +22,6 @@ Self-hosted (Docker) has the same capabilities as **web**, because the app still
 - MCP: streamable-HTTP transport (`http-sse` is desktop-only).
 - Socket.IO: emit, listen, and ack.
 - Collections, environments, scripts, and the safe OWS workflow profile: sequential, guarded (`if`), loop (`for`) and recovery (`try`/`catch`) controls with typed data/output, timeout/cancellation, and binding-only HTTP or GraphQL saved-request calls (GraphQL mutations need explicit approval). Other controls, event/process tasks, inline transport configuration and unsupported transports are rejected.
-- Load testing: send an HTTP request at bounded concurrency. The browser limits effective concurrency to about 6.
 - Persistent IndexedDB storage (not encrypted at rest).
 - SSRF guard on every request proxied through the Worker (HTTP, GraphQL queries and `graphql-sse`, gRPC unary and gRPC-Web server streaming, SSE, MCP). WebSocket, Socket.IO and GraphQL WebSocket subscriptions connect browser-direct, so they get an in-app check instead: loopback, private-network and cloud-metadata targets are refused unless **Allow private network addresses** is on, and Restura asks before sending credentials over `ws://` / `http://`. gRPC server streaming over the Connect wire protocol also connects browser-direct and gets neither check. Only the browser's own rules (CORS, CSP) apply.
 
@@ -43,7 +42,6 @@ Self-hosted (Docker) has the same capabilities as **web**, because the app still
 - **External cloud secret references**: auth fields can reference AWS Secrets Manager, Google Secret Manager or Azure Key Vault secrets, resolved in the main process at send time. See [Secrets & vaults](/guides/secrets/).
 - **Encrypted local storage** backed by an OS-keychain-wrapped key.
 - **Native shell / notifications / tray**.
-- **Local mock HTTP server**.
 - **Browser capture desktop bridge**: a loopback receiver for the Restura browser-capture extension. See [Browser capture](/guides/browser-capture/).
 - **AI assistant**: request-aware chat (OpenAI / Anthropic / OpenRouter); Electron-first, streams over IPC. No Worker `/api/ai` route.
 - **Inline AI actions**: one-click *Fix request* / *Generate tests* / *Enrich docs* from a request or response, sent through the assistant's propose-and-apply flow. See the [AI assistant](/guides/ai-assistant/).
@@ -57,7 +55,7 @@ Each table is generated from [`src/lib/shared/capabilities.ts`](https://github.c
 
 <CapabilityFilter />
 
-### HTTP and load testing
+### HTTP
 
 <CapabilityTable group="http" />
 

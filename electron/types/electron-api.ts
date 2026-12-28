@@ -15,7 +15,6 @@ import type {
   ElectronKeychainAPI,
   ElectronLogAPI,
   ElectronMcpControlAPI,
-  ElectronMockAPI,
   ElectronNotificationAPI,
   ElectronOwsWorkspaceAPI,
   ElectronSecretsAPI,
@@ -67,7 +66,6 @@ export interface ElectronAPI {
   notification: ElectronNotificationAPI;
   store: ElectronStoreAPI;
   git: ElectronGitAPI;
-  mock: ElectronMockAPI;
   capture: ElectronCaptureAPI;
   mcpControl: ElectronMcpControlAPI;
   deepLinks: ElectronDeepLinkAPI;

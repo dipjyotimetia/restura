@@ -13,7 +13,7 @@ const ITEMS = [
     'Console demo'
   ),
   item('Requests', 'Import collection smoke test'),
-  item('Actions', 'Run load test on current request'),
+  item('Actions', 'Generate code for current request'),
   item('Actions', 'Import collection'),
   item('Actions', 'Toggle network console'),
   item('Settings', 'Show welcome tour'),
@@ -32,7 +32,7 @@ describe('rankPaletteItems', () => {
     ['Manage environments', 'Manage environments'],
     ['environments manage', 'Manage environments'],
     ['import collection', 'Import collection'],
-    ['load test', 'Run load test on current request'],
+    ['generate code', 'Generate code for current request'],
   ])('puts the item that says "%s" first', (query, first) => {
     expect(names(query)[0]).toBe(first);
   });

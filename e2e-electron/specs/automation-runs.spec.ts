@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
-import { fillMonacoEditor, sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
+import { fillMonacoEditor } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
-/** Runs that report what really happened: load tests, collection runs and workflows. */
+/** Runs that report what really happened: collection runs and workflows. */
 
 interface SavedRequest {
   name: string;
@@ -51,30 +51,6 @@ async function workflowsOf(page: Page, collection: string): Promise<Locator> {
 // The window is shared: leave it on the tab the other specs expect.
 test.afterEach(async ({ app: page }) => {
   await page.getByRole('tab', { name: 'Collections', exact: true }).click();
-});
-
-test('a load test above the request limit reports no errors, and the next Send works', async ({
-  app: page,
-  servers,
-}) => {
-  await switchMode(page, 'http');
-  await setUrl(page, `${servers.http.url}/json?load=fast`);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Open command palette' }).first().click();
-  await page.getByRole('combobox', { name: /Search requests/ }).fill('load test');
-  await page.getByText('Run load test on current request').click();
-  const dialog = page.getByRole('dialog', { name: 'Load test' });
-  await dialog.getByLabel('Total requests').fill('6500');
-  await dialog.getByLabel('Concurrency', { exact: true }).fill('100');
-  await dialog.getByRole('button', { name: 'Run load test' }).click();
-  await expect(dialog.getByText('6500 of 6500 requests')).toBeVisible({ timeout: 45_000 });
-  await expect(dialog.getByText('Done', { exact: true })).toBeVisible();
-  await expect(dialog.getByText(/^Failed/)).toBeHidden();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-
-  await sendButton(page).click();
-  await expect(page.getByText(/completed successfully with status 200/)).toBeAttached();
 });
 
 test('a collection run fills in dynamic variables and keeps the types of a JSON data file', async ({

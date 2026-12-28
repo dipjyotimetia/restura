@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { HelpTip } from '@/components/ui/spatial';
-import { percentile } from '@/lib/shared/loadStats';
+import { percentile } from '@/lib/shared/latencyStats';
 import { cn } from '@/lib/shared/utils';
 import { modelKey, parseModelKey } from '../lib/modelOptions';
 import type { Dataset, EvalCellResult, EvalRun } from '../types';

@@ -84,7 +84,7 @@ beforeEach(() => {
   useHistoryStore.setState({ history: [] });
   useCollectionStore.setState({ collections: [] });
   useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
-  useUiStore.setState({ codeGenOpen: false, loadTestOpen: false });
+  useUiStore.setState({ codeGenOpen: false });
   useConsoleStore.setState({ isExpanded: false });
   writeUrlChoice('console', null);
   useSettingsStore.getState().updateSettings({ sidebarCollapsed: false });
@@ -257,7 +257,7 @@ describe('CommandPalette actions', () => {
     expect(screen.queryByRole('option', { name: /send request/i })).toBeNull();
   });
 
-  it('copies the response body and opens code-gen / load-test for an HTTP tab', async () => {
+  it('copies the response body and opens code-gen for an HTTP tab', async () => {
     const user = setupUser();
     seedActiveHttpTab(true);
     renderControlled();
@@ -265,8 +265,6 @@ describe('CommandPalette actions', () => {
     expect(writeText).toHaveBeenCalledWith('{"ok":true}');
     await user.click(option(/generate code/i));
     expect(useUiStore.getState().codeGenOpen).toBe(true);
-    await user.click(option(/load test/i));
-    expect(useUiStore.getState().loadTestOpen).toBe(true);
   });
 
   it('copies the active request as cURL', async () => {

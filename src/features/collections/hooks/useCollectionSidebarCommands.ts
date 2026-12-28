@@ -1,20 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
-import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
-import { getElectronAPI } from '@/lib/shared/platform';
 import { openCollectionInExplorer } from '@/store/lib/fileCollectionShell';
 import { showConflicts } from '@/store/lib/folderConflicts';
 import { relinkFolder } from '@/store/lib/relinkFolder';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { syncFileCollection, useFileCollectionStore } from '@/store/useFileCollectionStore';
-import { useHistoryStore } from '@/store/useHistoryStore';
-import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, CollectionItem, MockRoute, OpenAPIDocument } from '@/types';
+import type { Collection, CollectionItem } from '@/types';
 import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
@@ -278,67 +274,6 @@ export function useCollectionSidebarCommands() {
     });
   }, []);
 
-  const handleToggleMock = useCallback(async (collectionId: string) => {
-    const api = getElectronAPI();
-    if (!api?.mock) {
-      toast.error('The mock server needs the desktop app');
-      return;
-    }
-    const mockStore = useMockStore.getState();
-    if (mockStore.status.running && mockStore.status.collectionId === collectionId) {
-      const result = await api.mock.stop();
-      if (result.ok) {
-        mockStore.setStatus(result.status);
-        mockStore.setRoutes([]);
-        toast.success('Mock server stopped');
-      } else toast.error(`Failed to stop mock server: ${result.error}`);
-      return;
-    }
-    const collection = useCollectionStore.getState().getCollectionById(collectionId);
-    if (!collection) return;
-    const { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } = await import(
-      '../lib/mockRoutes'
-    );
-    const historyRoutes = buildMockRoutes(collection, useHistoryStore.getState().history);
-    let routes = historyRoutes;
-    let specRoutes: MockRoute[] = [];
-    if (collection.contractSpec) {
-      const loaded = await loadContractSpec(collection.contractSpec);
-      if (loaded.ok) {
-        specRoutes = buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument);
-        routes = mergeMockRoutes(historyRoutes, specRoutes);
-      } else toast.warning(`Attached OpenAPI spec failed to load: ${loaded.error}`);
-    }
-    if (routes.length === 0) {
-      toast.warning('No HTTP requests or OpenAPI spec to mock in this collection');
-      return;
-    }
-    const result = await api.mock.start({
-      collectionId,
-      routes: routes.map(({ stub: _stub, ...route }) => route),
-    });
-    if (!result.ok) {
-      toast.error(`Failed to start mock server: ${result.error}`);
-      return;
-    }
-    mockStore.setStatus(result.status);
-    mockStore.setRoutes(
-      routes.map(({ method, path, stub }) => ({ method, path, ...(stub ? { stub } : {}) }))
-    );
-    const stubs = routes.filter((route) => route.stub).length;
-    const fromSpec = routes.filter((route) => specRoutes.includes(route)).length;
-    const recorded = routes.length - stubs - fromSpec;
-    toast.success(`Mock server running at ${result.status.baseUrl}`, {
-      description: [
-        ...(recorded > 0 ? [`${recorded} recorded`] : []),
-        ...(fromSpec > 0 ? [`${fromSpec} from the spec`] : []),
-        ...(stubs > 0
-          ? [`${stubs} without a recorded response, answering with a placeholder`]
-          : []),
-      ].join(', '),
-    });
-  }, []);
-
   const handleConfirmDelete = useCallback(async () => {
     if (collectionToDelete) {
       const name = useCollectionStore.getState().getCollectionById(collectionToDelete)?.name;
@@ -413,7 +348,6 @@ export function useCollectionSidebarCommands() {
     handleNewCollection,
     handleOpenGit,
     handleSyncCollection,
-    handleToggleMock,
     itemRenameRef,
     itemRenameValue,
     openDirectoryPicker,

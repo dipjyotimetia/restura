@@ -29,7 +29,7 @@ const REFRESH_SKEW_MS = 60_000;
 
 /**
  * The OAuth 2.0 logins refreshed in this session, found by any refresh token
- * they have had. A run, a load test or an open tab can still hold one the
+ * they have had. A run or an open tab can still hold one the
  * server has already replaced; sending it again makes a server with refresh
  * token rotation revoke the whole login.
  */

@@ -192,6 +192,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - `{{variable}}` suggestions can be chosen from the keyboard, and the auth type
   of a collection or folder can be changed.
 
+### Removed
+
+- **Load testing**: the load test dialog, its command palette entry and the load test
+  runs in the Runs panel are gone, on web and desktop. To repeat requests, use a
+  collection run with several iterations, in the app or in the CLI.
+- **The local mock server** (desktop), with the routes it generated from history and
+  from an attached OpenAPI spec. The spec still validates responses.
+
 ### Fixed
 
 - **A Git merge no longer loses a teammate's work without a word** (desktop).

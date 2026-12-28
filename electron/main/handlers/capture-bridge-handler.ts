@@ -37,7 +37,7 @@ let active: ActiveBridge | null = null;
 
 // Start/stop mutate `active` across awaits (close, listen); overlapping calls
 // (double-click, StrictMode effects) must run one at a time or the second
-// start orphans the first listener. Same pattern as mock-server-handler.
+// start orphans the first listener.
 let lifecycle: Promise<unknown> = Promise.resolve();
 
 function serialize<T>(task: () => Promise<T>): Promise<T> {

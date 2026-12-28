@@ -61,7 +61,7 @@ export type DownloadProgress = Omit<ElectronHttpDownloadProgress, 'requestId'>;
 export interface ProxyTransportOptions {
   /** Aborts the in-flight request. For streaming, also cancels the upstream body. */
   signal?: AbortSignal;
-  /** One of many requests of a run the user started (load test, collection, workflow). */
+  /** One of many requests of a run the user started (collection, workflow). */
   bulk?: boolean;
 }
 

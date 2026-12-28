@@ -117,7 +117,7 @@ const log = createLogger('http');
 // 6000/min (~100 rps) rather than a per-click budget (the renderer is a trusted
 // surface — the limiter only backstops runaway loops).
 export const httpRateLimiter = createKeyedRateLimiter(6000, 60_000);
-// Runs the user starts (load test, collection, workflow) bound themselves, and are
+// Runs the user starts (collection, workflow) bound themselves, and are
 // counted apart: a fast one is neither cut short nor locks out the next Send.
 export const httpBulkRateLimiter = createKeyedRateLimiter(10_000, 1000);
 

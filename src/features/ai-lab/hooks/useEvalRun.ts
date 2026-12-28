@@ -314,7 +314,7 @@ export function dismissPendingReport(): void {
 /**
  * Drives an eval run: resolves the config's prompt/dataset/providers from the
  * store, streams progress to the UI (throttled ~10 fps), persists the run +
- * cells to the eval-run store, and supports cancellation. Mirrors useLoadTest.
+ * cells to the eval-run store, and supports cancellation.
  * State lives in a module store — see EvalLiveState above.
  */
 export function useEvalRun() {

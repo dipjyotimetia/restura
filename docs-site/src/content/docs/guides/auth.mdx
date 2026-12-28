@@ -32,7 +32,7 @@ Four grants. **PKCE (S256) is always sent on the authorization-code grant** and 
 - **Resource owner password**: when you must.
 - **Device code**: for CLIs and headless clients. **Get access token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.
 
-**Get access token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, Restura refreshes it before it sends or connects, for HTTP, GraphQL, gRPC, WebSocket, SSE and MCP requests, collection runs, load tests and workflows.
+**Get access token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, Restura refreshes it before it sends or connects, for HTTP, GraphQL, gRPC, WebSocket, SSE and MCP requests, collection runs and workflows.
 
 A login is refreshed once at a time. Requests that need the same refresh at the same moment share it, and the new tokens are saved everywhere the login is kept: the collection or folder, saved requests and open tabs. That holds even when you cancel the send that started the refresh, so a server that replaces the refresh token each time (Auth0, Okta, Entra) doesn't see an old one again and end the login. If a refresh fails, the existing token goes out and a message says why.
 

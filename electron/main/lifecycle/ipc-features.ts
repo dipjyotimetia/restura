@@ -214,15 +214,6 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       m.registerAiLabBatchHandlers();
       return () => m.unregisterAiLabBatchHandlers();
     }),
-    feature('mock-server', () => {
-      const m =
-        require('../handlers/mock-server-handler') as typeof import('../handlers/mock-server-handler');
-      m.registerMockServerIPC();
-      return async () => {
-        await m.stopMockServer();
-        m.unregisterMockServerIPC();
-      };
-    }),
     feature('capture-bridge', () => {
       const m =
         require('../handlers/capture-bridge-handler') as typeof import('../handlers/capture-bridge-handler');

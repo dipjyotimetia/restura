@@ -120,7 +120,6 @@ restura/
 │   │   ├── ai/          # AI assistant (chat + request context)
 │   │   ├── ai-lab/      # LLM / prompt eval workbench (desktop only)
 │   │   ├── mcp-server/  # Restura-as-MCP-server surface
-│   │   ├── load-testing/# Collection load/perf runner
 │   │   ├── workflows/   # Request chaining
 │   │   ├── collections/ # Collections + importers/exporters
 │   │   ├── environments/# Environment variables

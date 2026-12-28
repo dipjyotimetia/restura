@@ -6,8 +6,7 @@
   `useWorkflowStore`, `useFileCollectionStore`, `useGraphQLSchemaStore`,
   `useProtoRegistryStore`, `useCollectionRunStore`. In-memory only, not
   persisted: `useStreamTimelineStore` (the unified streaming timeline, a
-  capped ring flushed on a timer), `useLoadTestStore` (recent load-test runs),
-  `useMockStore` (desktop mock-server status) and `useUiStore` (transient
+  capped ring flushed on a timer), and `useUiStore` (transient
   cross-component UI state). Helpers live beside them: `selectors.ts`,
   `fileReloadGuard.ts` and `lib/`.
 - `src/features/<x>/store/`: protocol- or feature-specific state

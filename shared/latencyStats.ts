@@ -1,10 +1,9 @@
 /**
- * Latency/throughput statistics for load testing. Shared by the in-app Load
- * Test panel and the CLI's stats reporter so both compute percentiles
- * identically.
+ * Latency/throughput statistics. Shared by the AI Lab report and the CLI's stats
+ * reporter so both compute percentiles identically.
  */
 
-export interface LoadStats {
+export interface LatencyStats {
   count: number;
   errors: number;
   /** ms */
@@ -31,11 +30,11 @@ export function percentile(latenciesMs: number[], p: number): number {
   return sorted[idx] ?? 0;
 }
 
-export function computeLoadStats(
+export function computeLatencyStats(
   latenciesMs: number[],
   totalDurationMs: number,
   errors = 0
-): LoadStats {
+): LatencyStats {
   const count = latenciesMs.length;
   if (count === 0) {
     return { count: 0, errors, min: 0, max: 0, mean: 0, p50: 0, p90: 0, p95: 0, p99: 0, rps: 0 };
