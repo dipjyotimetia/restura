@@ -109,7 +109,7 @@ function isPrivateIPv4(addr: string): boolean {
 }
 
 /** Dotted-quad from two IPv6 hextets. */
-function v4FromHextets(hi: number, lo: number): string {
+export function v4FromHextets(hi: number, lo: number): string {
   return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
 }
 
@@ -134,7 +134,7 @@ function isLocalUseNat64(groups: number[]): boolean {
  * IPv4 forms (e.g. `::ffff:127.0.0.1`) by folding the dotted-quad into the
  * final two hextets.
  */
-function expandIPv6(addr: string): number[] | null {
+export function expandIPv6(addr: string): number[] | null {
   if (!/^[0-9a-fA-F:.]+$/.test(addr)) return null;
 
   let s = addr;

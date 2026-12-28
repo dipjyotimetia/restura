@@ -103,3 +103,17 @@ describe('AI echo handlers', () => {
     expect(await readAll(res)).toContain('data: {not-json}');
   });
 });
+
+describe('AI echo limits', () => {
+  it.each([
+    ['/v1/chat/completions', 'invalid_request_error'],
+    ['/v1/messages', 'request_too_large'],
+  ])('%s refuses a body over 1 MB in its own error shape', async (path, type) => {
+    const res = await app.request(`http://localhost${path}`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'x', pad: 'x'.repeat(1_048_576) }),
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { type } });
+  });
+});

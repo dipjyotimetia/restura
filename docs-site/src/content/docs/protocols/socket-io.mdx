@@ -17,7 +17,7 @@ A plain WebSocket client can't talk to a Socket.IO server, because Socket.IO add
 
 ## Example
 
-A new Socket.IO tab points at the public echo server, `https://echo.restura.dev`. Connect and emit an event. The default namespace sends every event back with `:echo` added to its name.
+A new Socket.IO tab points at the public echo server, `https://echo.restura.dev`. Connect and emit an event. The default namespace sends every event back with `:echo` added to its name. The server ends each session after 15 minutes; connect again to carry on.
 
 ```json title="Emit greet"
 { "name": "Ada" }

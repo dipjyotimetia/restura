@@ -115,6 +115,11 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **The public echo server has firmer limits**, so one visitor can't use it up:
+  on body and reply size, WebSocket and Socket.IO messages, and how long a
+  connection stays open (`echo/README.md` lists them). It no longer logs requests.
+- **Rate limits count an IPv6 /64 network as one client**, on the web proxy, the
+  self-hosted server and the echo server. Before, each address had its own limit.
 - **The public echo server is ready for native gRPC.** It has the same testing aids
   as the local gRPC servers (`FAIL_*` statuses, `SLOW_<ms>:` streams, `x-echo-*`
   metadata) and returns `UNIMPLEMENTED` for an unknown method instead of the HTTP

@@ -1,7 +1,6 @@
 import type { Context } from 'hono';
 import type { EchoEnv } from '../index';
-
-const BODY_CAP = 1_048_576; // 1 MB
+import { MAX_BODY_BYTES } from '../limits';
 
 interface EchoResponse {
   echo: true;
@@ -39,7 +38,7 @@ export async function httpEcho(c: Context<{ Bindings: EchoEnv }>): Promise<Respo
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (bodySize + value.byteLength > BODY_CAP) {
+        if (bodySize + value.byteLength > MAX_BODY_BYTES) {
           bodyTruncated = true;
           break;
         }

@@ -19,5 +19,5 @@
   "suppression:lint/a11y/useSemanticElements": 1,
   "suppression:lint/correctness/useExhaustiveDependencies": 8,
   "suppression:lint/suspicious/noArrayIndexKey": 1,
-  "suppression:lint/suspicious/noExplicitAny": 65
+  "suppression:lint/suspicious/noExplicitAny": 59
 }

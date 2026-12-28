@@ -1,4 +1,5 @@
 import {
+  type DocumentNode,
   execute,
   GraphQLError,
   type GraphQLSchema,
@@ -33,6 +34,10 @@ export interface GraphQLHttpOptions {
   contextValue?: (query: string, variables: Variables | undefined) => unknown;
   /** Answer an array of operations with an array of results (not in the spec, but common). */
   batching?: boolean;
+  /** Longest query, in tokens. A longer one is a syntax error. */
+  maxTokens?: number;
+  /** A reason to refuse a valid document before it runs, or null. */
+  refuseDocument?: (document: DocumentNode, sentChars: number) => string | null;
 }
 
 type Variables = Record<string, unknown>;
@@ -85,7 +90,7 @@ async function run(params: unknown, method: string, options: GraphQLHttpOptions)
 
   let document: ReturnType<typeof parse>;
   try {
-    document = parse(query);
+    document = parse(query, { maxTokens: options.maxTokens });
   } catch (err) {
     if (!(err instanceof GraphQLError)) throw err;
     return { status: 400, result: { errors: [err] } };
@@ -97,6 +102,9 @@ async function run(params: unknown, method: string, options: GraphQLHttpOptions)
   if (errors.length > 0) return { status: 422, result: { errors } };
 
   const variableValues = variables ?? undefined;
+  const sentChars = query.length + JSON.stringify(variableValues ?? {}).length;
+  const refusal = options.refuseDocument?.(document, sentChars);
+  if (refusal) return refuse(422, refusal);
   const result = await execute({
     schema: options.schema,
     document,
