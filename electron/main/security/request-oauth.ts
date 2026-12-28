@@ -118,7 +118,10 @@ async function signIn(input: OAuthSignInInput, sender: WebContents): Promise<OAu
       openBrowser: (url) => shell.openExternal(url, { activate: true }),
     });
     const window = BrowserWindow.fromWebContents(sender);
-    if (window && !window.isDestroyed()) window.focus();
+    if (window && !window.isDestroyed()) {
+      if (window.isMinimized()) window.restore();
+      window.focus();
+    }
     return { ok: true, ...result };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Sign-in failed' };

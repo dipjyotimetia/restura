@@ -167,7 +167,7 @@ export const HTTP_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'Web opens the authorization URL in a popup and reads the redirect. Desktop opens the system browser and receives the redirect on 127.0.0.1, on a free port or the one in the redirect URI; https redirect URIs, `localhost` and custom schemes cannot be received there. The CLI cannot sign in and needs a saved token',
+      'Web opens the authorization URL in a popup and reads the redirect. Desktop opens the system browser and receives the redirect on 127.0.0.1, on a free port or the one in the redirect URI; https redirect URIs, `localhost` and custom schemes cannot be received there, and an http authorization URL works only for a loopback host. The CLI cannot sign in and needs a saved token',
   },
   'http.saveAsRegression': {
     label: 'Save an HTTP response status as an offline regression case',

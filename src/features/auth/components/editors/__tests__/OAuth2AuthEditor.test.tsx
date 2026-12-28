@@ -249,9 +249,10 @@ describe('OAuth2AuthEditor Get access token', () => {
       signIn.mockResolvedValue({ ok: true, code: 'c', redirectUri: 'http://127.0.0.1:5000/cb' });
       vi.mocked(oauth2.exchangeCodeForToken).mockResolvedValue({ access_token: 'at' });
       const onChange = vi.fn();
-      render(<OAuth2AuthEditor auth={codeAuth()} onChange={onChange} />);
+      render(<OAuth2AuthEditor auth={codeAuth({ grantType: undefined })} onChange={onChange} />);
       await user.click(getToken());
       await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+      expect(onChange.mock.calls[0]?.[0].oauth2.grantType).toBe('authorization_code');
       expect(signIn).toHaveBeenCalledWith({
         authorizationUrl: 'https://auth.example.com/authorize?x',
         tokenUrl: 'https://auth.example.com/token',
@@ -282,6 +283,16 @@ describe('OAuth2AuthEditor Get access token', () => {
       expect(signIn).toHaveBeenCalledWith(
         expect.objectContaining({ redirectUri: 'http://127.0.0.1:8080/cb' })
       );
+    });
+
+    it('shows a refused call without the transport prefix', async () => {
+      const user = userEvent.setup();
+      signIn.mockRejectedValue(
+        new Error("Error invoking remote method 'oauth:signIn': Error: Rate limit exceeded")
+      );
+      render(<OAuth2AuthEditor auth={codeAuth()} onChange={vi.fn()} />);
+      await user.click(getToken());
+      expect((await screen.findByRole('alert')).textContent).toBe('Rate limit exceeded');
     });
 
     it('can be cancelled while the browser is open', async () => {

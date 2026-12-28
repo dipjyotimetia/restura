@@ -279,7 +279,15 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       // uses OAuth 2.0 (the type was switched while the flow ran).
       const applyToken = (current: AuthConfig): AuthConfig | null =>
         current.type === 'oauth2'
-          ? { ...current, oauth2: withIssuedToken(current.oauth2 ?? oauth, issued, issuedAt) }
+          ? {
+              ...current,
+              oauth2: withIssuedToken(
+                // The grant that issued the token: exports and the CLI read it.
+                { ...(current.oauth2 ?? oauth), grantType: current.oauth2?.grantType ?? grantType },
+                issued,
+                issuedAt
+              ),
+            }
           : null;
       if (writeToken) {
         writeToken(applyToken);
@@ -427,7 +435,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
       {grantType === 'authorization_code' && (
         <div>
           <label htmlFor="auth-oauth2-redirect-uri" className="text-sm font-medium mb-2 block">
-            Redirect URI
+            {browserSignIn ? 'Redirect URI (optional)' : 'Redirect URI'}
           </label>
           <Input
             id="auth-oauth2-redirect-uri"
@@ -436,9 +444,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
               onChange({ ...auth, oauth2: { ...oauth2!, redirectUri: event.target.value } })
             }
             placeholder={
-              browserSignIn
-                ? 'Optional, e.g. http://127.0.0.1:8080/callback'
-                : 'https://your-app.com/callback'
+              browserSignIn ? 'http://127.0.0.1:8080/callback' : 'https://your-app.com/callback'
             }
             className="font-mono"
           />

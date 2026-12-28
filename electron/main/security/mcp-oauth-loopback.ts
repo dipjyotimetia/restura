@@ -16,8 +16,9 @@
  *     it is single-use;
  *   - the wait is bounded by a timeout and an AbortSignal (disconnect).
  *
- * The authorization code never leaves the main process: the callback params
- * are handed to the OAuth provider for the PKCE token exchange. The AS's
+ * For MCP the authorization code never leaves the main process: the callback
+ * params go to the OAuth provider for the PKCE token exchange. A request's
+ * sign-in returns the code to the window, which holds its verifier. The AS's
  * `error_description` / `error_uri` are attacker-controlled in a mix-up
  * attack, so only a sanitised `error` code is surfaced.
  */
@@ -84,7 +85,7 @@ export function parseLoopbackRedirect(raw: string): { url: URL; port: number } {
   // (or be remapped), and [::1] would need an IPv6 listener.
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
     throw new Error(
-      'The redirect URI must be a loopback address, such as http://127.0.0.1:8080/callback'
+      'The redirect URI must be a loopback address that starts with http://127.0.0.1, such as http://127.0.0.1:8080/callback'
     );
   }
   if (!url.port)

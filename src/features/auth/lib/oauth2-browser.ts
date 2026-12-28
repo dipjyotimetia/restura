@@ -1,3 +1,4 @@
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI } from '@/lib/shared/platform';
 
 /** The desktop app signs in with the system browser instead of a popup. */
@@ -23,7 +24,9 @@ export async function authorizeWithBrowser(
   const cancel = () => void oauth.cancelSignIn().catch(() => undefined);
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await oauth.signIn(input);
+    const result = await oauth.signIn(input).catch((error: unknown) => {
+      throw new Error(ipcErrorMessage(error, 'Sign-in failed'));
+    });
     if (!result.ok) throw new Error(result.error);
     return result;
   } finally {

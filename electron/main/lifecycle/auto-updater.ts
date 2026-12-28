@@ -71,8 +71,8 @@ function updatesDisabled(isDev: boolean): boolean {
 }
 
 // Resolves the active BrowserWindow lazily on every event firing. The
-// auto-updater outlives the initial window (window-all-closed on macOS), so capturing a reference once would target a destroyed
-// handle after a window close.
+// auto-updater outlives the initial window (window-all-closed on macOS), so
+// capturing a reference once would target a destroyed handle after a window close.
 function withWindow(getWindow: () => BrowserWindow | null, fn: (w: BrowserWindow) => void): void {
   const w = getWindow();
   if (w && !w.isDestroyed()) fn(w);
