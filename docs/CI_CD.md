@@ -251,10 +251,11 @@ Monday mornings (Melbourne time), a five-day cooldown, one PR per ecosystem for
 minor and patch updates, and separate majors. Change the strategy there.
 
 `.github/renovate.json5` holds only what is specific to Restura: how the merge
-lane lands PRs, a higher limit on open PRs, separate groups for `docs-site` and `.github/tools/*`, major
-families that move together (React, Vite/Vitest, Radix, protobuf, Astro), and
-version holds with the reason for each. The **Dependency Dashboard** issue lists
-every pending, held, or rate-limited update.
+lane lands PRs, a higher limit on open PRs, separate groups for `docs-site`,
+`.github/tools/*` and the zizmor image, major families that move together
+(React, Vite/Vitest, Radix, protobuf, Astro), and version holds with the reason
+for each. The **Dependency Dashboard** issue lists every pending, held, or
+rate-limited update.
 
 For minor and patch groups, Renovate turns on GitHub auto-merge
 (`platformAutomerge`), the merge lane keeps the PR up to date, and GitHub merges
