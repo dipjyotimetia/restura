@@ -16,7 +16,7 @@ These steps use the web app at [restura.dev](https://restura.dev/app/). The desk
 
 1. **Open Restura.** On the welcome screen, choose **New request**, then **HTTP**, to open an empty request tab.
 
-   <Screenshot src={welcomeShot} alt="Restura web app welcome screen, with a sample request to send and buttons to open the sample collection, import a collection or create a request." caption="The welcome screen." />
+   <Screenshot src={welcomeShot} alt="Restura web app welcome screen, with a sample request to send and buttons to import a collection or create a request." caption="The welcome screen." />
 
 2. **Type a URL.** Try `https://echo.restura.dev/get?hello=world`. It's Restura's public echo server, which reflects whatever you send it.
 
@@ -63,11 +63,12 @@ Click **+** after the last tab and pick another protocol:
 - **gRPC.** Point at `https://echo.restura.dev`, load the schema with server reflection, and call `UnaryEcho` or `ServerStreamingEcho` on `echo.v1.EchoService`. The echo server speaks the Connect protocol. For other servers you need reflection or a `.proto` file.
 - **WebSocket.** Connect to `wss://echo.restura.dev/ws` and send a frame. It comes straight back.
 - **SSE.** Connect to `https://echo.restura.dev/sse` and watch events arrive.
-- **MCP.** Point at any HTTP-based MCP server.
+- **Socket.IO.** Connect to `https://echo.restura.dev` and emit an event. It comes back with `:echo` added to its name.
+- **MCP.** Connect to `https://echo.restura.dev/mcp` and call the `echo` tool, or point at any HTTP-based MCP server.
 
 Each protocol has its own guide with the full feature list. Start with [HTTP](/protocols/http/), [GraphQL](/protocols/graphql/), or [gRPC](/protocols/grpc/), and check the [capability matrix](/reference/capability-matrix/) for what differs between web and desktop.
 
-If you'd rather not type, each protocol page has a **Try it** panel with a sample collection for the echo server: [HTTP](/samples/http.opencollection.json), [GraphQL](/samples/graphql.opencollection.json), [gRPC](/samples/grpc.opencollection.json), [WebSocket](/samples/websocket.opencollection.json) and [SSE](/samples/sse.opencollection.json). In the web app, download one and import it with **Import → OpenCollection**. On desktop, **Open in Restura desktop** on the protocol page passes the sample to the import dialog. The dialog shows where it comes from and only downloads it after you choose **Download preview**.
+If you'd rather not type, the web app starts with a sample collection in the **Collections** sidebar that has an item for each protocol in this list. Each protocol page also has a **Try it** panel with a sample collection for the echo server: [HTTP](/samples/http.opencollection.json), [GraphQL](/samples/graphql.opencollection.json), [gRPC](/samples/grpc.opencollection.json), [WebSocket](/samples/websocket.opencollection.json), [SSE](/samples/sse.opencollection.json), [Socket.IO](/samples/socketio.opencollection.json) and [MCP](/samples/mcp.opencollection.json). In the web app, download one and import it with **Import → OpenCollection**. On desktop, **Open in Restura desktop** on the protocol page passes the sample to the import dialog. The dialog shows where it comes from and only downloads it after you choose **Download preview**.
 
 ## Next
 

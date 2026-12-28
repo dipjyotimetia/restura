@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import {
   clearComposerDrafts,
@@ -234,7 +235,7 @@ export const useSocketIOStore = create<SocketIOState>()(
       eventFilter: 'all',
       searchQuery: '',
 
-      createConnection: (url = '') => {
+      createConnection: (url = ECHO_URLS.socketio) => {
         const id = uuidv4();
         const connection = emptyConnection(id, url);
         set((state) => ({
@@ -261,7 +262,7 @@ export const useSocketIOStore = create<SocketIOState>()(
 
       setActiveConnection: (id) => set({ activeConnectionId: id }),
 
-      ensureConnectionForTab: (tabId, url = '') => {
+      ensureConnectionForTab: (tabId, url = ECHO_URLS.socketio) => {
         const existing = get().connectionByTabId[tabId];
         if (existing && get().connections[existing]) {
           if (get().activeConnectionId !== existing) set({ activeConnectionId: existing });

@@ -76,7 +76,9 @@ test('MCP sign-in can be abandoned, and shows as signed in once done', async ({
   try {
     const opened = await recordOpenedUrls(_electronApp.electronApp);
     await switchMode(page, 'mcp');
-    const field = page.getByPlaceholder('https://mcp.example.com/v1/server');
+    const field = page.getByRole('textbox', { name: 'MCP server URL' });
+    // A new tab opens with the echo server's address.
+    await field.fill('');
     await field.click();
     await page.keyboard.type(mcp.url);
     await page.getByRole('button', { name: /^Options/ }).click();

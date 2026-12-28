@@ -22,6 +22,7 @@ import {
 import { MCP_STDIO_WEB_ERROR } from '@/features/mcp/lib/mcpStdioLaunch';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import { isCapableHere } from '@/lib/shared/capabilities';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -187,7 +188,7 @@ export function McpConnectionPanel({
             </div>
           ) : (
             <VariableUrlInput
-              placeholder="https://mcp.example.com/v1/server"
+              placeholder={ECHO_URLS.mcp}
               value={connection.url}
               onValueChange={onUrlChange}
               variableScope="request"

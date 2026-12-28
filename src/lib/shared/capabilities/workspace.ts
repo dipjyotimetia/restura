@@ -106,4 +106,10 @@ export const WORKSPACE_CAPABILITIES = {
     desktop: true,
     notes: 'Loopback receiver for the Restura capture extension; no browser TCP listener',
   },
+  'collections.sampleOnFirstVisit': {
+    label: 'Sample collection loaded on the first visit',
+    web: true,
+    desktop: false,
+    notes: 'The desktop app offers it on the welcome screen and in the empty sidebar',
+  },
 } as const satisfies Record<string, CapabilityRow>;

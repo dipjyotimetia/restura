@@ -195,9 +195,13 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     addEnvironment(env);
     setSelectedEnvId(env.id);
     setRenameOnOpenId(env.id);
-    // The very first environment is the one they mean to use: activate it
-    // so its {{vars}} resolve without a second step.
-    if (environments.length === 0 && !activeEnvironmentId) setActiveEnvironment(env.id);
+    // Their first environment is the one they mean to use: activate it so its
+    // {{vars}} resolve without a second step. A collection's own environment,
+    // such as the sample's, doesn't count: it answers for that collection only.
+    const active = environments.find((e) => e.id === activeEnvironmentId);
+    if (environments.every((e) => e.collectionId) && (!active || active.collectionId)) {
+      setActiveEnvironment(env.id);
+    }
   };
 
   const createSubEnvironment = () => {

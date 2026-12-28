@@ -783,6 +783,14 @@
       "notes": "Loopback receiver for the Restura capture extension; no browser TCP listener"
     },
     {
+      "name": "collections.sampleOnFirstVisit",
+      "area": "collections",
+      "label": "Sample collection loaded on the first visit",
+      "web": true,
+      "desktop": false,
+      "notes": "The desktop app offers it on the welcome screen and in the empty sidebar"
+    },
+    {
       "name": "storage.osKeychain",
       "area": "storage",
       "label": "OS keychain (safeStorage) for secrets",

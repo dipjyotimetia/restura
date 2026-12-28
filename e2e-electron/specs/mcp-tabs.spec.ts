@@ -19,7 +19,9 @@ const disconnectButton = (page: Page) =>
 async function openMcpTab(page: Page, url?: string): Promise<void> {
   await switchMode(page, 'mcp');
   if (url === undefined) return;
-  const field = page.getByPlaceholder('https://mcp.example.com/v1/server');
+  const field = page.getByRole('textbox', { name: 'MCP server URL' });
+  // A new tab opens with the echo server's address.
+  await field.fill('');
   await field.click();
   await page.keyboard.type(url);
 }

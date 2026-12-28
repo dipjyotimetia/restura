@@ -9,7 +9,7 @@
  *     (docs/DEEP_LINKS.md). The app shows the source URL and only downloads it
  *     after the user chooses Download and import; nothing is sent automatically.
  *   - "Download sample" works everywhere: import the file via Import → OpenCollection.
- * Protocols with no public echo (Socket.IO, Kafka, MQTT, MCP) point at the
+ * Protocols with no public echo (Kafka, MQTT) point at the
  * local echo stack instead.
  */
 interface Props {
@@ -36,13 +36,13 @@ const SAMPLES: Record<string, { label: string; endpoint: string }> = {
   },
   websocket: { label: 'WebSocket', endpoint: 'wss://echo.restura.dev/ws' },
   sse: { label: 'SSE', endpoint: 'https://echo.restura.dev/sse' },
+  socketio: { label: 'Socket.IO', endpoint: 'https://echo.restura.dev' },
+  mcp: { label: 'MCP', endpoint: 'https://echo.restura.dev/mcp' },
 };
 
 const LOCAL_ONLY: Record<string, string> = {
-  socketio: 'Socket.IO',
   kafka: 'Kafka',
   mqtt: 'MQTT',
-  mcp: 'MCP',
 };
 
 const sample = SAMPLES[protocol];

@@ -35,6 +35,8 @@ const EXPECTED_TYPE: Record<SampleProtocol, Saved['type']> = {
   grpc: 'grpc',
   websocket: 'websocket',
   sse: 'sse',
+  socketio: 'socketio',
+  mcp: 'mcp',
 };
 
 describe('docs Try-it sample collections', () => {
@@ -42,6 +44,8 @@ describe('docs Try-it sample collections', () => {
     expect(ECHO_URLS.http.startsWith(ECHO_BASE)).toBe(true);
     expect(ECHO_URLS.sse).toBe(`${ECHO_BASE}/sse`);
     expect(ECHO_URLS.graphql).toBe(`${ECHO_BASE}/graphql`);
+    expect(ECHO_URLS.socketio).toBe(ECHO_BASE);
+    expect(ECHO_URLS.mcp).toBe(`${ECHO_BASE}/mcp`);
   });
 
   for (const protocol of SAMPLE_PROTOCOLS) {

@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   hasCompletedOnboarding,
   markOnboardingComplete,
 } from '@/components/shared/onboardingState';
+import { loadSampleOnFirstVisit } from '@/features/collections/lib/addSampleCollection';
 import { useWelcomeAutoDismiss } from './useWelcomeAutoDismiss';
 
 /**
@@ -25,6 +26,8 @@ export function useFirstRunWelcome(): {
   openWelcome: () => void;
 } {
   const [showWelcome, setShowWelcome] = useState(() => !hasCompletedOnboarding());
+
+  useEffect(() => void loadSampleOnFirstVisit(), []);
 
   const finishWelcome = useCallback(() => {
     markOnboardingComplete();

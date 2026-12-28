@@ -5,8 +5,10 @@ import { Button } from '@/components/ui/button';
 import { MethodChip } from '@/components/ui/spatial';
 import { ToggleField } from '@/components/ui/spatial/ToggleField';
 import { addSampleCollection } from '@/features/collections/lib/addSampleCollection';
+import { SAMPLE_COLLECTION_NAME } from '@/features/collections/lib/sampleCollection';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { RequestMode } from '@/types';
 
@@ -37,6 +39,9 @@ export function FirstRunWelcome({
 }: FirstRunWelcomeProps) {
   const desktop = isElectron();
   const telemetryEnabled = useSettingsStore((s) => s.settings.telemetry?.errorsEnabled ?? true);
+  const hasSample = useCollectionStore((s) =>
+    s.collections.some((c) => c.name === SAMPLE_COLLECTION_NAME)
+  );
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
@@ -61,15 +66,17 @@ export function FirstRunWelcome({
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                addSampleCollection();
-                onDismiss();
-              }}
-            >
-              Open the sample collection
-            </Button>
+            {!hasSample && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  void addSampleCollection();
+                  onDismiss();
+                }}
+              >
+                Open the sample collection
+              </Button>
+            )}
             <Button variant="ghost" onClick={onOpenImport}>
               Import a collection
             </Button>

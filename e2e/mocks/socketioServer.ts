@@ -39,10 +39,9 @@ export interface MockSocketIOServerHandle {
  *   /chat              — broadcasts each received event to every other peer in the namespace.
  *   /admin             — refuses connections unless `auth.token === 'admin-token'`.
  *
- * Why a Node fixture instead of extending `echo/` — Socket.IO requires a stateful
- * server with handshake/polling/upgrade lifecycle, which Cloudflare Workers can't host
- * natively (no Node http.Server, no long-lived per-client state outside of Durable
- * Objects). The wsServer / grpcServer / mcpServer mocks follow the same pattern.
+ * `echo/handlers/socketio.ts` serves the public server with the same `/` and `/admin`
+ * behaviour. This one runs the official Node server, so tests check the app against the
+ * reference implementation, work offline and can read what the server received.
  */
 export async function startMockSocketIOServer(
   opts: { port?: number } = {}
