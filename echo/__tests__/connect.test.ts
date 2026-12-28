@@ -380,4 +380,13 @@ describe('connectEcho handler: limits', () => {
     await expect(client.clientStreamingEcho(repeat('x', 1_001))).rejects.toMatchObject(exhausted);
     expect((await client.clientStreamingEcho(repeat('x', 1_000))).messageCount).toBe(1_000);
   });
+
+  it('refuses a message by the length it declares, before the bytes arrive', async () => {
+    const res = await app.request('http://localhost/echo.v1.EchoService/ClientStreamingEcho', {
+      method: 'POST',
+      headers: { 'content-type': 'application/grpc-web+proto' },
+      body: new Uint8Array([0, 0x7f, 0xff, 0xff, 0xff]),
+    });
+    expect(await res.text()).toContain('grpc-status: 8');
+  });
 });

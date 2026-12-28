@@ -17,12 +17,25 @@ import {
 } from '@modelcontextprotocol/server';
 import type { Context } from 'hono';
 import { z } from 'zod';
+import { MAX_BODY_BYTES } from '../limits';
+
+const LIMITS = {
+  maxRequestBodySize: MAX_BODY_BYTES,
+  // A subscription holds a stream open to report changes, and nothing here changes.
+  maxSubscriptions: 0,
+};
+
+/** Tells clients not to subscribe, which `maxSubscriptions` would refuse. */
+const FIXED_LIST = { listChanged: false };
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
 
 const handler = createMcpHandler(({ era }) => {
-  const mcp = new McpServer({ name: 'restura-echo', title: 'Restura echo', version: '1.0.0' });
+  const mcp = new McpServer(
+    { name: 'restura-echo', title: 'Restura echo', version: '1.0.0' },
+    { capabilities: { tools: FIXED_LIST, resources: FIXED_LIST, prompts: FIXED_LIST } }
+  );
 
   mcp.registerTool(
     'echo',
@@ -129,6 +142,6 @@ const handler = createMcpHandler(({ era }) => {
     })
   );
   return mcp;
-});
+}, LIMITS);
 
 export const mcpEcho = (c: Context): Promise<Response> => handler.fetch(c.req.raw);

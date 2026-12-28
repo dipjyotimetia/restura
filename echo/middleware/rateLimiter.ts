@@ -19,8 +19,8 @@ function createLimiter(name: keyof EchoEnv & `${string}_LIMITER`, limit: number)
     if (binding) {
       try {
         return (await binding.limit({ key: buildBucketKey(c) })).success;
-      } catch {
-        console.warn(`[ratelimit] ${name} failed, using the isolate limiter`);
+      } catch (error) {
+        console.warn(`[ratelimit] ${name} failed, using the isolate limiter`, error);
       }
     }
     let allowed = false;

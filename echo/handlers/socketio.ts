@@ -59,6 +59,8 @@ function toBytes(value: unknown): Uint8Array {
 export class SocketIoSession {
   readonly sid: string;
   closed = false;
+  /** The session is over, but a polling client has not been told yet. */
+  private ending = false;
   private readonly encoder = new Encoder();
   private readonly decoder = new Decoder();
   private readonly namespaces = new Set<string>();
@@ -103,6 +105,7 @@ export class SocketIoSession {
     return new Promise((resolve) => {
       this.pendingPoll = resolve;
       this.flush();
+      if (this.ending) this.close();
     });
   }
 
@@ -184,13 +187,20 @@ export class SocketIoSession {
    * its connection opens a new one, so an abandoned tab would never stop.
    */
   private end(): void {
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
+    this.ending = true;
     for (const nsp of this.namespaces) {
       const packets = this.encoder.encode({ type: PacketType.DISCONNECT, nsp } as Packet);
       this.queue.push(...packets.map((packet) => `4${packet}`));
     }
-    this.flush();
-    this.close();
+    if (this.socket || this.pendingPoll) {
+      this.flush();
+      this.close();
+      return;
+    }
+    // Between two polls: the next one takes the queue, if it comes.
+    clearTimeout(this.pingTimer as number | null);
+    this.pingTimer = setTimeout(() => this.close(), PING_TIMEOUT_MS);
   }
 
   private switchTo(socket: SocketLike): void {
@@ -202,7 +212,7 @@ export class SocketIoSession {
   }
 
   private receive(packet: EnginePacket): void {
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
     if (!this.withinBudget()) {
       this.end();
       return;
@@ -220,7 +230,7 @@ export class SocketIoSession {
   }
 
   private sendEngine(packet: EnginePacket): void {
-    if (this.closed) return;
+    if (this.closed || this.ending) return;
     if (this.queue.length >= MAX_QUEUED) {
       this.close();
       return;

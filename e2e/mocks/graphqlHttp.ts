@@ -38,6 +38,8 @@ export interface GraphQLHttpOptions {
   maxTokens?: number;
   /** A reason to refuse a valid document before it runs, or null. */
   refuseDocument?: (document: DocumentNode, sentChars: number) => string | null;
+  /** Longest reply. Error messages repeat names from the query, so they count too. */
+  maxReplyChars?: number;
 }
 
 type Variables = Record<string, unknown>;
@@ -102,7 +104,9 @@ async function run(params: unknown, method: string, options: GraphQLHttpOptions)
   if (errors.length > 0) return { status: 422, result: { errors } };
 
   const variableValues = variables ?? undefined;
-  const sentChars = query.length + JSON.stringify(variableValues ?? {}).length;
+  // As long as they are in the reply, where JSON escapes them.
+  const sentChars =
+    JSON.stringify(query).length + JSON.stringify(JSON.stringify(variableValues ?? {})).length;
   const refusal = options.refuseDocument?.(document, sentChars);
   if (refusal) return refuse(422, refusal);
   const result = await execute({
@@ -151,6 +155,10 @@ export async function answerGraphQL(
 ): Promise<GraphQLHttpReply> {
   const mediaType = negotiateMediaType(request.header('accept'));
   const reply = ({ status, result }: Outcome): GraphQLHttpReply => {
+    const body = JSON.stringify(result);
+    if (options.maxReplyChars !== undefined && body.length > options.maxReplyChars) {
+      return reply(refuse(422, 'The reply to this query would be too large'));
+    }
     // 294 only means something next to the GraphQL media type; the legacy type gets a 200.
     const legacy = mediaType === JSON_TYPE && status < 300;
     return {
@@ -159,7 +167,7 @@ export async function answerGraphQL(
         'content-type': `${legacy ? JSON_TYPE : RESPONSE_JSON}; charset=utf-8`,
         ...(status === 405 ? { allow: request.method === 'GET' ? 'POST' : 'GET, POST' } : {}),
       },
-      body: JSON.stringify(result),
+      body,
     };
   };
 

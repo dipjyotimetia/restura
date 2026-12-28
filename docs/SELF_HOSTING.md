@@ -315,8 +315,9 @@ The self-hosted build uses a per-process in-memory limiter (default
   Access assertion. It is never read from a client header; when no principal
   is set (for example under `DEV_BYPASS_AUTH`) it is `anon`.
 - **`ip`** counts an IPv6 address as its /64 network, because one client can
-  usually send from any address in it. On the self-hosted Node server the
-  address is the TCP socket peer address — unless `TRUST_PROXY=true`. Nothing strips `CF-Connecting-IP` or
+  usually send from any address in it. IPv6 devices on one local network
+  therefore share a limit, also the one on wrong proxy tokens. On the
+  self-hosted Node server the address is the TCP socket peer — unless `TRUST_PROXY=true`. Nothing strips `CF-Connecting-IP` or
   `True-Client-IP` on Node, so they are ignored by default; otherwise a client
   could pick a fresh bucket per request. With `TRUST_PROXY=true` the IP is
   `CF-Connecting-IP`, else `True-Client-IP`, else the last `X-Forwarded-For`

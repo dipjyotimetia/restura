@@ -10,7 +10,7 @@ The automated suites do **not** depend on it: the `real-*` Playwright specs run 
 
 | Endpoint                    | Protocol              | Notes                                                       |
 | --------------------------- | --------------------- | ----------------------------------------------------------- |
-| `GET /ws`                   | WebSocket             | Plain WebSocket echo (`@hono/cloudflare-workers` upgrade).  |
+| `GET /ws`                   | WebSocket             | Plain WebSocket echo.  |
 | `GET /sse`                  | Server-Sent Events    | Streams a sequence of SSE events.                           |
 | `ALL /graphql`              | GraphQL               | Executable echo schema over [GraphQL over HTTP](https://http-spec.graphql.org/draft/): GET or POST, `application/graphql-response+json` unless the client accepts only `application/json`, and a 4xx for a request error. |
 | `/socket.io/`               | Socket.IO v4 (EIO 4)  | Connect to `https://echo.restura.dev`. Long-polling, WebSocket and the upgrade between them. See below. |
@@ -65,7 +65,9 @@ A session that opens on WebSocket runs in the Worker. Long-polling needs state b
 
 ## Limits
 
-The server is public and needs no sign-in, so each visitor gets a fair share. The limits protect the Worker's 128 MB of memory and the [free plan's daily allowances](https://developers.cloudflare.com/workers/platform/pricing/).
+**Don't send real credentials.** The server returns what it receives and is open to anyone.
+
+It needs no sign-in, so each visitor gets a fair share. The limits protect the Worker's 128 MB of memory and the [free plan's daily allowances](https://developers.cloudflare.com/workers/platform/pricing/).
 
 | What | Limit | Over it |
 | --- | --- | --- |
@@ -74,12 +76,13 @@ The server is public and needs no sign-in, so each visitor gets a fair share. Th
 | HTTP body | 1 MB | The echo is cut, with `bodyTruncated: true` |
 | AI body | 1 MB | `413` |
 | GraphQL | 64 KB body, 1,000 tokens, about 1 MB of reply, no aliases in introspection | `413`, `400` or `422` |
+| MCP | 1 MB body, no change subscriptions | `413` or an error |
 | gRPC call | 1 MB and 1,000 messages from the client | `RESOURCE_EXHAUSTED` |
 | WebSocket | 256 KB a message, 1,000 messages a minute, 10 minutes without a message | Closed with 1009, 1008 or 1000 |
 | Socket.IO | 100 KB a message, 1,000 packets a minute, 10 minutes without an event, 15 minutes in total | Disconnected by the server |
 
 - **A visitor is an IPv4 address or an IPv6 /64 network.** Cloudflare's [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) counts for each of its locations, and approximately.
-- **A refused request still counts towards the daily allowance** of the Cloudflare account, because the Worker is what refuses it.
+- **The limits make the daily allowance harder to use up, not impossible.** A refused request still counts towards it, because the Worker is what refuses it. The allowance is shared with the account's other Workers.
 - **Requests are not logged.** `invocation_logs` is off, because a visitor's URL and headers may hold a real credential. The Worker's own errors are still logged.
 
 ## Develop & deploy

@@ -32,6 +32,14 @@
 - Behind a reverse proxy without `TRUST_PROXY=true`, every client shares the proxy's address bucket. Operators must set `TRUST_PROXY=true` and have the proxy overwrite `True-Client-IP` and strip a client-sent `CF-Connecting-IP` (read first), or overwrite `CF-Connecting-IP`; a proxy that passes the client's value through reopens the bucket-choice hole. `docs/SELF_HOSTING.md` and the reverse-proxy guide say so.
 - With `TRUST_PROXY=true`, `X-Real-IP` and `X-Forwarded-For` are still not read outside development, so the common nginx `X-Real-IP` line alone does not identify clients.
 
+## Amendment (2026-12-28): an IPv6 address counts as its /64 network
+
+A home or a server usually gets a whole IPv6 /64, so a client could send each
+request from a new address and never reach its limit. `buildBucketKey` now
+reduces an IPv6 address to its /64 (`shared/protocol/client-network.ts`). An
+IPv4-mapped address counts as its IPv4 address. The cost: IPv6 devices on one
+network share a limit, also the block after repeated wrong proxy tokens.
+
 ## References
 
 - Code: `shared/protocol/rate-limiter.ts` (`buildBucketKey`, `resolveClientIp`), `worker/middleware/rateLimiter.ts` (`socketClientIpMiddleware`), `worker/node-entry.ts`, `worker/app.ts` (`proxyAuthMiddleware`)

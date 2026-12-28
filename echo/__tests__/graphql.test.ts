@@ -310,4 +310,17 @@ describe('graphqlEcho handler — limits', () => {
     expect((await gql({ query: `{ ${'__typename '.repeat(1_001)} }` })).status).toBe(400);
     expect((await gql({ query: '{ __typename }', pad: 'x'.repeat(65_536) })).status).toBe(413);
   });
+
+  it('limits error replies, which repeat names from the query', async () => {
+    const unused = Array.from({ length: 200 }, (_, n) => `$v${n}: Int`).join(' ');
+    const query = `query ${'N'.repeat(60_000)}(${unused}) { __typename }`;
+    const res = await gql({ query });
+    expect(res.status).toBe(422);
+    expect((await res.text()).length).toBeLessThan(1_000);
+  });
+
+  it('counts characters that JSON escapes', async () => {
+    const query = `#${'\u0001'.repeat(9_000)}\n{ echo(message: "x") { ${aliases(90, 'query')} } }`;
+    expect((await gql({ query })).status).toBe(422);
+  });
 });

@@ -265,6 +265,30 @@ describe('Socket.IO echo session length', () => {
   });
 });
 
+describe('Socket.IO echo over its message budget, on polling', () => {
+  it('gets its replies and a disconnect, so the client stays away', async () => {
+    const client = connect({ transports: ['polling'], reconnection: true });
+    await next(client, 'connect');
+    let replies = 0;
+    client.on('n:echo', () => replies++);
+    for (let n = 0; n < 1_100; n++) client.emit('n', n);
+    expect((await next(client, 'disconnect'))[0]).toBe('io server disconnect');
+    expect(client.active).toBe(false);
+    expect(replies).toBeGreaterThan(900);
+  });
+
+  it('ends anyway when the client never polls again', () => {
+    vi.useFakeTimers();
+    const session = new SocketIoSession('s', []);
+    session.receivePayload('40');
+    for (let n = 0; n < 1_000; n++) session.receivePayload('41');
+    expect(session.closed).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(session.closed).toBe(true);
+    vi.useRealTimers();
+  });
+});
+
 describe('Socket.IO echo without Durable Objects', () => {
   it('points to WebSocket when a polling session cannot start', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

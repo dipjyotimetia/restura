@@ -144,6 +144,7 @@ export async function graphqlEcho(c: Context<{ Bindings: EchoEnv }>): Promise<Re
       rootValue,
       maxTokens: MAX_TOKENS,
       refuseDocument: refuseLargeReply,
+      maxReplyChars: MAX_REPLY_CHARS,
       contextValue: (rawQuery, variables): EchoContext => ({
         rawQuery,
         variables: variables ?? null,

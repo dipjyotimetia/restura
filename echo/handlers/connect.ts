@@ -40,7 +40,10 @@ async function* limitMessages<T>(messages: AsyncIterable<T>): AsyncGenerator<T> 
   }
 }
 
-/** The request with a body that fails once a call has sent more than 1 MB in total. */
+/**
+ * The request with a body that fails once a call has sent more than 1 MB in total.
+ * The router's `readMaxBytes` bounds single messages, by the length they declare.
+ */
 function limitBody(request: Request): Request {
   if (!request.body) return request;
   let size = 0;
@@ -92,7 +95,7 @@ function reflectionMessageResponse(req: ServerReflectionRequest): ReflectionMess
 
 // Native gRPC never arrives unconverted (see `connectEcho`). Refuse it if it does,
 // because its status would need HTTP trailers that a Worker cannot send.
-const router = createConnectRouter({ grpc: false })
+const router = createConnectRouter({ grpc: false, readMaxBytes: MAX_BODY_BYTES })
   .service(EchoService, {
     async unaryEcho(req, ctx) {
       mirrorMetadata(ctx);

@@ -46,11 +46,7 @@ export async function httpEcho(c: Context<{ Bindings: EchoEnv }>): Promise<Respo
         chunks.push(value);
       }
     } finally {
-      try {
-        reader.cancel();
-      } catch {
-        // already cancelled/closed
-      }
+      reader.cancel().catch(() => {});
     }
     const merged = new Uint8Array(bodySize);
     let offset = 0;
