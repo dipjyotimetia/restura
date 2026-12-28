@@ -134,6 +134,9 @@ jobs:
           name: vitest-blob-report-${{ matrix.shard }}
           path: .vitest/blob/
           include-hidden-files: true
+          # Without this a re-run keeps the failed attempt's report too, and
+          # `validate` may merge that one and stay red.
+          overwrite: true
           if-no-files-found: warn
           retention-days: 1
 
