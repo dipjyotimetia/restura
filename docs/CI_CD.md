@@ -203,7 +203,7 @@ rules_) for `main`:
 
 - ✅ **Require conversation resolution before merging.**
 - ✅ Configure the **Main protection with release-bot bypass** repository
-  ruleset: it requires the checks above and one approval, with a
+  ruleset: it requires the checks above and no approval (see step 4), with a
   pull-request-only bypass for the `restura-bot` GitHub App. Do not recreate a
   legacy branch-protection rule for `main`: personal repositories cannot scope
   that rule's review bypass to an App.
@@ -251,7 +251,7 @@ Monday mornings (Melbourne time), a five-day cooldown, one PR per ecosystem for
 minor and patch updates, and separate majors. Change the strategy there.
 
 `.github/renovate.json5` holds only what is specific to Restura: how the merge
-lane lands PRs, separate groups for `docs-site` and `.github/tools/*`, major
+lane lands PRs, a higher limit on open PRs, separate groups for `docs-site` and `.github/tools/*`, major
 families that move together (React, Vite/Vitest, Radix, protobuf, Astro), and
 version holds with the reason for each. The **Dependency Dashboard** issue lists
 every pending, held, or rate-limited update.

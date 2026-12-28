@@ -35,7 +35,11 @@ or the credential that publishes it.
 ## 2. Controls in the repository
 
 Each control is enforced by a committed file, so a change to it goes through
-review like any other code.
+review like any other code. One control lives outside this repository: the
+Renovate cooldown and the choice of updates that merge by themselves come from
+[`default.json` in `repo-index`](https://github.com/dipjyotimetia/repo-index/blob/main/default.json),
+which has the same owner. A change there applies here without a PR in this
+repository.
 
 ### Dependencies and install scripts
 
@@ -168,7 +172,7 @@ These can't be committed. The maintainer applies them; each has its own issue.
 | `v*` tag ruleset, signed commits on `main`, fork-PR approval, default read-only token, allowed-actions list (add `zizmorcore`) | [#1289](https://github.com/dipjyotimetia/restura/issues/1289) | After this lands. Tags are pushed by **GitHub Actions** (`GITHUB_TOKEN`), and a retry deletes an unpublished tag, so the bypass must cover GitHub Actions |
 | CodeQL default setup: add the `actions` language and the `security-extended` suite | [#1295](https://github.com/dipjyotimetia/restura/issues/1295) | Any time |
 | Make the `zizmor` check required on `main` | [#1296](https://github.com/dipjyotimetia/restura/issues/1296) | Once its first run is clean |
-| Settings → Actions → Policies: allow `pull_request_target` for the three workflows that use it (docs/CI_CD.md, "Required repository setting") | none | Now. Without it those runs end in `startup_failure` |
+| Settings → Actions → Policies: allow `pull_request_target` for the two workflows that use it (docs/CI_CD.md, "Required repository setting") | none | Now. Without it those runs end in `startup_failure` |
 
 ---
 

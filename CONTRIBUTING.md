@@ -514,7 +514,7 @@ Add screenshots
 
 1. Submit PR against `main` branch
 2. Automated CI checks must pass
-3. At least one maintainer approval required
+3. A maintainer reviews the PR (the ruleset does not enforce an approval)
 4. All conversations must be resolved
 5. Merge with `gh pr merge <n> --auto --squash`. The merge lane brings one
    auto-merge PR at a time up to date with `main` so its checks run on top of

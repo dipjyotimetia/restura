@@ -19,7 +19,8 @@ streams with nothing actionable.
    Container images and action `digest` changes wait for a person: report them.
 3. Red CI: diagnose. If the branch is merely stale or conflicted, tick the
    rebase checkbox in the PR body instead of pushing. If the repo needs a
-   mechanical adaptation (renamed import, changed type), apply it on the
+   mechanical adaptation (renamed import, changed type), turn off the PR's
+   auto-merge first, or your commit lands without a review. Then apply it on the
    Renovate branch and push. Renovate stops updating a branch once someone
    else commits to it, so from that point the PR is yours to land. If the bump
    itself is breaking, comment with the diagnosis and label it for a human.

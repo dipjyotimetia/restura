@@ -15,6 +15,10 @@
   automergeStrategy: 'squash',
   rebaseWhen: 'conflicted',
 
+  // PRs that wait for a person count towards the limit. Restura has about ten
+  // of those, so the preset's limit would stop new auto-merged PRs from opening.
+  prConcurrentLimit: 20,
+
   // Compose files and .nvmrc are left out on purpose.
   enabledManagers: ['npm', 'github-actions', 'dockerfile'],
 
@@ -46,10 +50,9 @@
       matchUpdateTypes: ['major'],
       enabled: false,
     },
-    // In workflows, update actions only, not runner or tool versions.
     {
       matchManagers: ['github-actions'],
-      matchDepTypes: ['!action'],
+      matchDepNames: ['node'],
       enabled: false,
     },
 
@@ -67,6 +70,14 @@
       matchFileNames: ['.github/tools/**'],
       matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
       groupName: 'ci-tools non-major',
+    },
+    // The preset leaves container images to a person. In the actions group, the
+    // zizmor image would keep every action from merging by itself.
+    {
+      matchManagers: ['github-actions'],
+      matchDatasources: ['docker'],
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
+      groupName: 'workflow images',
     },
     // Quint is 0.x, so any bump can change the checker's behaviour (and may
     // need a newer pinned Apalache in scripts/check-quint-models.mjs). A

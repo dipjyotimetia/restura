@@ -2,17 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Guards the Renovate supply-chain invariants documented in docs/CI_CD.md §4.
+// Guards the Renovate setup documented in docs/CI_CD.md §4. The cooldown and the
+// auto-merge scope live in the shared preset and are not checked here.
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
-const stripComments = (text: string, marker: string) =>
+const stripComments = (text: string) =>
   text
     .split('\n')
-    .filter((line) => !line.trimStart().startsWith(marker))
+    .filter((line) => !line.trimStart().startsWith('//'))
     .join('\n');
 
 describe('Renovate config', () => {
   // Comment lines mention forbidden settings by name; match on the config only.
-  const config = stripComments(read('.github/renovate.json5'), '//');
+  const config = stripComments(read('.github/renovate.json5'));
 
   it('replaces Dependabot version updates rather than running alongside them', () => {
     expect(existsSync(resolve(process.cwd(), '.github/dependabot.yml'))).toBe(false);
