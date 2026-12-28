@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LosslessNumber } from '@/lib/shared/losslessJson';
 import type { CollectionItem, HttpRequest } from '@/types';
-import { generateExampleFromSchema, importOpenAPICollection } from '../importers/openapi';
-import { generateFormDataFromSchema } from '../importers/openapiExamples';
+import { importOpenAPICollection } from '../importers/openapi';
+import {
+  generateExampleFromSchema,
+  generateFormDataFromSchema,
+} from '../importers/openapiExamples';
 import { parseImportFileContent, parseImportPastedContent } from '../importers/safeText';
 
 const doc = (paths: object, extra: object = {}) => ({

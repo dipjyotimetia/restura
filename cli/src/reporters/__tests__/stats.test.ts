@@ -42,7 +42,7 @@ function result(durations: number[], statuses: number[]): RunResult {
 describe('formatLatencyStatsReport', () => {
   it('reports percentiles and request count', () => {
     const out = formatLatencyStatsReport(result([10, 20, 30, 40], [200, 200, 200, 200]));
-    expect(out).toContain('Latency stats — My');
+    expect(out).toContain('Load stats — My');
     expect(out).toContain('requests 4');
     expect(out).toContain('p95');
     expect(out).toContain('rps');

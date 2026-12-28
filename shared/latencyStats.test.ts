@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeLatencyStats, percentile } from '../latencyStats';
+import { computeLatencyStats, percentile } from './latencyStats';
 
 describe('percentile', () => {
   it('returns 0 for empty input', () => {

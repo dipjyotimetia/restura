@@ -33,7 +33,7 @@ export function formatLatencyStatsReport(result: RunResult): string {
   const row = (k: string, v: string) => `  ${k.padEnd(8)} ${v}`;
   const lines = [
     '',
-    `Latency stats — ${stripControl(result.meta.collectionName)}`,
+    `Load stats — ${stripControl(result.meta.collectionName)}`,
     row('requests', String(stats.count)),
     row('errors', String(stats.errors)),
     row('rps', stats.rps.toFixed(2)),

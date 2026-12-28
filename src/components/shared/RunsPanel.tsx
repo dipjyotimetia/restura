@@ -52,7 +52,7 @@ function SectionAction({
     <Button
       variant="ghost"
       size="sm"
-      className="px-1.5 text-sp-11 text-sp-muted [&_svg]:size-3"
+      className="px-1.5 text-sp-11 text-sp-muted"
       aria-label={label}
       onClick={onClick}
     >
