@@ -136,6 +136,7 @@ describe('capability registry shape', () => {
         "workflows.arazzoMessageSteps",
         "mock.localServer",
         "capture.desktopBridge",
+        "collections.sampleOnFirstVisit",
         "storage.osKeychain",
         "storage.encryptedLocal",
         "storage.externalSecrets",

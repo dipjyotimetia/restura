@@ -17,9 +17,13 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 - **Socket.IO and MCP on the public echo server**: new Socket.IO and MCP tabs open
   with `https://echo.restura.dev` and `https://echo.restura.dev/mcp`, so both can be
-  tried without running a server. The sample collection has a WebSocket, a Socket.IO and an MCP item, and the docs
-  have a sample for each. Self-hosted builds can change the addresses with
-  `VITE_ECHO_SOCKETIO_URL` and `VITE_ECHO_MCP_URL`.
+  tried without running a server. The docs have a sample for each. Self-hosted builds
+  can change the addresses with `VITE_ECHO_SOCKETIO_URL` and `VITE_ECHO_MCP_URL`.
+- **The sample collection is there on a first visit to the web app**, and covers
+  more: every common HTTP method, a form, a GraphQL query and mutation, a gRPC call
+  and stream, SSE, WebSocket, Socket.IO and MCP. Each item has a test script, and
+  several have a pre-request script. Deleting it is final, and returning users and
+  the desktop app don't get it by themselves.
 - **A folder collection opens even when some of its files cannot be read**
   (desktop). A conflict marker or a slip in a hand edit no longer keeps the whole
   folder closed. The sidebar lists each damaged file with its line and reason

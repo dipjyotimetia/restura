@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildSampleCollection } from '@/features/collections/lib/sampleCollection';
 import { consumeAutoSend, queueAutoSend } from '@/features/http/lib/autoSend';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -45,6 +46,12 @@ describe('FirstRunWelcome', () => {
     fireEvent.click(screen.getByRole('button', { name: /open the sample collection/i }));
     expect(useCollectionStore.getState().collections).toHaveLength(1);
     expect(props.onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('does not offer the sample collection when it is there already', () => {
+    useCollectionStore.setState({ collections: [buildSampleCollection()] });
+    renderWelcome();
+    expect(screen.queryByRole('button', { name: /sample collection/i })).toBeNull();
   });
 
   it('routes import and skip to their handlers', () => {
