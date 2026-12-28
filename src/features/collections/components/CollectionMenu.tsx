@@ -109,30 +109,24 @@ export function CollectionMenu({
         </DropdownMenuSub>
         <ShareCollectionMenuItem collectionId={collection.id} />
         <BucketSyncMenuItem collectionId={collection.id} isFileCollection={isFileCollection} />
-        {isElectron && (
-          <>
-            {isFileCollection ? (
-              <>
-                <DropdownMenuItem onClick={() => onGit(collection)} className="text-xs">
-                  Git…
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onOpenInExplorer(collection.id)}
-                  className="text-xs"
-                >
-                  {revealInFileManagerLabel()}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
-                  Sync to disk
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
-                Save as files
+        {isElectron &&
+          (isFileCollection ? (
+            <>
+              <DropdownMenuItem onClick={() => onGit(collection)} className="text-xs">
+                Git…
               </DropdownMenuItem>
-            )}
-          </>
-        )}
+              <DropdownMenuItem onClick={() => onOpenInExplorer(collection.id)} className="text-xs">
+                {revealInFileManagerLabel()}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
+                Sync to disk
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
+              Save as files
+            </DropdownMenuItem>
+          ))}
         <DropdownMenuItem onClick={() => onOpenSettings(collection)} className="text-xs">
           Collection settings
         </DropdownMenuItem>
