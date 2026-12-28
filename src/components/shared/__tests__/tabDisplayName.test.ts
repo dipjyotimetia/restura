@@ -35,8 +35,9 @@ describe('tabDisplayName of a socket tab', () => {
     expect(socket('ws', 'websocket')).toBe('New request');
     seedUrl('ws2', 'websocket', 'wss://feed.test/prices?token=t');
     expect(socket('ws2', 'websocket')).toBe('feed.test/prices');
+    seedUrl('sio', 'socketio', ECHO_URLS.socketio);
     expect(socket('sio', 'socketio')).toBe('New request');
-    seedUrl('sio', 'socketio', 'https://chat.test');
-    expect(socket('sio', 'socketio')).toBe('chat.test');
+    seedUrl('sio2', 'socketio', 'https://chat.test');
+    expect(socket('sio2', 'socketio')).toBe('chat.test');
   });
 });

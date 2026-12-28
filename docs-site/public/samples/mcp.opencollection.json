@@ -1,0 +1,25 @@
+{
+  "opencollection": "1.0.0",
+  "info": {
+    "name": "Restura echo — MCP",
+    "version": "1.0.0"
+  },
+  "bundled": true,
+  "items": [],
+  "extensions": {
+    "x-restura-mcp": [
+      {
+        "info": {
+          "type": "mcp",
+          "name": "Call the echo tool"
+        },
+        "mcp": {
+          "url": "https://echo.restura.dev/mcp",
+          "transport": "streamable-http",
+          "defaultMethod": "tools/call",
+          "defaultParams": "{\n  \"name\": \"echo\",\n  \"arguments\": {\n    \"text\": \"hello\"\n  }\n}"
+        }
+      }
+    ]
+  }
+}

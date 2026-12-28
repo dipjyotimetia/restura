@@ -1,15 +1,9 @@
 /**
  * Restura echo Worker — controlled upstream for cross-cutting integration tests.
  *
- * Hosts: HTTP, GraphQL, SSE, plain WebSocket, gRPC (native, gRPC-Web and
- * Connect), and OpenAI/Anthropic-shaped AI chat endpoints (`/v1/chat/completions`, `/v1/messages`).
- *
- * Does NOT host Socket.IO. Socket.IO has a stateful handshake / polling-to-
- * WebSocket upgrade lifecycle that depends on Node `http.Server` and per-client
- * server-side state — neither maps cleanly to Cloudflare Workers without
- * effectively re-implementing the Engine.IO adapter inside a Durable Object.
- * The Socket.IO e2e fixture lives in `e2e/mocks/socketioServer.ts` (Node) and
- * is wired into `e2e/fixtures/servers.ts` alongside the other mock servers.
+ * Hosts: HTTP, GraphQL, SSE, plain WebSocket, Socket.IO, gRPC (native, gRPC-Web
+ * and Connect), MCP over streamable HTTP, and OpenAI/Anthropic-shaped AI chat
+ * endpoints (`/v1/chat/completions`, `/v1/messages`).
  */
 
 import { upgradeWebSocket } from '@hono/cloudflare-workers';
@@ -19,12 +13,15 @@ import { handleAnthropicChat, handleOpenAiChat } from './handlers/ai';
 import { connectEcho } from './handlers/connect';
 import { graphqlEcho } from './handlers/graphql';
 import { httpEcho } from './handlers/http';
+import { mcpEcho } from './handlers/mcp';
+import { socketIoEcho } from './handlers/socketio';
 import { sseEcho } from './handlers/sse';
 import { websocketEcho } from './handlers/websocket';
 import { rateLimitMiddleware } from './middleware/rateLimiter';
 
 export type EchoEnv = {
   ENVIRONMENT?: string;
+  SOCKET_IO_SESSIONS: DurableObjectNamespace;
 };
 
 const app = new Hono<{ Bindings: EchoEnv }>();
@@ -34,6 +31,8 @@ app.use('*', rateLimitMiddleware);
 
 app.get('/ws', upgradeWebSocket(websocketEcho));
 app.get('/sse', sseEcho);
+app.all('/socket.io/', socketIoEcho);
+app.all('/mcp', mcpEcho);
 app.all('/graphql', graphqlEcho);
 app.post('/v1/chat/completions', handleOpenAiChat);
 app.post('/v1/messages', handleAnthropicChat);
@@ -45,4 +44,6 @@ app.use('/*', async (c, next) => {
 });
 app.all('*', httpEcho);
 
+// Wrangler finds the Durable Object class by its export here.
+export { SocketIoSessionObject } from './handlers/socketio';
 export default app;

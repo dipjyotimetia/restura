@@ -174,6 +174,10 @@ export default defineConfig({
     ),
     'import.meta.env.VITE_ECHO_WS_URL': JSON.stringify(process.env.VITE_ECHO_WS_URL ?? ''),
     'import.meta.env.VITE_ECHO_SSE_URL': JSON.stringify(process.env.VITE_ECHO_SSE_URL ?? ''),
+    'import.meta.env.VITE_ECHO_SOCKETIO_URL': JSON.stringify(
+      process.env.VITE_ECHO_SOCKETIO_URL ?? ''
+    ),
+    'import.meta.env.VITE_ECHO_MCP_URL': JSON.stringify(process.env.VITE_ECHO_MCP_URL ?? ''),
   },
   ...(isElectronBuild && { base: './' }),
   optimizeDeps: {

@@ -14,6 +14,8 @@ export const ECHO_URLS = {
   graphql: withFallback(import.meta.env.VITE_ECHO_GRAPHQL_URL, `${ECHO_BASE}/graphql`),
   websocket: withFallback(import.meta.env.VITE_ECHO_WS_URL, 'wss://echo.restura.dev/ws'),
   sse: withFallback(import.meta.env.VITE_ECHO_SSE_URL, `${ECHO_BASE}/sse`),
+  socketio: withFallback(import.meta.env.VITE_ECHO_SOCKETIO_URL, ECHO_BASE),
+  mcp: withFallback(import.meta.env.VITE_ECHO_MCP_URL, `${ECHO_BASE}/mcp`),
 } as const;
 
 /** A query the echo server answers, so a new GraphQL request runs as it opens. */

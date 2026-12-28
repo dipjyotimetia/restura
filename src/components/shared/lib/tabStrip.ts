@@ -70,7 +70,8 @@ export function tabDisplayName(tab: Pick<RequestTab, 'id' | 'request' | 'modeOve
   const mode = tab.modeOverride;
   if (name === 'New Request' && mode && isConnectionMode(mode)) {
     const address = mode === 'graphql' ? '' : sourceUrlOf(tab).trim();
-    return address && address !== ECHO_URLS.websocket ? hostAndPath(address) : NEW_REQUEST;
+    const defaultAddress = mode === 'socketio' ? ECHO_URLS.socketio : ECHO_URLS.websocket;
+    return address && address !== defaultAddress ? hostAndPath(address) : NEW_REQUEST;
   }
   const url = request.url?.trim() ?? '';
   const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';

@@ -1,0 +1,27 @@
+{
+  "opencollection": "1.0.0",
+  "info": {
+    "name": "Restura echo — Socket.IO",
+    "version": "1.0.0"
+  },
+  "bundled": true,
+  "items": [],
+  "extensions": {
+    "x-restura-socketio": [
+      {
+        "info": {
+          "type": "socketio",
+          "name": "Echo events"
+        },
+        "socketio": {
+          "url": "https://echo.restura.dev",
+          "emit": {
+            "eventName": "greet",
+            "args": "{\"name\":\"Ada\"}",
+            "ack": false
+          }
+        }
+      }
+    ]
+  }
+}

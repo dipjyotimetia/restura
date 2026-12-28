@@ -479,7 +479,7 @@ docker push registry.corp.example/restura/web:v0.1.0
 
 Note: `VITE_*` vars are read at SPA build time, not at runtime — they're
 inlined into the JS bundle. Changing them after the image is built has no
-effect. Pass them as `--build-arg` (the Dockerfile declares the five
+effect. Pass them as `--build-arg` (the Dockerfile declares the seven
 `VITE_ECHO_*_URL` args); values in `.env` do **not** reach the build, because
 Compose's `env_file` is runtime-only and `.dockerignore` excludes `.env`.
 

@@ -14,8 +14,8 @@
 // would break "import → Send" fails the test suite.
 //
 // Only protocols the public echo server serves are included: HTTP, GraphQL,
-// gRPC (Connect + reflection), WebSocket and SSE. Socket.IO, Kafka, MQTT and
-// MCP have no public echo; their pages point at the local stack instead
+// gRPC (Connect + reflection), WebSocket, SSE, Socket.IO and MCP. Kafka and MQTT
+// need a broker; their pages point at the local stack instead
 // (`npm run echo:local`, docs-site/src/content/docs/testing/local-stack.mdx).
 //
 // Plain objects only (no src/ import) so the script runs under bare Node.
@@ -29,7 +29,15 @@ type Json = Record<string, unknown>;
 export const ECHO_BASE = 'https://echo.restura.dev';
 const ECHO_WS = 'wss://echo.restura.dev/ws';
 
-export const SAMPLE_PROTOCOLS = ['http', 'graphql', 'grpc', 'websocket', 'sse'] as const;
+export const SAMPLE_PROTOCOLS = [
+  'http',
+  'graphql',
+  'grpc',
+  'websocket',
+  'sse',
+  'socketio',
+  'mcp',
+] as const;
 export type SampleProtocol = (typeof SAMPLE_PROTOCOLS)[number];
 
 function collection(name: string, items: Json[], extensions?: Json): Json {
@@ -100,6 +108,36 @@ export function buildSample(protocol: SampleProtocol): Json {
       return collection('Restura echo — SSE', [], {
         'x-restura-sse': [
           { info: { type: 'sse', name: 'Echo event stream' }, sse: { url: `${ECHO_BASE}/sse` } },
+        ],
+      });
+    case 'socketio':
+      return collection('Restura echo — Socket.IO', [], {
+        'x-restura-socketio': [
+          {
+            info: { type: 'socketio', name: 'Echo events' },
+            socketio: {
+              url: ECHO_BASE,
+              emit: { eventName: 'greet', args: JSON.stringify({ name: 'Ada' }), ack: false },
+            },
+          },
+        ],
+      });
+    case 'mcp':
+      return collection('Restura echo — MCP', [], {
+        'x-restura-mcp': [
+          {
+            info: { type: 'mcp', name: 'Call the echo tool' },
+            mcp: {
+              url: `${ECHO_BASE}/mcp`,
+              transport: 'streamable-http',
+              defaultMethod: 'tools/call',
+              defaultParams: JSON.stringify(
+                { name: 'echo', arguments: { text: 'hello' } },
+                null,
+                2
+              ),
+            },
+          },
         ],
       });
   }

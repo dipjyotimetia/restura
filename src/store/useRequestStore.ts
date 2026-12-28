@@ -157,7 +157,7 @@ export const DEFAULT_REQUEST_URLS: ReadonlyMap<string, string> = new Map([
   ['New GraphQL Request', ECHO_URLS.graphql],
   ['New gRPC Request', ECHO_URLS.grpc],
   ['New SSE Request', ECHO_URLS.sse],
-  ['New MCP Request', ''],
+  ['New MCP Request', ECHO_URLS.mcp],
 ]);
 
 const createDefaultHttpRequest = (): HttpRequest => ({
@@ -202,7 +202,7 @@ const createDefaultMcpRequest = (): McpRequest => ({
   id: uuidv4(),
   name: 'New MCP Request',
   type: 'mcp',
-  url: '',
+  url: ECHO_URLS.mcp,
   transport: 'streamable-http',
   headers: [],
   auth: { type: 'none' },

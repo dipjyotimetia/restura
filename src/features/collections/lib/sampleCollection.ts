@@ -1,10 +1,10 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ECHO_GRAPHQL_QUERY, ECHO_URLS } from '@/lib/shared/echo-defaults';
-import type { Collection, CollectionItem, Request } from '@/types';
+import type { Collection, CollectionItem, CollectionRequest } from '@/types';
 
 export const SAMPLE_COLLECTION_NAME = 'Restura Echo (sample)';
 
-const item = (request: Request): CollectionItem => ({
+const item = (request: CollectionRequest): CollectionItem => ({
   id: uuidv4(),
   name: request.name,
   type: 'request',
@@ -14,9 +14,8 @@ const item = (request: Request): CollectionItem => ({
 /**
  * A ready-to-run collection against the public echo server (or the
  * VITE_ECHO_* overrides on self-hosted builds), showing a folder, a
- * collection variable, a test script and one request per savable protocol.
- * WebSocket and Socket.IO are tab modes, not saved requests, so they aren't
- * included; Kafka and MQTT need a broker.
+ * collection variable, a test script and an item for every protocol the server
+ * speaks. Kafka and MQTT need a broker, so they aren't included.
  */
 export function buildSampleCollection(): Collection {
   const http: CollectionItem = {
@@ -54,7 +53,7 @@ export function buildSampleCollection(): Collection {
     id: uuidv4(),
     name: SAMPLE_COLLECTION_NAME,
     description:
-      'A tour of Restura against the echo server: send each request to see its response. ' +
+      'A tour of Restura against the echo server: send a request to see its response, or connect WebSocket, Socket.IO and MCP. ' +
       'The JSON POST uses the `{{greeting}}` collection variable (Collection settings → Variables), ' +
       'and the GET has a test script. Delete the collection whenever you like.',
     variables: [{ id: uuidv4(), key: 'greeting', value: 'hello from Restura', enabled: true }],
@@ -95,6 +94,42 @@ export function buildSampleCollection(): Collection {
         params: [],
         auth: { type: 'none' },
         reconnectOnResume: true,
+      }),
+      item({
+        id: uuidv4(),
+        name: 'WebSocket echo',
+        type: 'websocket',
+        url: ECHO_URLS.websocket,
+        protocols: [],
+        headers: [],
+        message: { body: 'hello', format: 'text' },
+        templates: [],
+      }),
+      item({
+        id: uuidv4(),
+        name: 'Socket.IO echo',
+        type: 'socketio',
+        url: ECHO_URLS.socketio,
+        namespace: '/',
+        path: '/socket.io',
+        handshakeAuth: [],
+        query: [],
+        headers: [],
+        transports: ['websocket', 'polling'],
+        subscribedEvents: [],
+        emit: { eventName: 'greet', args: '{ "name": "Ada" }', ack: false },
+        templates: [],
+      }),
+      item({
+        id: uuidv4(),
+        name: 'MCP tool call',
+        type: 'mcp',
+        url: ECHO_URLS.mcp,
+        transport: 'streamable-http',
+        headers: [],
+        auth: { type: 'none' },
+        defaultMethod: 'tools/call',
+        defaultParams: '{\n  "name": "echo",\n  "arguments": { "text": "hello" }\n}',
       }),
     ],
   };
