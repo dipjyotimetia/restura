@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { internalToOC } from '../from-internal';
-import { loadCollectionFromFile } from '../fs-reader';
+import { internalToOC } from '@shared/opencollection/from-internal';
+import { loadCollectionFromFile } from '@shared/opencollection/node/fs-reader';
 import {
   authToInternal,
   getAndResetUnrecognizedScripts,
   ocToInternal,
   ocVariableToKeyValue,
-} from '../to-internal';
+} from '@shared/opencollection/to-internal';
+import { describe, expect, it } from 'vitest';
 
 describe('request description round-trip', () => {
   it('preserves an HTTP request description through export → import', () => {

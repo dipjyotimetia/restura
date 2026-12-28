@@ -115,5 +115,3 @@ export function GrpcInvocationBar({
     </div>
   );
 }
-
-export default GrpcInvocationBar;

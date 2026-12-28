@@ -361,5 +361,3 @@ export const grpcRequestSchema = grpcRequest;
 export const graphqlRequestSchema = graphqlRequest;
 export const websocketRequestSchema = websocketRequest;
 export const folderSchema = folder;
-export const authSchema = auth;
-export const environmentSchema = environment;

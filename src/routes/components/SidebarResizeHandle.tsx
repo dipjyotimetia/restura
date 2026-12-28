@@ -15,7 +15,6 @@ interface SidebarResizeHandleProps {
   onResize: (width: number) => void;
   /** Final width: drag end, keyboard step or double-click reset. */
   onCommit: (width: number) => void;
-  onDraggingChange?: (dragging: boolean) => void;
 }
 
 /**
@@ -23,26 +22,20 @@ interface SidebarResizeHandleProps {
  * larger step), Home/End for the limits, double-click to reset. The width is
  * committed once per gesture so a drag isn't a settings write per pixel.
  */
-export function SidebarResizeHandle({
-  width,
-  onResize,
-  onCommit,
-  onDraggingChange,
-}: SidebarResizeHandleProps) {
+export function SidebarResizeHandle({ width, onResize, onCommit }: SidebarResizeHandleProps) {
   const drag = useRef<{ startX: number; startWidth: number; last: number } | null>(null);
   // Unmounted mid-drag (sidebar collapsed or switched to overlay): no pointerup
   // will arrive, so commit the last width here; otherwise the parent's live
   // width sticks and later saved widths never apply.
-  const latest = useRef({ onCommit, onDraggingChange });
+  const latest = useRef({ onCommit });
   useEffect(() => {
-    latest.current = { onCommit, onDraggingChange };
+    latest.current = { onCommit };
   });
   useEffect(
     () => () => {
       const d = drag.current;
       if (!d) return;
       drag.current = null;
-      latest.current.onDraggingChange?.(false);
       latest.current.onCommit(d.last);
     },
     []
@@ -54,9 +47,8 @@ export function SidebarResizeHandle({
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { startX: e.clientX, startWidth: width, last: width };
-      onDraggingChange?.(true);
     },
-    [width, onDraggingChange]
+    [width]
   );
 
   const onPointerMove = useCallback(
@@ -73,9 +65,8 @@ export function SidebarResizeHandle({
     const d = drag.current;
     if (!d) return;
     drag.current = null;
-    onDraggingChange?.(false);
     onCommit(d.last);
-  }, [onCommit, onDraggingChange]);
+  }, [onCommit]);
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: an <hr> can't be focusable or draggable; role=separator is the WAI-ARIA splitter pattern.

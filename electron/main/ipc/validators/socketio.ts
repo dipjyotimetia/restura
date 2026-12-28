@@ -147,6 +147,3 @@ export const SocketIoDisconnectSchema = z.object({
 });
 
 export type SocketIoConnectConfig = z.infer<typeof SocketIoConnectSchema>;
-export type SocketIoEmitConfig = z.infer<typeof SocketIoEmitSchema>;
-export type SocketIoDisconnectConfig = z.infer<typeof SocketIoDisconnectSchema>;
-export type SocketIoReplyAckConfig = z.infer<typeof SocketIoReplyAckSchema>;

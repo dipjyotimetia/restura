@@ -236,7 +236,7 @@ Updates are served from GitHub Releases. The `publish` configuration in `electro
 
 ### Manual Update Check
 
-Users can trigger manual update checks via the app menu or by using the IPC channel `app:checkForUpdates`.
+Users can trigger manual update checks via the app menu.
 
 ### Release notes in the app
 

@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('net', () => ({ createConnection, isIP: vi.fn(() => 0) }));
 
-import { openSocksSocket } from '../handlers/http-handler';
+import { openSocksSocket } from '../security/socks-tunnel';
 
 class FakeSocket extends EventEmitter {
   destroyed = false;

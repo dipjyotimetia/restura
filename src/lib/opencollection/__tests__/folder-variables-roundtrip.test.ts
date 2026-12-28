@@ -1,8 +1,11 @@
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem } from '@/types';
-import { internalToOC } from '../from-internal';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { ocToInternal } from '../to-internal';
 
 /**
  * Folder variables round-trip through OpenCollection `Folder.request.variables`

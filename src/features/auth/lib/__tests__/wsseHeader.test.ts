@@ -1,5 +1,5 @@
+import { buildWsseDigest, buildWsseHeader } from '@shared/protocol/wsse-header';
 import { describe, expect, it } from 'vitest';
-import { buildWsseDigest, buildWsseHeader } from '../wsseHeader';
 
 describe('buildWsseHeader (PasswordDigest)', () => {
   it('throws when username is missing', async () => {

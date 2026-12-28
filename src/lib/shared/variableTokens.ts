@@ -10,7 +10,6 @@ export {
   hasVariableToken,
   isPlainVariableName,
   scanVariableTokens as findVariableTokens,
-  type VariableToken,
 } from '@shared/variables/tokens';
 
 /**

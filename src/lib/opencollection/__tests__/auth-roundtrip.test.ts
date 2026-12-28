@@ -1,9 +1,12 @@
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
+import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
 import { describe, expect, it } from 'vitest';
-import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@/lib/shared/auth-secret-fields';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
-import { internalToOC } from '../from-internal';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { ocToInternal } from '../to-internal';
 
 /**
  * Local stand-in for the store's ADR-0007 SecretRef migration: wraps every

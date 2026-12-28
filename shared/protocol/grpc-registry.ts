@@ -49,8 +49,7 @@ import {
 } from './grpc-proto-compiler';
 import { findUnknownJsonFields, GrpcUnknownFieldsError } from './grpc-unknown-fields';
 
-export { ProtoImportError, type ProtoSourceFile } from './grpc-proto-compiler';
-export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fields';
+export type { ProtoSourceFile } from './grpc-proto-compiler';
 
 /** Restura's call-type discriminator (matches `GrpcRequest.methodType`). */
 export type GrpcCallKind =

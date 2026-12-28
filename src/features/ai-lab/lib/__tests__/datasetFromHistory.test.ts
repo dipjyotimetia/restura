@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HttpRequest, Response as HttpResponse } from '@/types/http';
+import type { HttpRequest, Response as HttpResponse } from '@/types';
 import {
   type CapturedRequest,
   capturedRequestsToCases,

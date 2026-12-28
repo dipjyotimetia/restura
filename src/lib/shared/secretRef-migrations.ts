@@ -12,6 +12,7 @@ import {
   redactPostmanBag,
 } from '@shared/collections/postman/redaction';
 import { getPostmanSidecar } from '@shared/collections/postman/sidecar';
+import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
 import {
   coerceToInlineSecret,
   isInlineSecretRef,
@@ -20,7 +21,6 @@ import {
 } from '@shared/secrets/secret-ref';
 import { hasVariableToken } from '@shared/variables/tokens';
 import type { AuthConfig, Collection, CollectionItem, HttpRequest, Request } from '@/types';
-import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
 import { createSecretBatcher, refusedSecretsMessage, type SecretsStore } from './secretBatch';
 

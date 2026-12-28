@@ -1,9 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  loadCollectionFromDir,
+  loadCollectionFromFile,
+} from '@shared/opencollection/node/fs-reader';
+import { saveCollectionToDir, saveCollectionToFile } from '@shared/opencollection/node/fs-writer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadCollectionFromDir, loadCollectionFromFile } from '../fs-reader';
-import { saveCollectionToDir, saveCollectionToFile } from '../fs-writer';
 
 describe('OpenCollection roundtrip', () => {
   let tmp: string;

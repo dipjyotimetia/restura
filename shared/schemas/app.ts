@@ -17,14 +17,7 @@ export const httpMethodSchema = z
   .max(MAX_HTTP_METHOD_LENGTH)
   .regex(HTTP_METHOD_TOKEN_RE, { error: 'Invalid HTTP method token' });
 
-// URL Schema
-export const urlSchema = z
-  .url({ error: 'Invalid URL format' })
-  .or(z.string().regex(/^https?:\/\//, { error: 'URL must start with http:// or https://' }));
-
-export { kafkaRequestSchema, mqttRequestSchema } from './broker';
 export { keyValueSchema } from './key-value';
-export { socketIoRequestSchema, webSocketRequestSchema } from './stream-preset';
 
 /** Variables with scope/export metadata. Request headers and params remain KeyValue. */
 export const scopedVariableSchema = keyValueSchema.extend({
@@ -316,16 +309,6 @@ export const collectionSchema = z.object({
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
 });
-
-// JSON Validator
-export const validateJSON = (value: string): boolean => {
-  try {
-    JSON.parse(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Format a Zod parse error as a short human-readable string for surfacing

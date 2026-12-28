@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateAgainstSchema, validateToolOutput } from './mcp-output-schema';
-import { classifyMcpOutcome, isMcpToolError, mcpToolErrorText } from './mcp-result';
+import { classifyMcpOutcome, isMcpToolError } from './mcp-result';
 import {
   isDestructiveTool,
   mcpToolDisplayName,
@@ -72,21 +72,6 @@ describe('mcp-result', () => {
     expect(classifyMcpOutcome({ result: { isError: true, content: [] } })).toBe('tool-error');
     expect(classifyMcpOutcome({ result: { isError: false } })).toBe('ok');
     expect(isMcpToolError('x')).toBe(false);
-    expect(mcpToolErrorText({ content: [{ type: 'text', text: 'bad' }] })).toBe('bad');
-    expect(mcpToolErrorText({})).toBe('tool reported isError');
-    expect(mcpToolErrorText(null)).toBe('tool reported isError');
-    expect(
-      mcpToolErrorText({
-        content: [
-          { type: 'image' },
-          null,
-          { type: 'text', text: 'a' },
-          { type: 'text' },
-          { type: 'text', text: 'b' },
-        ],
-      })
-    ).toBe('a b');
-    expect(mcpToolErrorText({ content: [{ type: 'image' }] })).toBe('tool reported isError');
   });
 });
 

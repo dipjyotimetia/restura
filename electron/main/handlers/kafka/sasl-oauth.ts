@@ -19,13 +19,6 @@ import type { SafeAddress } from '../../security/safe-connect';
  * The refreshing cache lives in `@shared/protocol/kafka-sasl-token` (shared
  * with the CLI); this module adds the main-process token endpoint fetch.
  */
-export {
-  createRefreshingTokenProvider,
-  type ExpiringToken,
-  refreshLeadMs,
-  TOKEN_REFRESH_FRACTION,
-  TOKEN_REFRESH_SKEW_MS,
-} from '@shared/protocol/kafka-sasl-token';
 
 /** Cache lifetime when the IdP gives neither `expires_in` nor a JWT `exp`. */
 export const DEFAULT_TOKEN_TTL_MS = 60_000;

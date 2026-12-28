@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  GitError,
-  gitRateLimiter,
-  parseBranchList,
-  parseCommitLog,
-  parsePorcelainV2,
-  sanitiseRefName,
-  sanitiseRemoteUrl,
-} from '../handlers/git-handler';
+import { gitRateLimiter, parseBranchList, parseCommitLog } from '../handlers/git-handler';
+import { GitError, sanitiseRefName, sanitiseRemoteUrl } from '../handlers/git-runtime';
+import { parsePorcelainV2 } from '../handlers/git-status';
 
 describe('parsePorcelainV2', () => {
   it('marks a clean tree', () => {

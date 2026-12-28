@@ -1,8 +1,9 @@
 /* biome-ignore-all lint/suspicious/noExplicitAny: TODO(maintainability): narrow these test fixture casts (Internal/Collection shapes) */
+
+import { internalToOC } from '@shared/opencollection/from-internal';
+import { loadCollectionFromFile } from '@shared/opencollection/node/fs-reader';
+import { ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
-import { internalToOC } from '../from-internal';
-import { loadCollectionFromFile } from '../fs-reader';
-import { ocToInternal } from '../to-internal';
 
 describe('internalToOC', () => {
   it('roundtrips simple-http via internal model (cached _oc path)', async () => {

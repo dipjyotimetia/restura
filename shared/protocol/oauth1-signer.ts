@@ -1,8 +1,7 @@
 // OAuth 1.0a signer.
 //
 // Lives in shared/ so it can run inside the Cloudflare Worker (where node:crypto
-// isn't reliably available) and the Electron main process. The renderer
-// re-exports this module via src/features/auth/lib/oauth1Signer.ts.
+// isn't reliably available) and the Electron main process.
 //
 // Wraps the `oauth-1.0a` package, which expects a *synchronous* `hash_function`.
 // Web Crypto's `crypto.subtle` HMAC API is async, and dynamic-importing

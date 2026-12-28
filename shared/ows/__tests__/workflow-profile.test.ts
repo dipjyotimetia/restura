@@ -7,9 +7,7 @@ import {
   validateOwsProfile,
 } from '../workflow-profile';
 import {
-  buildOwsGraphWithSdk,
   normalizeOwsWorkflowWithSdk,
-  parseOwsWorkflowImportWithSdk,
   parseOwsWorkflowJsonWithSdk,
   serializeOwsWorkflowJsonWithSdk,
 } from '../workflow-sdk';
@@ -70,19 +68,12 @@ describe('OWS workflow profile', () => {
     );
   });
 
-  it('parses, normalizes, validates, serializes, and graphs a supported OWS JSON document', () => {
+  it('parses, normalizes, validates, and serializes a supported OWS JSON document', () => {
     const parsed = parseOwsWorkflowJsonWithSdk(JSON.stringify(supportedWorkflow));
     const normalized = normalizeOwsWorkflowWithSdk(parsed);
 
     expect(validateOwsProfile(normalized)).toEqual({ ok: true, issues: [] });
     expect(JSON.parse(serializeOwsWorkflowJsonWithSdk(normalized))).toEqual(normalized);
-
-    const graph = buildOwsGraphWithSdk(normalized);
-    expect(graph.entryNode).toBeDefined();
-    expect(graph.nodes).not.toHaveLength(0);
-    expect(graph.nodes).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })])
-    );
   });
 
   it('accepts only the binding-only HTTP sentinel form', () => {
@@ -253,23 +244,6 @@ describe('OWS workflow profile', () => {
         JSON.stringify({ format: 'restura-workflow', version: 1, workflow: supportedWorkflow })
       )
     ).toThrow('OWS workflow document');
-  });
-
-  it('accepts native OWS YAML only at the import boundary and normalizes it to the SDK model', () => {
-    const imported = parseOwsWorkflowImportWithSdk(`
-document:
-  dsl: 1.0.3
-  namespace: restura
-  name: yaml-import
-  version: 1.0.0
-do:
-  - seed:
-      set:
-        greeting: hello
-`);
-
-    expect(imported.document.name).toBe('yaml-import');
-    expect(validateOwsProfile(imported)).toEqual({ ok: true, issues: [] });
   });
 
   it('rejects durations that platform timers would clamp or overflow', () => {

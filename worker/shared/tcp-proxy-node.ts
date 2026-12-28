@@ -297,10 +297,6 @@ function upgradeToTls(
   });
 }
 
-export interface NodeTcpProxyOptions {
-  dnsGuard?: NodeDnsGuardOptions;
-}
-
 async function buildTunneledRequest(targetUrl: URL, requestInit: RequestInit): Promise<Buffer> {
   // Verbatim (#857): the shared core already normalised known methods; extension
   // tokens are case-sensitive and must match what auth signers signed.
@@ -473,9 +469,3 @@ export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {
     }
   };
 }
-
-// Backwards-compatible default exports — call-sites that don't care about the
-// DNS guard can use these (they apply the default guard, which blocks private
-// IPs unless `allowPrivateIPs` is passed via the factory's `dnsGuard` option).
-export const httpsViaConnectProxy = createHttpsViaConnectProxy();
-export const httpViaProxy = createHttpViaProxy();

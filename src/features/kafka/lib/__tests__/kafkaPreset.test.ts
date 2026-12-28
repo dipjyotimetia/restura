@@ -1,13 +1,14 @@
+import { kafkaRequestSchema } from '@shared/schemas/broker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kafkaSecretKey, resolveRegistry } from '@/features/kafka/lib/kafkaManager';
 import {
   applyKafkaPreset,
+  applyKafkaPresetSecrets,
   copyKafkaPresetSecrets,
   kafkaPresetFromConnection,
   kafkaPresetSecretScope,
   readKafkaPresetSecrets,
   reapKafkaPresetSecrets,
-  restoreKafkaPresetSecrets,
   storeKafkaPresetSecrets,
 } from '@/features/kafka/lib/kafkaPreset';
 import { KAFKA_SECRET_SENTINEL, useKafkaStore } from '@/features/kafka/store/useKafkaStore';
@@ -19,7 +20,6 @@ import {
   setKafkaProduceDraft,
   setPendingSecret,
 } from '@/lib/shared/streaming/composerDrafts';
-import { kafkaRequestSchema } from '@/lib/shared/validations';
 import { createFakeSecretsApi } from '../../../../../tests/helpers/fakeSecretsApi';
 
 const vault = vi.hoisted(() => new Map<string, string>());
@@ -187,7 +187,7 @@ describe('kafka collection presets (#984)', () => {
 
     const target = useKafkaStore.getState().createConnection();
     applyKafkaPreset(target, preset);
-    await restoreKafkaPresetSecrets(preset.id, target);
+    await applyKafkaPresetSecrets(preset.id, target, await readKafkaPresetSecrets(preset.id));
     const opened = useKafkaStore.getState().connections[target]!;
     expect(held(kafkaSecretKey(target, 'sasl-password'))).toBe('pw');
     expect(opened.auth.sasl).toMatchObject({ password: KAFKA_SECRET_SENTINEL });
@@ -228,11 +228,11 @@ describe('kafka collection presets (#984)', () => {
     expect(before.clientId).toBe(`restura-${target.slice(0, 8)}`);
     expect(getKafkaProduceDraft(target)?.partition).toBe('1');
 
-    await restoreKafkaPresetSecrets('r', target);
+    await applyKafkaPresetSecrets('r', target, await readKafkaPresetSecrets('r'));
     expect(useKafkaStore.getState().connections[target]!.auth).toEqual(before.auth);
 
     stash(kafkaSecretKey(kafkaPresetSecretScope('r'), 'oauth-token'), 'tok');
-    await restoreKafkaPresetSecrets('r', target);
+    await applyKafkaPresetSecrets('r', target, await readKafkaPresetSecrets('r'));
     expect(useKafkaStore.getState().connections[target]!.auth.sasl).toMatchObject({
       mechanism: 'OAUTHBEARER',
       token: KAFKA_SECRET_SENTINEL,
@@ -362,7 +362,7 @@ describe('kafka preset credential lifecycle (#984 review)', () => {
 
       const target = useKafkaStore.getState().createConnection();
       applyKafkaPreset(target, preset);
-      await restoreKafkaPresetSecrets('req-b', target);
+      await applyKafkaPresetSecrets('req-b', target, await readKafkaPresetSecrets('req-b'));
       const opened = useKafkaStore.getState().connections[target]!;
       expect(opened.registry).toMatchObject({
         authType: 'bearer',
@@ -385,7 +385,7 @@ describe('kafka preset credential lifecycle (#984 review)', () => {
       expect(isHeld(kafkaSecretKey(kafkaPresetSecretScope('req-h'), 'registry-token'))).toBe(false);
       const target = useKafkaStore.getState().createConnection();
       applyKafkaPreset(target, preset);
-      await restoreKafkaPresetSecrets('req-h', target);
+      await applyKafkaPresetSecrets('req-h', target, await readKafkaPresetSecrets('req-h'));
       const opened = useKafkaStore.getState().connections[target]!;
       await expect(resolveRegistry(target, opened.registry)).rejects.toThrow(/re-enter/);
     });

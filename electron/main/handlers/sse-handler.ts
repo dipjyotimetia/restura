@@ -2,6 +2,7 @@ import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { readSseErrorBody, sseRefusalMessage, watchForPlainAnswer } from '@shared/protocol/sse-run';
+import { type ParsedSseEvent, SseStreamReader } from '@shared/protocol/sse-stream-reader';
 import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
@@ -32,7 +33,6 @@ import {
   SSE_REQUEST_TRANSPORT,
 } from '../security/ws-handshake-auth';
 import { makeFetchFetcher } from './fetch-fetcher';
-import { type ParsedSseEvent, SseParser } from './sse-parser';
 
 const log = createLogger('sse');
 
@@ -173,7 +173,7 @@ async function readStream(
   }
 
   const decoder = new TextDecoder();
-  const parser = new SseParser();
+  const parser = new SseStreamReader();
   const reader = body.getReader();
 
   let events = 0;

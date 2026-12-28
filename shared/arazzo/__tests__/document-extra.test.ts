@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertSafeTree,
-  cloneArazzoDocument,
   looksLikeArazzo,
   MAX_ARAZZO_SOURCE_BYTES,
   parseArazzoDocument,
@@ -46,12 +45,5 @@ describe('parseArazzoDocument', () => {
   it('rejects a document without a top-level arazzo version', () => {
     expect(() => parseArazzoDocument('openapi: 3.0.0')).toThrow(/Not an Arazzo description/);
     expect(looksLikeArazzo(['arazzo'])).toBe(false);
-  });
-
-  it('clones a document deeply', () => {
-    const original = { arazzo: '1.1.0', nested: { a: [1] } };
-    const copy = cloneArazzoDocument(original);
-    expect(copy).toEqual(original);
-    expect(copy.nested).not.toBe(original.nested);
   });
 });

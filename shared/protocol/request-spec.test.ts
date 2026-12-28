@@ -8,8 +8,6 @@ import {
   buildProxyFormFields,
   type CredentialHost,
   collectEnabledHeaders,
-  collectEnabledRowPairs,
-  collectEnabledRows,
   collectQueryPairs,
   DEFERRED_SECRET,
   isSendableRow,
@@ -56,18 +54,6 @@ describe('rows', () => {
     expect(isSendableRow({ enabled: false, key: 'a' })).toBe(false);
     expect(isSendableRow({ enabled: true, key: '' })).toBe(false);
     expect(isSendableRow({ key: 'a' })).toBe(false);
-  });
-
-  it('collects sendable rows through the host value hook', () => {
-    expect(
-      collectEnabledRows(
-        [
-          { key: 'a', value: '1', enabled: true },
-          { key: 'b', value: '2', enabled: false },
-        ],
-        (r) => `<${r.value}>`
-      )
-    ).toEqual({ a: '<1>' });
   });
 });
 
@@ -245,18 +231,6 @@ describe('buildAuthCredential', () => {
 
 describe('request-spec edge cases', () => {
   const kv = (key: string, value: string, enabled = true) => ({ key, value, enabled });
-
-  it('collectEnabledRowPairs keeps repeated keys in order and skips unsendable rows', () => {
-    expect(
-      collectEnabledRowPairs(
-        [kv('a', '1'), kv('b', 'x', false), kv('', 'blank'), kv('a', '2')],
-        (r) => r.value
-      )
-    ).toEqual([
-      ['a', '1'],
-      ['a', '2'],
-    ]);
-  });
 
   it('collectEnabledHeaders: an empty repeated value neither adds a joiner nor erases the prior one', () => {
     expect(

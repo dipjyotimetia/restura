@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
 import {
   createMskIamTokenProvider,
   generateMskIamToken,
   MSK_IAM_TOKEN_TTL_SECONDS,
   MSK_IAM_USER_AGENT,
-} from '../handlers/kafka/sasl-msk-iam';
+} from '@shared/protocol/kafka-sasl-token';
+import { describe, expect, it, vi } from 'vitest';
 
 const FIXED_NOW = Date.UTC(2026, 9, 18, 12, 0, 0); // 2026-10-18T12:00:00Z
 const CREDS = {

@@ -24,7 +24,6 @@ export const STORAGE_IPC = {
     unwatch: 'collection:unwatch',
     selectDirectory: 'collection:select-directory',
     openInExplorer: 'collection:open-in-explorer',
-    getFileInfo: 'collection:get-file-info',
     saveBrunoDirectory: 'collection:save-bruno-directory',
     inspectExportTarget: 'collection:inspect-export-target',
     // Folder sync (ADR 0047, phase 1)

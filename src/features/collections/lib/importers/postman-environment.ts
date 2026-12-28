@@ -168,11 +168,3 @@ function mapVariableFile(
     options
   );
 }
-
-/** {@link importPostmanEnvironmentDetailed} without the warnings. */
-export function importPostmanEnvironment(
-  data: unknown,
-  options: EnvironmentImportOptions = {}
-): Environment {
-  return importPostmanEnvironmentDetailed(data, options).environment;
-}

@@ -77,4 +77,3 @@ export const McpSetRootsSchema = z.object({
 
 export type McpClientResponse = z.infer<typeof McpClientResponseSchema>;
 export type McpRoot = z.infer<typeof McpRootSchema>;
-export type McpSetRootsConfig = z.infer<typeof McpSetRootsSchema>;

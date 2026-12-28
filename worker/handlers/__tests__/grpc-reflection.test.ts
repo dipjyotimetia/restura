@@ -2,12 +2,12 @@
 
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGrpcReflectionHandler, grpcReflection } from '../grpc-reflection';
+import { createGrpcReflectionHandler } from '../grpc-reflection';
 import { endlessChunkedBody, MAX_PULLS_FOR_10MB_CAP } from './chunked-body';
 import { connectStreamResponse } from './connect-stream';
 
 const app = new Hono<{ Bindings: { ENVIRONMENT?: string } }>();
-app.post('/grpc/reflection', grpcReflection);
+app.post('/grpc/reflection', createGrpcReflectionHandler());
 
 function makeRequest(body: unknown, env: Record<string, string> = {}) {
   return app.request(

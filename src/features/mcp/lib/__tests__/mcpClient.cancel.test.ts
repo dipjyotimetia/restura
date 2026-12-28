@@ -14,7 +14,8 @@ vi.mock('@/lib/shared/platform', async (importOriginal) => {
   };
 });
 
-import { MCP_CANCEL_REASON, McpClient } from '../mcpClient';
+import { McpClient } from '../mcpClient';
+import { MCP_CANCEL_REASON } from '../mcpWebSession';
 
 function makeClient(): McpClient {
   return new McpClient({

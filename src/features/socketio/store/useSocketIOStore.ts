@@ -26,7 +26,6 @@ import {
 import { type ConsoleFrame, type FrameDirection, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
-import { filterSocketIOEvents } from '../lib/eventFilter';
 import {
   DEFAULT_ACK_TIMEOUT_MS,
   migrateConnectionOptions,
@@ -171,7 +170,6 @@ interface SocketIOState {
 
   // Computed
   getActiveConnection: () => SocketIOConnection | null;
-  getFilteredEvents: (connectionId: string) => SocketIOEvent[];
 }
 
 const DEFAULT_RECONNECT_ATTEMPTS = 5;
@@ -500,13 +498,6 @@ export const useSocketIOStore = create<SocketIOState>()(
       getActiveConnection: () => {
         const { connections, activeConnectionId } = get();
         return activeConnectionId ? (connections[activeConnectionId] ?? null) : null;
-      },
-
-      getFilteredEvents: (connectionId) => {
-        const { connections, eventFilter, searchQuery } = get();
-        const c = connections[connectionId];
-        if (!c) return [];
-        return filterSocketIOEvents(c.events, eventFilter, searchQuery);
       },
     }),
     createPersistedStore<SocketIOState>({

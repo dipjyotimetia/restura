@@ -1,10 +1,10 @@
-import { applyStructuredChoices, type StructuredChoice } from '@shared/git-merge';
 import type {
   GitConflictResolution,
   GitMergeConflictDetail,
   GitMergeConflictSummary,
 } from '@shared/git-types';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
+import { applyStructuredChoices, type StructuredChoice } from '@shared/sync/structured-merge';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { gitConflictLabel } from '@/components/shared/gitConflictLabel';

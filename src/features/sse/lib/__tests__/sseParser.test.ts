@@ -1,11 +1,15 @@
+import {
+  type ParsedSseEvent,
+  parseSseStream,
+  SseStreamReader,
+} from '@shared/protocol/sse-stream-reader';
 import { describe, expect, it } from 'vitest';
-import { type ParsedSseEvent, parseSseStream, SseParser } from '../sseParser';
 
 function feedAll(input: string): ParsedSseEvent[] {
   return parseSseStream(input);
 }
 
-describe('SseParser', () => {
+describe('SseStreamReader', () => {
   it('parses a single basic event', () => {
     const events = feedAll('data: hello\n\n');
     expect(events).toEqual([{ event: 'message', data: 'hello' }]);
@@ -60,7 +64,7 @@ describe('SseParser', () => {
   });
 
   it('handles streaming chunks split mid-line', () => {
-    const parser = new SseParser();
+    const parser = new SseStreamReader();
     const out: ParsedSseEvent[] = [];
     parser.feed('data: par', (e) => out.push(e));
     expect(out).toEqual([]);
@@ -69,7 +73,7 @@ describe('SseParser', () => {
   });
 
   it('handles streaming chunks split mid-event', () => {
-    const parser = new SseParser();
+    const parser = new SseStreamReader();
     const out: ParsedSseEvent[] = [];
     parser.feed('data: a\nda', (e) => out.push(e));
     expect(out).toEqual([]);
@@ -95,20 +99,20 @@ describe('SseParser', () => {
   });
 });
 
-describe('SseParser stream state (#848)', () => {
+describe('SseStreamReader stream state (#848)', () => {
   it('carries an id from a data-less heartbeat onto the next event', () => {
     const events = feedAll('id: 1\ndata: a\n\nid: 2\n\ndata: b\n\n');
     expect(events.map((e) => e.lastEventId)).toEqual(['1', '2']);
   });
 
   it('exposes the id of a trailing heartbeat for reconnect', () => {
-    const p = new SseParser();
+    const p = new SseStreamReader();
     p.feed('id: 1\ndata: a\n\nid: 9\n\n', () => {});
     expect(p.getLastEventId()).toBe('9');
   });
 
   it('reports an empty-id reset as ""', () => {
-    const p = new SseParser();
+    const p = new SseStreamReader();
     const events: ParsedSseEvent[] = [];
     p.feed('id: 1\ndata: a\n\nid:\ndata: b\n\n', (e) => events.push(e));
     expect(events[1]?.lastEventId).toBe('');
@@ -116,7 +120,7 @@ describe('SseParser stream state (#848)', () => {
   });
 
   it('exposes the latest valid retry and resets with the stream', () => {
-    const p = new SseParser();
+    const p = new SseStreamReader();
     p.feed('retry: 3000\n\nretry: nope\n\n', () => {});
     expect(p.getReconnectionTime()).toBe(3000);
     p.reset();

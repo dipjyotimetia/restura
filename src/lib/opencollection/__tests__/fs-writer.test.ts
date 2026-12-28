@@ -3,12 +3,15 @@ import { access, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { updateItem } from '@shared/collections/tree-edit';
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  loadCollectionFromDir,
+  loadCollectionFromFile,
+} from '@shared/opencollection/node/fs-reader';
+import { saveCollectionToDir, saveCollectionToFile } from '@shared/opencollection/node/fs-writer';
+import type { OpenCollection } from '@shared/opencollection/schemas';
+import { ocToInternal } from '@shared/opencollection/to-internal';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { internalToOC } from '../from-internal';
-import { loadCollectionFromDir, loadCollectionFromFile } from '../fs-reader';
-import { saveCollectionToDir, saveCollectionToFile } from '../fs-writer';
-import type { OpenCollection } from '../schemas';
-import { ocToInternal } from '../to-internal';
 
 const httpItem = (name: string, extra: Record<string, unknown> = {}) => ({
   info: { type: 'http' as const, name, ...extra },
@@ -402,7 +405,7 @@ describe('fs-writer', () => {
       { opencollection: '1.0.0', info: { name: 'Legacy' }, items: [httpItem('Kept')] },
       tmp
     );
-    const { serializeOpenCollectionYAML } = await import('../serializer');
+    const { serializeOpenCollectionYAML } = await import('@shared/opencollection/serializer');
     // Old layouts slugged a request named "OpenCollection" to these paths.
     await writeFile(
       join(tmp, 'opencollection.yaml'),

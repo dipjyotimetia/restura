@@ -18,7 +18,7 @@ import { isRecord } from '../object-keys';
 import type { McpToolDescriptor } from '../types/streaming';
 import { checkToolExtras, probeServerErrors } from './mcp-conformance-bench';
 import { computeMcpEraDiff, type McpEraDiff } from './mcp-conformance-report';
-import { runSamples, snapshotTool, synthesizeSample } from './mcp-conformance-samples';
+import { runSamples, snapshotTool } from './mcp-conformance-samples';
 import {
   clipText,
   errCode,
@@ -453,7 +453,7 @@ function checkPrompts(raw: unknown[], add: Add): McpDescriptorSnapshot[] {
   return out;
 }
 
-export { summarizeFindings, synthesizeSample };
+export { summarizeFindings };
 
 // ---------- per-era run ----------
 

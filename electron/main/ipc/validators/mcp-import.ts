@@ -18,6 +18,3 @@ export const McpImportCommitSchema = z
     keys: z.array(SelectionKey).min(1).max(200),
   })
   .strict();
-
-export type McpImportScanInput = z.infer<typeof McpImportScanSchema>;
-export type McpImportCommitInput = z.infer<typeof McpImportCommitSchema>;

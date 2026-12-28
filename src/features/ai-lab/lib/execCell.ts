@@ -11,8 +11,7 @@ import type { ExtractedRequest } from '@shared/ai-lab/requestExtractor';
 import { v4 as uuidv4 } from 'uuid';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import type { KeyValue } from '@/types/common';
-import type { BodyType, HttpRequest } from '@/types/http';
+import type { BodyType, HttpRequest, KeyValue } from '@/types';
 
 export type { ExecResult };
 

@@ -18,36 +18,6 @@ export function createDiagnostics(
   }));
 }
 
-export function setupDiagnostics(
-  monaco: typeof Monaco,
-  model: Monaco.editor.ITextModel,
-  getSchema: () => GraphQLSchema | null
-): Monaco.IDisposable {
-  const owner = 'graphql-diagnostics';
-
-  updateDiagnostics();
-
-  // Update on content change
-  const disposable = model.onDidChangeContent(() => {
-    updateDiagnostics();
-  });
-
-  function updateDiagnostics() {
-    const query = model.getValue();
-    const schema = getSchema();
-    const result = validateQuery(query, schema);
-    const markers = createDiagnostics(result.errors, model);
-    monaco.editor.setModelMarkers(model, owner, markers);
-  }
-
-  return {
-    dispose: () => {
-      disposable.dispose();
-      monaco.editor.setModelMarkers(model, owner, []);
-    },
-  };
-}
-
 // Debounced diagnostics setup for better performance
 export function setupDebouncedDiagnostics(
   monaco: typeof Monaco,

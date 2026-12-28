@@ -1,10 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import FeatureSettingsDrawer from '@/features/settings/SettingsDrawer';
+import SettingsDrawer from '@/features/settings/SettingsDrawer';
 import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import SettingsDrawer from '../SettingsDrawer';
 
 // next-themes hook — return a stable theme without trying to read CSS or storage.
 vi.mock('next-themes', () => ({
@@ -35,10 +34,6 @@ describe('SettingsDrawer', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.mocked(isElectron).mockReturnValue(false);
-  });
-
-  it('keeps the shared import as a compatibility wrapper for the feature-owned drawer', () => {
-    expect(SettingsDrawer).toBe(FeatureSettingsDrawer);
   });
 
   it('lands on the General section by default', () => {

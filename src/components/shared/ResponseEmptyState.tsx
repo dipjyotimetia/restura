@@ -1,18 +1,15 @@
-import type { ReactNode } from 'react';
 import { formatCancelElapsed } from '@/components/shared/responsePaneState';
 import { Floater } from '@/components/ui/spatial';
 
 export interface ResponseEmptyStateProps {
   message: string;
-  /** What the user can do about it, e.g. a button. */
-  action?: ReactNode;
 }
 
 /**
  * Centered idle-state panel shared by the protocol response viewers
  * (HTTP ResponseViewer, GrpcResponsePanel) so they stay visually identical.
  */
-export function ResponseEmptyState({ message, action }: ResponseEmptyStateProps) {
+export function ResponseEmptyState({ message }: ResponseEmptyStateProps) {
   return (
     <Floater
       radius="panel"
@@ -20,7 +17,6 @@ export function ResponseEmptyState({ message, action }: ResponseEmptyStateProps)
       className="h-full flex flex-col items-center justify-center gap-3 px-6 text-center relative z-20"
     >
       <p className="text-sp-13 text-sp-muted">{message}</p>
-      {action}
     </Floater>
   );
 }
@@ -38,8 +34,6 @@ export function CancelledResponseState({ elapsedMs }: { elapsedMs: number }) {
     </div>
   );
 }
-
-export default ResponseEmptyState;
 
 /** Why a response has no body, by status and method — instead of one flat line. */
 export function emptyBodyReason(status: number, method?: string): string {

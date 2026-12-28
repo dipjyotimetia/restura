@@ -52,7 +52,7 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), h.toast),
 }));
 
-import { ChatPanel } from '../ChatPanel';
+import ChatPanel from '../ChatPanel';
 
 const KEY_ID = '00000000-0000-4000-8000-000000000001';
 

@@ -18,6 +18,7 @@
 import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { escapeRegExp } from '@shared/text/escape-reg-exp';
 import { toast } from 'sonner';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
@@ -30,7 +31,6 @@ import {
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
 import { expiringLogin } from '@/lib/shared/connectLogin';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import type { AuthConfig, HttpRequest } from '@/types';

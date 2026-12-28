@@ -7,7 +7,7 @@ export interface KbdProps extends ComponentProps<'kbd'> {
 
 /**
  * Spatial Depth keyboard chip — the one Kbd component. Renders a semantic
- * `<kbd>`; `src/components/ui/kbd.tsx` re-exports this for older importers.
+ * `<kbd>`.
  */
 export const Kbd = ({ className, size = 'sm', children, ...props }: KbdProps) => {
   return (

@@ -3,7 +3,7 @@ import { Check, Copy, RotateCcw } from 'lucide-react';
 import { memo, useDeferredValue, useEffect, useState } from 'react';
 import MarkdownPreview from '@/components/shared/MarkdownPreview';
 import type { ChatMessage } from '@/features/ai/store';
-import { cn } from '@/lib/shared';
+import { cn } from '@/lib/shared/utils';
 
 interface Props {
   message: ChatMessage;

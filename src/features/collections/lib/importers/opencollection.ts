@@ -1,5 +1,3 @@
-import { kvListToInternal } from '@shared/opencollection/key-value';
-import { v4 as uuid } from 'uuid';
 import {
   assertBoundedDocument,
   getAndResetUnrecognizedBodyCount,
@@ -9,8 +7,10 @@ import {
   ocToInternal,
   ocVariableToKeyValue,
   openCollectionSchema,
-} from '@/lib/opencollection';
-import { formatZodIssues } from '@/lib/shared/validations';
+} from '@shared/opencollection';
+import { kvListToInternal } from '@shared/opencollection/key-value';
+import { formatZodIssues } from '@shared/schemas/app';
+import { v4 as uuid } from 'uuid';
 import type { Collection, CollectionItem, Environment, KeyValue } from '@/types';
 import { withoutEnvironmentParentCycles } from './environmentTree';
 import { applyFolderHeaders } from './inheritedHeaders';

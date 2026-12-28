@@ -1,3 +1,9 @@
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
 import type {
   Collection,
@@ -10,9 +16,6 @@ import type {
   SseRequest,
 } from '@/types';
 import { requestOf } from '../../../../tests/helpers/requestOf';
-import { internalToOC } from '../from-internal';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { ocToInternal } from '../to-internal';
 
 /**
  * Regression tests for the OpenCollection export/import audit (2026-06-16).

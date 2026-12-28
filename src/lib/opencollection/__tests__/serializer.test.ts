@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
 import { describe, expect, it } from 'vitest';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
 
 const FIXTURES = 'tests/fixtures/opencollection';
 

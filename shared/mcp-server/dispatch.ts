@@ -117,8 +117,6 @@ export const TOOLS = {
   } satisfies McpToolDefinition<z.infer<typeof ListEnvironmentsInputSchema>>,
 } as const;
 
-export type ToolName = keyof typeof TOOLS;
-
 // ---------------------------------------------------------------------------
 // Result shape — `ok: true | false` + Zod-validated payloads
 // ---------------------------------------------------------------------------

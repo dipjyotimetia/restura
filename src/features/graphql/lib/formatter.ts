@@ -1,4 +1,4 @@
-import { parse, print, stripIgnoredCharacters } from 'graphql';
+import { parse, print } from 'graphql';
 
 /** True when the document holds a `#` comment (a `#` inside a string doesn't count). */
 export function hasComments(query: string): boolean {
@@ -37,33 +37,5 @@ export function formatQuery(query: string): string {
   } catch {
     // If parsing fails, return original query
     return query;
-  }
-}
-
-// Minify a GraphQL query (remove whitespace)
-export function minifyQuery(query: string): string {
-  if (!query.trim()) {
-    return query;
-  }
-
-  try {
-    // Strings keep their own whitespace and commas: collapsing the printed text
-    // with a regex would change what they say.
-    return stripIgnoredCharacters(print(parse(query)));
-  } catch {
-    return query;
-  }
-}
-
-export function isValidSyntax(query: string): boolean {
-  if (!query.trim()) {
-    return true;
-  }
-
-  try {
-    parse(query);
-    return true;
-  } catch {
-    return false;
   }
 }

@@ -5,7 +5,6 @@ export interface TextFieldProps extends Omit<React.InputHTMLAttributes<HTMLInput
   mono?: boolean;
   size?: 'sm' | 'md';
   leadingIcon?: React.ReactNode;
-  trailingIcon?: React.ReactNode;
   ref?: React.Ref<HTMLInputElement>;
 }
 
@@ -13,7 +12,6 @@ export function TextField({
   mono,
   size = 'md',
   leadingIcon,
-  trailingIcon,
   className,
   ref,
   ...props
@@ -36,7 +34,6 @@ export function TextField({
         )}
         {...props}
       />
-      {trailingIcon && <span className="text-sp-dim shrink-0">{trailingIcon}</span>}
     </div>
   );
 }

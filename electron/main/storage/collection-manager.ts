@@ -681,23 +681,6 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
   );
 
   registerFolderSyncIPC();
-
-  // Get file info for conflict detection
-  ipcMain.handle(
-    IPC.collection.getFileInfo,
-    createValidatedHandler(IPC.collection.getFileInfo, FilePathSchema, async (filePath: string) => {
-      if (!isPathWithinRegisteredCollection(filePath)) {
-        return { exists: false, error: 'Access denied' };
-      }
-      const stat = await statOrNull(filePath);
-      if (!stat) return { exists: false };
-      return {
-        exists: true,
-        lastModified: stat.mtimeMs,
-        size: stat.size,
-      };
-    })
-  );
 }
 
 /**

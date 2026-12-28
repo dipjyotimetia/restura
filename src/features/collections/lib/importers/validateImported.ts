@@ -1,4 +1,4 @@
-import { collectionSchema } from '@/lib/shared/validations';
+import { collectionSchema } from '@shared/schemas/app';
 import type { Collection } from '@/types';
 
 /**

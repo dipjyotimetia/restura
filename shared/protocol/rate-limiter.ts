@@ -75,36 +75,6 @@ function djb2Hash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-/**
- * Binding-backed limiter. Free, sub-ms, colo-distributed. Bucket key is the
- * composite from `buildBucketKey`. `shadow: true` calls the binding but never
- * blocks — used to validate counts against the legacy isolate limiter before
- * flipping production.
- */
-export function createBindingRateLimiter(
-  binding: RateLimitBinding,
-  opts: { shadow?: boolean } = {}
-) {
-  async function middleware(c: Context, next: Next): Promise<Response | void> {
-    const key = buildBucketKey(c);
-    const result = await binding.limit({ key });
-    if (!result.success) {
-      if (opts.shadow) {
-        // Single-line JSON for `wrangler tail` correlation. No bucket key:
-        // it carries the client address and the Access subject, which stay
-        // out of logs.
-        console.log(JSON.stringify({ kind: 'ratelimit.shadow-deny', ts: Date.now() }));
-        return next();
-      }
-      return c.json({ error: 'Rate limit exceeded. Maximum 100 requests per minute.' }, 429, {
-        'Retry-After': '60',
-      });
-    }
-    return next();
-  }
-  return { middleware };
-}
-
 // Per-isolate sliding window. Good enough for burst protection; for cross-datacenter
 // enforcement provision a Cloudflare Rate Limiting namespace instead.
 export function createIsolateRateLimiter(

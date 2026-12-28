@@ -240,8 +240,7 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: b
       void startDownload();
     }
     // If the window is backgrounded the user won't see the in-app banner, so
-    // also fire a native OS notification (wires the previously-dead
-    // notification:updateAvailable path).
+    // also fire a native OS notification.
     const focused = BrowserWindowCtor.getAllWindows().some(
       (w) => !w.isDestroyed() && w.isFocused()
     );
@@ -329,8 +328,6 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: b
 }
 
 export function registerAutoUpdaterIPC(isDev: boolean): void {
-  // Legacy single-shot check (kept for backwards compatibility; superseded by
-  // IPC.updater.check which shares the same response shape).
   const handleCheck = async (): Promise<UpdateCheckResponse> => {
     if (process.env.RESTURA_DISABLE_AUTO_UPDATE === 'true') {
       return { updateAvailable: false, message: 'Updates disabled by RESTURA_DISABLE_AUTO_UPDATE' };
@@ -367,11 +364,6 @@ export function registerAutoUpdaterIPC(isDev: boolean): void {
   // Wrapped in createValidatedHandler — input is empty but the wrapper still
   // enforces assertTrustedSender, keeping the "every channel routes through
   // one validator" invariant grep-auditable.
-  ipcMain.handle(
-    IPC.app.checkForUpdates,
-    createValidatedHandler(IPC.app.checkForUpdates, NoInputSchema, handleCheck)
-  );
-
   ipcMain.handle(
     IPC.updater.check,
     createValidatedHandler(IPC.updater.check, NoInputSchema, handleCheck)

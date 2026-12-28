@@ -8,8 +8,7 @@ import {
   redactBody,
   redactHeaders,
 } from '@shared/protocol/ai/redaction';
-import type { KeyValue } from '@/types/common';
-import type { HttpRequest, Response as HttpResponse } from '@/types/http';
+import type { HttpRequest, Response as HttpResponse, KeyValue } from '@/types';
 import type { DatasetCase } from '../types';
 
 /** A request paired with its (optional) captured response. */

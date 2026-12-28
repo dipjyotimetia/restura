@@ -1,8 +1,8 @@
+import { HELPERS } from '@shared/variables/dynamic';
 import type * as React from 'react';
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useVariableDetails, type VariableScope } from '@/hooks/useVariableStatus';
-import { HELPERS } from '@/lib/shared/dynamicVariables';
 import { variableSourceLabel } from '@/lib/shared/variableScopes';
 
 interface HoverState {

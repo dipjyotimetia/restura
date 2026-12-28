@@ -51,11 +51,6 @@ export function formatTime(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
-export function formatDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  return date.toLocaleString();
-}
-
 /**
  * Cut a string to `limit` characters, appending a marker with the count of
  * chars dropped. Shared by every store that bounds a persisted blob's size
@@ -83,18 +78,6 @@ export function keyValuePairsToRecord(
     if (it.enabled && it.key.trim()) out[it.key.trim()] = it.value;
   }
   return out;
-}
-
-export function debounce<T extends (...args: never[]) => unknown>(
-  func: T,
-  wait: number
-): (...args: Parameters<T>) => void {
-  let timeout: NodeJS.Timeout | null = null;
-
-  return (...args: Parameters<T>) => {
-    if (timeout) clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), wait);
-  };
 }
 
 export { generateTraceparent } from '@shared/runtime/trace-context';

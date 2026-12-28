@@ -38,10 +38,6 @@ export function findAncestorFolderVariables(
   return undefined;
 }
 
-export function buildActiveRequestValueMap(): Record<string, string> {
-  return buildActiveRequestVariableResolution().values;
-}
-
 /**
  * The store pass (`useEnvironmentStore.resolveVariables`) pinned to one
  * collection. Send paths capture the collection when the send starts and

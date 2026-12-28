@@ -1,7 +1,7 @@
+import { HELPERS } from '@shared/variables/dynamic';
 import { useCallback, useMemo } from 'react';
 import type { VariableStatus } from '@/components/ui/spatial';
 import { findAncestorFolderVariables } from '@/lib/shared/activeRequestScopes';
-import { HELPERS } from '@/lib/shared/dynamicVariables';
 import { parseScriptSetKeys } from '@/lib/shared/parseScriptSetKeys';
 import {
   buildKnownNames,

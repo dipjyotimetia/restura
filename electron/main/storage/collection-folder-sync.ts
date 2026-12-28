@@ -56,8 +56,6 @@ import {
 import { closeSnapshotStores, getBaseStore, getSavedStore } from './folder-sync-stores';
 import { sha256Hex } from './sync-base-store';
 
-export type { MergeExternalResult } from './folder-sync-merge';
-
 const log = createLogger('collections');
 
 export interface FolderSyncHost {

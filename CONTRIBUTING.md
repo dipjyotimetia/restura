@@ -133,7 +133,7 @@ restura/
 │   ├── components/
 │   │   ├── ui/          # Radix UI primitives (shadcn/ui patterns)
 │   │   ├── shared/      # Shared components
-│   │   └── providers/   # PlatformProvider, ThemeProvider
+│   │   └── providers/   # ThemeProvider, AccentProvider
 │   ├── routes/          # React Router route components
 │   └── lib/shared/      # Utilities, storage, platform detection
 ├── shared/              # Backend-agnostic protocol + capture cores

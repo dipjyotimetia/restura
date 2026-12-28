@@ -1,5 +1,5 @@
+import { migrateScriptPmToRs, migrateScriptRsToPm } from '@shared/scripts/script-migrations';
 import { describe, expect, it } from 'vitest';
-import { migrateScriptPmToRs, migrateScriptRsToPm } from '../scriptMigrations';
 
 describe('migrateScriptPmToRs', () => {
   it('rewrites every top-level pm.* namespace reference to rs.*', () => {

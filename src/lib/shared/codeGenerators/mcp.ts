@@ -98,5 +98,3 @@ export const mcpCodeGenerators = {
     generate: generateTypeScriptSdk,
   },
 };
-
-export type McpCodeGeneratorType = keyof typeof mcpCodeGenerators;

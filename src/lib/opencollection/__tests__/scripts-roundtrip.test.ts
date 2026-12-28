@@ -1,8 +1,11 @@
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { getAndResetUnrecognizedScripts, ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/types';
-import { internalToOC } from '../from-internal';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { getAndResetUnrecognizedScripts, ocToInternal } from '../to-internal';
 
 /**
  * Collection-level and folder-level pre-request / test scripts round-trip

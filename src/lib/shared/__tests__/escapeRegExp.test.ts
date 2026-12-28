@@ -1,5 +1,5 @@
+import { escapeRegExp } from '@shared/text/escape-reg-exp';
 import { describe, expect, it } from 'vitest';
-import { escapeRegExp } from '../escapeRegExp';
 
 describe('escapeRegExp', () => {
   it('escapes every regex metacharacter', () => {

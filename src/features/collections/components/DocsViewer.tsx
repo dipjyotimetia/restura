@@ -22,7 +22,7 @@ interface DocsViewerProps {
  * escaping, so no script execution is granted) and offers Markdown / HTML
  * export plus copy-to-clipboard.
  */
-export function DocsViewer({ collection, onClose }: DocsViewerProps) {
+function DocsViewer({ collection, onClose }: DocsViewerProps) {
   const model = useMemo(() => (collection ? buildDocModel(collection) : null), [collection]);
   const html = useMemo(() => (model ? docModelToHtml(model) : ''), [model]);
 

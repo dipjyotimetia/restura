@@ -18,7 +18,7 @@
   - MCP server results (section H).
 - **Persistence:**
   - Stores persist via Dexie (web) or encrypted electron-store (desktop), Zod-validated on rehydrate, with migrate-or-quarantine.
-  - No new `window.localStorage` writes outside `secure-storage.ts` / `encrypted-storage.ts`.
+  - No new `window.localStorage` writes outside `secure-storage.ts`.
   - Secret-detection regexes (`shared/protocol/secret-patterns.ts`, `shared/protocol/ai/redaction.ts`) run synchronously in main and must stay linear-time.
 - **Telemetry (ADR-0027):**
   - Errors only, sent only when enabled, redacted with `redactBody`.

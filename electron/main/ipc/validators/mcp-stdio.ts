@@ -77,8 +77,6 @@ const EnvValueSchema = z.union([
     .strict(),
 ]);
 
-export type McpStdioEnvValue = z.infer<typeof EnvValueSchema>;
-
 /**
  * `mcp:connect` payload for `transport: 'stdio'`. `.strict()` everywhere: a
  * renderer (or an imported collection travelling through it) cannot smuggle

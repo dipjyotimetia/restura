@@ -16,7 +16,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
-import type { CollectionItem } from '@/types/collection';
+import type { CollectionItem } from '@/types';
 import {
   type CapturedRequest,
   capturedRequestsToCases,

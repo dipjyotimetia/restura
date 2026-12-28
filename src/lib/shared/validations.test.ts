@@ -1,5 +1,5 @@
+import { collectionItemSchema } from '@shared/schemas/app';
 import { describe, expect, it } from 'vitest';
-import { collectionItemSchema } from './validations';
 
 /**
  * Regression coverage for the request `discriminatedUnion('type', …)` inside

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { assertBoundedDocument, openCollectionSchema } from '@shared/opencollection/schemas';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { assertBoundedDocument, openCollectionSchema } from '../schemas';
 
 const FIXTURES = 'tests/fixtures/opencollection';
 

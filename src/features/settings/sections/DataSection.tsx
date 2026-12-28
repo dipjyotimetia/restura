@@ -29,9 +29,8 @@ const UNENCRYPTED_BACKUP_WARNING =
   'This backup is not encrypted and can contain saved credentials such as tokens and passwords. Store it securely and do not share it.';
 
 export function DataSection() {
-  // autoPrune:false: this only warns when storage runs out; don't silently
-  // prune history just because the user opened the Data tab.
-  const { status, checkStorage } = useStorageMonitor({ autoPrune: false });
+  // Only warns when storage runs out: opening the Data tab never prunes history.
+  const { status, checkStorage } = useStorageMonitor();
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [overwrite, setOverwrite] = useState(false);

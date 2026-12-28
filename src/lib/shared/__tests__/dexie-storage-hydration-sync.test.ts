@@ -7,7 +7,6 @@ import {
   __resetDexieStorageStateForTests,
   createDexieStorage,
   freezePersistence,
-  registerPeerRehydrator,
   unfreezePersistence,
 } from '../dexie-storage';
 import { __resetKeyProviderForTests } from '../keyProvider';
@@ -20,6 +19,7 @@ import {
   getQuarantinedStores,
   STORAGE_PEER_CHANGED_EVENT,
 } from '../persistence/storageEvents';
+import { registerPeerRehydrator } from '../persistence/writeCoordination';
 
 vi.unmock('@/lib/shared/dexie-storage');
 

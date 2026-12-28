@@ -303,16 +303,6 @@ export function getTypeFields(schema: GraphQLSchema, typeName: string) {
   return type?.fields || [];
 }
 
-export function getInputTypeFields(schema: GraphQLSchema, typeName: string) {
-  const type = schema.types.find((t) => t.name === typeName);
-  return type?.inputFields || [];
-}
-
-export function getEnumValues(schema: GraphQLSchema, typeName: string) {
-  const type = schema.types.find((t) => t.name === typeName);
-  return type?.enumValues || [];
-}
-
 export function getTypeByName(schema: GraphQLSchema, name: string) {
   return schema.types.find((t) => t.name === name);
 }

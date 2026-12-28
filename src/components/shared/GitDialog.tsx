@@ -42,7 +42,12 @@ interface GitDialogProps {
  * Git collaboration for a registered file-backed collection. Git credentials
  * stay with system Git (SSH agent / credential manager), never in Restura.
  */
-export function GitDialog({ collectionName, directoryPath, open, onClose }: GitDialogProps) {
+export default function GitDialog({
+  collectionName,
+  directoryPath,
+  open,
+  onClose,
+}: GitDialogProps) {
   // Nulling the active directory on close is part of useGit's request lifecycle:
   // pending reads from this dialog session are invalidated before it can reopen.
   const activeDirectoryPath = open ? directoryPath : null;
@@ -584,5 +589,3 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     </Dialog>
   );
 }
-
-export default GitDialog;

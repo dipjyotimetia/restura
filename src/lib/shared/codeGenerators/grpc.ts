@@ -71,5 +71,3 @@ export const grpcCodeGenerators = {
   grpcurl: { name: 'grpcurl', generate: generateGrpcurl },
   bufcurl: { name: 'buf curl', generate: generateBufCurl },
 };
-
-export type GrpcCodeGeneratorType = keyof typeof grpcCodeGenerators;

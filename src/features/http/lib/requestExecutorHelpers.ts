@@ -102,6 +102,5 @@ function withSkippedScripts(download: ResponseDownload, request: HttpRequest): R
 
 export {
   attachScriptOutcome,
-  type FailedSendScriptOutcome,
   scriptOutcomeOf,
 } from './requestScriptPhases';

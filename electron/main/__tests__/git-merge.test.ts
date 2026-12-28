@@ -10,10 +10,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { applyStructuredChoices } from '@shared/git-merge';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
+import { applyStructuredChoices } from '@shared/sync/structured-merge';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { gitCommit, setGitDirectoryAllowlist } from '../handlers/git-handler';
+import { gitCommit } from '../handlers/git-handler';
 import {
   gitAbortMerge,
   gitCompleteMerge,
@@ -22,6 +22,7 @@ import {
   gitResolveMergeConflict,
   gitStartMerge,
 } from '../handlers/git-merge-handler';
+import { setGitDirectoryAllowlist } from '../handlers/git-runtime';
 
 let gitAvailable = true;
 try {

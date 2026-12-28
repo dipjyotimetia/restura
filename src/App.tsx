@@ -3,7 +3,6 @@ import { type CSSProperties, useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AccentProvider } from '@/components/providers/AccentProvider';
-import { PlatformProvider } from '@/components/providers/PlatformProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import AriaLiveAnnouncerProvider from '@/components/shared/AriaLiveAnnouncer';
 import { BugReportHost } from '@/components/shared/BugReportHost';
@@ -198,29 +197,27 @@ export default function App() {
           <MotionProvider>
             <AccentProvider>
               <AriaLiveAnnouncerProvider>
-                <PlatformProvider>
-                  <StorageKeyUnavailableNotice />
-                  <SavedDataNotice />
-                  <CaptureImportListener />
-                  <SyncBootstrap />
-                  {isElectronEnvironment() && <McpControlBridge />}
-                  <DeepLinkCoordinator />
-                  <BugReportHost />
-                  {/* Banners share one viewport-height column with the app so
-                    they take layout space instead of overflowing the page. */}
-                  <AppFrame
-                    banners={
-                      isElectronEnvironment() ? (
-                        <>
-                          <UpdateNotification />
-                          <KeychainStatusBanner />
-                        </>
-                      ) : null
-                    }
-                  >
-                    <RouterProvider router={router} />
-                  </AppFrame>
-                </PlatformProvider>
+                <StorageKeyUnavailableNotice />
+                <SavedDataNotice />
+                <CaptureImportListener />
+                <SyncBootstrap />
+                {isElectronEnvironment() && <McpControlBridge />}
+                <DeepLinkCoordinator />
+                <BugReportHost />
+                {/* Banners share one viewport-height column with the app so
+                  they take layout space instead of overflowing the page. */}
+                <AppFrame
+                  banners={
+                    isElectronEnvironment() ? (
+                      <>
+                        <UpdateNotification />
+                        <KeychainStatusBanner />
+                      </>
+                    ) : null
+                  }
+                >
+                  <RouterProvider router={router} />
+                </AppFrame>
               </AriaLiveAnnouncerProvider>
             </AccentProvider>
           </MotionProvider>

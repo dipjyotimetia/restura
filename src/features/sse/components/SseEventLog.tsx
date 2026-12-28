@@ -75,7 +75,7 @@ const SseEventRow = memo(function SseEventRow({
 });
 
 /** The events of a stream, in the log every streaming client shares. */
-export function SseEventLog({
+function SseEventLog({
   log,
   total,
   searchQuery,

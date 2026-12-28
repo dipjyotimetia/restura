@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { summarizeWarnings } from '@/features/collections/lib/importers/types';
+import { describeImportWarning } from '@/features/collections/lib/importers/types';
 import ImportDialog from '../ImportDialog';
 import { ImportStatusBanner } from '../ImportStatusBanner';
 import { DIRECTORY_DROP_MESSAGE, folderPickWarnings, isDirectoryDrop } from '../import-dialog-data';
@@ -28,7 +28,7 @@ describe('Postman v3 import review', () => {
         'Security downgrade in "Login": TLS certificate verification is off (strictSSL)'
       )
     ).toBeInTheDocument();
-    expect(summarizeWarnings([warning])[0]?.sample).toContain('Security downgrade');
+    expect(describeImportWarning(warning)).toContain('Security downgrade');
   });
 
   it('warns when a picked folder has requests but no .resources folders', () => {

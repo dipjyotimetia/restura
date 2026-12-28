@@ -1,5 +1,9 @@
+import {
+  buildOAuth1Header,
+  hmacSha1Base64,
+  hmacSha256Base64,
+} from '@shared/protocol/oauth1-signer';
 import { describe, expect, it } from 'vitest';
-import { buildOAuth1Header, hmacSha1Base64, hmacSha256Base64 } from '../oauth1Signer';
 
 describe('hmacSha1Base64 / hmacSha256Base64', () => {
   // Test vectors from RFC 2202 §3 and RFC 4231 — let us verify the pure-JS

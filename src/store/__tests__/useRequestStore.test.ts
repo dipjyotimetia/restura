@@ -52,6 +52,8 @@ const makeResponse = (requestId: string): ApiResponse => ({
   timestamp: Date.now(),
 });
 
+const activeId = () => useRequestStore.getState().activeTabId!;
+
 describe('useRequestStore — tabs', () => {
   beforeEach(() => {
     monacoLifecycleMocks.disposeRetainedMonacoModelsForOwner.mockReset();
@@ -255,22 +257,22 @@ describe('useRequestStore — tabs', () => {
     });
   });
 
-  describe('setCurrentResponse / setScriptResult', () => {
-    it('sets response on the active tab only', () => {
+  describe('setCurrentResponseForTab / setScriptResult', () => {
+    it('sets response on the given tab only', () => {
       const a = useRequestStore.getState().openTab(makeHttp());
       const b = useRequestStore.getState().openTab(makeGrpc());
       const responseB = makeResponse('whatever');
-      useRequestStore.getState().setCurrentResponse(responseB);
+      useRequestStore.getState().setCurrentResponseForTab(activeId(), responseB);
       const tabA = useRequestStore.getState().tabs.find((t) => t.id === a)!;
       const tabB = useRequestStore.getState().tabs.find((t) => t.id === b)!;
       expect(tabA.response).toBeUndefined();
       expect(tabB.response).toEqual(responseB);
     });
 
-    it('clears the active tab response when set to null', () => {
+    it('clears the tab response when set to null', () => {
       useRequestStore.getState().openTab(makeHttp());
-      useRequestStore.getState().setCurrentResponse(makeResponse('x'));
-      useRequestStore.getState().setCurrentResponse(null);
+      useRequestStore.getState().setCurrentResponseForTab(activeId(), makeResponse('x'));
+      useRequestStore.getState().setCurrentResponseForTab(activeId(), null);
       expect(useRequestStore.getState().getActiveTab()!.response).toBeNull();
     });
 
@@ -662,56 +664,47 @@ describe('useRequestStore — tabs', () => {
     });
   });
 
-  describe('setStreamingEvents / clearStreamingEvents', () => {
+  describe('setStreamingEventsForTab / clearStreamingEventsForTab', () => {
     async function* emptyEvents(): AsyncIterable<{ type: 'sse'; payload: { data: string } }> {
       yield { type: 'sse', payload: { data: 'a' } };
     }
 
-    it('attaches the iterable to the active tab and clears the buffered response', () => {
+    it('attaches the iterable to the tab and clears the buffered response', () => {
       useRequestStore.getState().openTab(makeHttp());
-      useRequestStore.getState().setCurrentResponse(makeResponse('whatever'));
+      useRequestStore.getState().setCurrentResponseForTab(activeId(), makeResponse('whatever'));
       const events = emptyEvents();
-      useRequestStore.getState().setStreamingEvents(events);
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), events);
       const tab = useRequestStore.getState().getActiveTab()!;
       expect(tab.streamingEvents).toBe(events);
       // Buffered response is cleared so ResponseViewer dispatches unambiguously
       expect(tab.response).toBeNull();
     });
 
-    it('only sets streamingEvents on the active tab', () => {
+    it('only sets streamingEvents on the given tab', () => {
       const a = useRequestStore.getState().openTab(makeHttp());
       const b = useRequestStore.getState().openTab(makeGrpc());
       const events = emptyEvents();
-      useRequestStore.getState().setStreamingEvents(events);
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), events);
       const tabA = useRequestStore.getState().tabs.find((t) => t.id === a)!;
       const tabB = useRequestStore.getState().tabs.find((t) => t.id === b)!;
       expect(tabA.streamingEvents).toBeUndefined();
       expect(tabB.streamingEvents).toBe(events);
     });
 
-    it('clearStreamingEvents removes the field from the active tab', () => {
+    it('clearStreamingEventsForTab removes the field from the tab', () => {
       useRequestStore.getState().openTab(makeHttp());
-      useRequestStore.getState().setStreamingEvents(emptyEvents());
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), emptyEvents());
       expect(useRequestStore.getState().getActiveTab()!.streamingEvents).toBeDefined();
-      useRequestStore.getState().clearStreamingEvents();
+      useRequestStore.getState().clearStreamingEventsForTab(activeId());
       expect(useRequestStore.getState().getActiveTab()!.streamingEvents).toBeUndefined();
-    });
-
-    it('clearStreamingEvents is a no-op when no streaming is in flight', () => {
-      useRequestStore.getState().openTab(makeHttp());
-      const before = useRequestStore.getState().getActiveTab()!;
-      useRequestStore.getState().clearStreamingEvents();
-      const after = useRequestStore.getState().getActiveTab()!;
-      // No structural change — the same tab object reference is preserved
-      expect(after).toBe(before);
     });
 
     it('replacing streamingEvents on a subsequent call drops the prior iterable', () => {
       useRequestStore.getState().openTab(makeHttp());
       const first = emptyEvents();
-      useRequestStore.getState().setStreamingEvents(first);
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), first);
       const second = emptyEvents();
-      useRequestStore.getState().setStreamingEvents(second);
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), second);
       expect(useRequestStore.getState().getActiveTab()!.streamingEvents).toBe(second);
       expect(useRequestStore.getState().getActiveTab()!.streamingEvents).not.toBe(first);
     });
@@ -767,7 +760,7 @@ describe('useRequestStore — tabs', () => {
       // We verify that after stripping, the tabs array can be JSON-serialized
       // without losing any other state.
       useRequestStore.getState().openTab(makeHttp({ url: 'https://example.com' }));
-      useRequestStore.getState().setStreamingEvents(emptyEvents());
+      useRequestStore.getState().setStreamingEventsForTab(activeId(), emptyEvents());
       const stripped = useRequestStore
         .getState()
         .tabs.map(({ streamingEvents: _drop, ...rest }) => rest);

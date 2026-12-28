@@ -1,3 +1,5 @@
+import { listServices, registryFromProtoText } from '@shared/protocol/grpc-registry';
+import { MAX_GRPC_METADATA_BYTES } from '@shared/protocol/header-policy';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthConfig, GrpcRequest } from '@/types';
 import { GrpcStatusCode } from '@/types';
@@ -13,16 +15,9 @@ import {
 import {
   buildGrpcPath,
   createErrorResponse,
-  createSuccessResponse,
-  formatGrpcStatus,
   GrpcClientError,
-  getMethodTypeDescription,
-  getSuggestedAction,
-  isGrpcError,
-  MAX_GRPC_METADATA_BYTES,
   makeElectronGrpcRequest,
   makeProxyGrpcRequest,
-  parseProtoFile,
   prepareGrpcRequest,
   relayErrorStatus,
 } from '../grpcClient';
@@ -42,6 +37,8 @@ const UNSUPPORTED_AUTHS: AuthConfig[] = [
   { type: 'oauth1', oauth1: { consumerKey: 'ck', consumerSecret: 'cs' } } as AuthConfig,
   { type: 'ntlm', ntlm: { username: 'u', password: 'p' } } as AuthConfig,
 ];
+
+const servicesOf = (proto: string) => listServices(registryFromProtoText(proto, 'schema.proto'));
 
 describe('grpcClient', () => {
   describe('WSSE as gRPC metadata (#1098)', () => {
@@ -372,13 +369,7 @@ describe('grpcClient', () => {
     });
   });
 
-  describe('parseProtoFile', () => {
-    it('lists top-level messages for the default and custom .proto file names', () => {
-      const proto = 'syntax = "proto3"; package p.v1; message Foo { string a = 1; }';
-      expect(Object.keys(parseProtoFile(proto).messages)).toEqual(['Foo']);
-      expect(Object.keys(parseProtoFile(proto, 'dir\\my.proto').messages)).toEqual(['Foo']);
-    });
-
+  describe('services of an uploaded .proto', () => {
     it('should parse simple proto file', () => {
       const protoContent = `
 syntax = "proto3";
@@ -396,17 +387,16 @@ message HelloResponse {
   string message = 1;
 }
 `;
-      const result = parseProtoFile(protoContent);
-      expect(result.package).toBe('greet.v1');
-      expect(result.services).toHaveLength(1);
-      expect(result.services[0]!.name).toBe('GreetService');
-      expect(result.services[0]!.fullName).toBe('greet.v1.GreetService');
-      expect(result.services[0]!.methods).toHaveLength(1);
-      expect(result.services[0]!.methods[0]!.name).toBe('SayHello');
-      expect(result.services[0]!.methods[0]!.inputType).toBe('greet.v1.HelloRequest');
-      expect(result.services[0]!.methods[0]!.outputType).toBe('greet.v1.HelloResponse');
-      expect(result.services[0]!.methods[0]!.clientStreaming).toBe(false);
-      expect(result.services[0]!.methods[0]!.serverStreaming).toBe(false);
+      const services = servicesOf(protoContent);
+      expect(services).toHaveLength(1);
+      expect(services[0]!.name).toBe('GreetService');
+      expect(services[0]!.fullName).toBe('greet.v1.GreetService');
+      expect(services[0]!.methods).toHaveLength(1);
+      expect(services[0]!.methods[0]!.name).toBe('SayHello');
+      expect(services[0]!.methods[0]!.inputType).toBe('greet.v1.HelloRequest');
+      expect(services[0]!.methods[0]!.outputType).toBe('greet.v1.HelloResponse');
+      expect(services[0]!.methods[0]!.clientStreaming).toBe(false);
+      expect(services[0]!.methods[0]!.serverStreaming).toBe(false);
     });
 
     it('should parse streaming methods', () => {
@@ -422,20 +412,20 @@ service StreamService {
   rpc BidiStream (stream Request) returns (stream Response);
 }
 `;
-      const result = parseProtoFile(protoContent);
-      expect(result.services[0]!.methods).toHaveLength(3);
+      const services = servicesOf(protoContent);
+      expect(services[0]!.methods).toHaveLength(3);
 
-      const serverStream = result.services[0]!.methods[0]!;
+      const serverStream = services[0]!.methods[0]!;
       expect(serverStream.name).toBe('ServerStream');
       expect(serverStream.clientStreaming).toBe(false);
       expect(serverStream.serverStreaming).toBe(true);
 
-      const clientStream = result.services[0]!.methods[1]!;
+      const clientStream = services[0]!.methods[1]!;
       expect(clientStream.name).toBe('ClientStream');
       expect(clientStream.clientStreaming).toBe(true);
       expect(clientStream.serverStreaming).toBe(false);
 
-      const bidiStream = result.services[0]!.methods[2]!;
+      const bidiStream = services[0]!.methods[2]!;
       expect(bidiStream.name).toBe('BidiStream');
       expect(bidiStream.clientStreaming).toBe(true);
       expect(bidiStream.serverStreaming).toBe(true);
@@ -458,7 +448,7 @@ service PingService {
   rpc Watch(stream .google.protobuf.Empty) returns (stream foo.v1.Outer.Inner);
 }
 `;
-      const methods = parseProtoFile(protoContent).services[0]!.methods;
+      const methods = servicesOf(protoContent)[0]!.methods;
       expect(methods.map((m) => [m.name, m.inputType, m.outputType])).toEqual([
         ['Ping', 'google.protobuf.Empty', 'foo.v1.Pong'],
         ['Nested', 'foo.v1.Outer.Inner', 'foo.v1.Pong'],
@@ -469,58 +459,27 @@ service PingService {
     });
 
     it('lists every service in the file', () => {
-      const result = parseProtoFile(`
+      const services = servicesOf(`
 syntax = "proto3";
 package multi.v1;
 message M {}
 service A { rpc One(M) returns (M); }
 service B { rpc Two(M) returns (M); }
 `);
-      expect(result.services.map((s) => s.fullName)).toEqual(['multi.v1.A', 'multi.v1.B']);
+      expect(services.map((s) => s.fullName)).toEqual(['multi.v1.A', 'multi.v1.B']);
     });
 
     it('throws a clear error for an unresolvable import instead of dropping RPCs', () => {
       expect(() =>
-        parseProtoFile(
+        servicesOf(
           'syntax = "proto3"; package x; import "other.proto"; service S { rpc A(O) returns (O); }'
         )
       ).toThrow(/"other\.proto"/);
     });
 
-    it('should parse message fields', () => {
-      const protoContent = `
-syntax = "proto3";
-package test.v1;
-
-message TestMessage {
-  string name = 1;
-  int32 age = 2;
-  repeated string tags = 3;
-  optional bool active = 4;
-}
-`;
-      const result = parseProtoFile(protoContent);
-      expect(result.messages['TestMessage']).toBeDefined();
-      expect(result.messages['TestMessage']!.fields).toHaveLength(4);
-
-      const nameField = result.messages['TestMessage']!.fields[0]!;
-      expect(nameField.name).toBe('name');
-      expect(nameField.type).toBe('string');
-      expect(nameField.number).toBe(1);
-      expect(nameField.repeated).toBe(false);
-
-      const tagsField = result.messages['TestMessage']!.fields[2]!;
-      expect(tagsField.repeated).toBe(true);
-
-      const activeField = result.messages['TestMessage']!.fields[3]!;
-      expect(activeField.optional).toBe(true);
-    });
-
     it('should handle empty proto file', () => {
-      const result = parseProtoFile('');
-      expect(result.package).toBe('');
-      expect(result.services).toHaveLength(0);
-      expect(result.messages).toEqual({});
+      const services = servicesOf('');
+      expect(services).toHaveLength(0);
     });
 
     it('should ignore comments', () => {
@@ -542,16 +501,11 @@ message DataRequest {
 }
 message DataResponse {}
 `;
-      const result = parseProtoFile(protoContent);
-      expect(result.package).toBe('comments.v1');
-      expect(result.services).toHaveLength(1);
-      expect(result.services[0]!.name).toBe('CommentService');
-      expect(result.services[0]!.methods).toHaveLength(1);
-      expect(result.services[0]!.methods[0]!.name).toBe('GetData');
-      expect(result.messages['DataRequest']).toBeDefined();
-      expect(result.messages['DataRequest']!.fields).toHaveLength(2);
-      expect(result.messages['DataRequest']!.fields[0]!.name).toBe('id');
-      expect(result.messages['DataRequest']!.fields[1]!.name).toBe('count');
+      const services = servicesOf(protoContent);
+      expect(services).toHaveLength(1);
+      expect(services[0]!.name).toBe('CommentService');
+      expect(services[0]!.methods).toHaveLength(1);
+      expect(services[0]!.methods[0]!.name).toBe('GetData');
     });
 
     it('should parse rpc definitions that span multiple lines', () => {
@@ -574,16 +528,16 @@ service MultilineService {
     StreamResponse);
 }
 `;
-      const result = parseProtoFile(protoContent);
-      expect(result.services).toHaveLength(1);
-      expect(result.services[0]!.methods).toHaveLength(2);
-      const unary = result.services[0]!.methods[0]!;
+      const services = servicesOf(protoContent);
+      expect(services).toHaveLength(1);
+      expect(services[0]!.methods).toHaveLength(2);
+      const unary = services[0]!.methods[0]!;
       expect(unary.name).toBe('UnaryCall');
       expect(unary.inputType).toBe('multiline.v1.UnaryRequest');
       expect(unary.outputType).toBe('multiline.v1.UnaryResponse');
       expect(unary.clientStreaming).toBe(false);
       expect(unary.serverStreaming).toBe(false);
-      const streaming = result.services[0]!.methods[1]!;
+      const streaming = services[0]!.methods[1]!;
       expect(streaming.name).toBe('StreamCall');
       expect(streaming.clientStreaming).toBe(true);
       expect(streaming.serverStreaming).toBe(true);
@@ -604,13 +558,10 @@ message PingRequest
   string payload = 1;
 }
 `;
-      const result = parseProtoFile(protoContent);
-      expect(result.package).toBe('nextline.v1');
-      expect(result.services).toHaveLength(1);
-      expect(result.services[0]!.name).toBe('NextLineService');
-      expect(result.services[0]!.methods[0]!.name).toBe('Ping');
-      expect(result.messages['PingRequest']).toBeDefined();
-      expect(result.messages['PingRequest']!.fields[0]!.name).toBe('payload');
+      const services = servicesOf(protoContent);
+      expect(services).toHaveLength(1);
+      expect(services[0]!.name).toBe('NextLineService');
+      expect(services[0]!.methods[0]!.name).toBe('Ping');
     });
   });
 
@@ -779,39 +730,6 @@ service S { rpc M(R) returns (R); }`;
     });
   });
 
-  describe('createSuccessResponse', () => {
-    it('should create unary success response', () => {
-      const result = createSuccessResponse(
-        'req-id',
-        { message: 'Hello' },
-        { 'content-type': 'application/json' },
-        { 'grpc-status': '0' },
-        Date.now() - 50
-      );
-
-      expect(result.status).toBe(GrpcStatusCode.OK);
-      expect(result.grpcStatus).toBe(GrpcStatusCode.OK);
-      expect(result.isStreaming).toBe(false);
-      const body = JSON.parse(result.body);
-      expect(body.message).toBe('Hello');
-    });
-
-    it('should create streaming success response', () => {
-      const messages = ['{"data":1}', '{"data":2}'];
-      const result = createSuccessResponse(
-        'req-id',
-        { complete: true },
-        {},
-        {},
-        Date.now() - 100,
-        messages
-      );
-
-      expect(result.isStreaming).toBe(true);
-      expect(result.messages).toEqual(messages);
-    });
-  });
-
   // The relay's own rejections describe our request to it, not an upstream reply.
   describe('relayErrorStatus', () => {
     it.each([
@@ -833,60 +751,6 @@ service S { rpc M(R) returns (R); }`;
     it('should build correct path', () => {
       const path = buildGrpcPath('greet.v1.GreetService', 'SayHello');
       expect(path).toBe('/greet.v1.GreetService/SayHello');
-    });
-  });
-
-  describe('formatGrpcStatus', () => {
-    it('should format OK status', () => {
-      expect(formatGrpcStatus(GrpcStatusCode.OK)).toBe('0 OK');
-    });
-
-    it('should format error status', () => {
-      expect(formatGrpcStatus(GrpcStatusCode.NOT_FOUND)).toBe('5 NOT_FOUND');
-    });
-  });
-
-  describe('isGrpcError', () => {
-    it('should return false for OK', () => {
-      expect(isGrpcError(GrpcStatusCode.OK)).toBe(false);
-    });
-
-    it('should return true for error codes', () => {
-      expect(isGrpcError(GrpcStatusCode.INTERNAL)).toBe(true);
-      expect(isGrpcError(GrpcStatusCode.NOT_FOUND)).toBe(true);
-    });
-  });
-
-  describe('getSuggestedAction', () => {
-    it('should suggest action for UNAUTHENTICATED', () => {
-      const action = getSuggestedAction(GrpcStatusCode.UNAUTHENTICATED);
-      expect(action).toContain('authentication');
-    });
-
-    it('should suggest action for NOT_FOUND', () => {
-      const action = getSuggestedAction(GrpcStatusCode.NOT_FOUND);
-      expect(action).toContain('service');
-    });
-
-    it('should suggest action for UNAVAILABLE', () => {
-      const action = getSuggestedAction(GrpcStatusCode.UNAVAILABLE);
-      expect(action).toContain('server');
-    });
-
-    it('covers all remaining status code branches', () => {
-      expect(getSuggestedAction(GrpcStatusCode.PERMISSION_DENIED)).toContain('permissions');
-      expect(getSuggestedAction(GrpcStatusCode.INVALID_ARGUMENT)).toContain('message format');
-      expect(getSuggestedAction(GrpcStatusCode.DEADLINE_EXCEEDED)).toContain('timeout');
-      expect(getSuggestedAction(GrpcStatusCode.UNIMPLEMENTED)).toContain('supported');
-      expect(getSuggestedAction(GrpcStatusCode.INTERNAL)).toContain('internal error');
-      expect(getSuggestedAction(GrpcStatusCode.RESOURCE_EXHAUSTED)).toContain('Rate limit');
-      expect(getSuggestedAction(GrpcStatusCode.CANCELLED)).toContain('error details');
-    });
-  });
-
-  describe('getMethodTypeDescription default branch', () => {
-    it('returns unknown for unknown method type', () => {
-      expect(getMethodTypeDescription('unknown-type')).toContain('Unknown');
     });
   });
 
@@ -953,29 +817,6 @@ service S { rpc M(R) returns (R); }`;
 
     it('caps total metadata at 16 KiB', () => {
       expect(MAX_GRPC_METADATA_BYTES).toBe(16 * 1024);
-    });
-  });
-
-  describe('getMethodTypeDescription', () => {
-    it('should describe unary', () => {
-      const desc = getMethodTypeDescription('unary');
-      expect(desc).toContain('Single request');
-      expect(desc).toContain('single response');
-    });
-
-    it('should describe server-streaming', () => {
-      const desc = getMethodTypeDescription('server-streaming');
-      expect(desc).toContain('stream of responses');
-    });
-
-    it('should describe client-streaming', () => {
-      const desc = getMethodTypeDescription('client-streaming');
-      expect(desc).toContain('Stream of requests');
-    });
-
-    it('should describe bidirectional-streaming', () => {
-      const desc = getMethodTypeDescription('bidirectional-streaming');
-      expect(desc).toContain('Bidirectional');
     });
   });
 

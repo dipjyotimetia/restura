@@ -66,5 +66,3 @@ export function ImagePreview({ base64, contentType }: ImagePreviewProps) {
     </div>
   );
 }
-
-export default ImagePreview;

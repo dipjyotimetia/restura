@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as consoleFormat from '@/lib/shared/console-format';
-import * as constants from '@/lib/shared/constants';
 import { MethodChip } from '../MethodChip';
 import { ProtoGlyph } from '../ProtoChip';
 
@@ -28,11 +27,6 @@ const CALL_SITES = [
 
 describe('method / protocol colour source of truth', () => {
   it('no longer exports the legacy palette maps', () => {
-    expect(Object.keys(constants).sort()).toMatchInlineSnapshot(`
-      [
-        "SIDEBAR_WIDTH",
-      ]
-    `);
     for (const name of ['methodColors', 'getMethodColor', 'getStatusBadgeColor']) {
       expect(consoleFormat, name).not.toHaveProperty(name);
     }

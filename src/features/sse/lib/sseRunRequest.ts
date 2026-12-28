@@ -24,6 +24,7 @@ import {
   sseEventName,
   streamScriptFields,
 } from '@shared/protocol/sse-run';
+import type { ParsedSseEvent } from '@shared/protocol/sse-stream-reader';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { v4 as uuidv4 } from 'uuid';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
@@ -38,7 +39,6 @@ import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.r
 import { injectString } from '@/features/workflows/lib/variableHelpers';
 import type { Response as ApiResponse, Request, SseRequest } from '@/types';
 import { injectSseVariables } from '../protocolMeta';
-import type { ParsedSseEvent } from './sseParser';
 
 /** `protocolOptions` key: capture window in ms (the CLI's `--sse-duration`). */
 export const SSE_DURATION_OPTION = 'sseDurationMs';

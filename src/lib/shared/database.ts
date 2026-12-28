@@ -7,7 +7,6 @@
 
 import Dexie, { type Table } from 'dexie';
 import { signalDatabaseCreated, signalDbClosed } from '@/lib/shared/persistence/storageEvents';
-import type { AppSettings, Collection, Environment, Request, Response } from '@/types';
 
 // Database record types with encryption support
 export interface CollectionRecord {
@@ -370,6 +369,3 @@ export class ResturaDB extends Dexie {
 }
 
 export const db = new ResturaDB();
-
-// Re-export types for convenience
-export type { AppSettings, Collection, Environment, Request, Response };

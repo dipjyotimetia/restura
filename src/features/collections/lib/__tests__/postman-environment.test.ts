@@ -1,7 +1,6 @@
 import { keyValueSchema } from '@shared/schemas/key-value';
 import { describe, expect, it } from 'vitest';
 import {
-  importPostmanEnvironment,
   importPostmanEnvironmentDetailed,
   importPostmanGlobals,
   isPostmanEnvironment,
@@ -52,16 +51,16 @@ describe('isPostmanEnvironment', () => {
   });
 });
 
-describe('importPostmanEnvironment', () => {
+describe('importPostmanEnvironmentDetailed', () => {
   it('maps name and variable list correctly', () => {
-    const env = importPostmanEnvironment({
+    const env = importPostmanEnvironmentDetailed({
       name: 'Production',
       values: [
         { key: 'apiBase', value: 'https://api.prod.example.com', enabled: true },
         { key: 'apiKey', value: 'secret-123', enabled: true, type: 'secret' },
       ],
       _postman_variable_scope: 'environment',
-    });
+    }).environment;
 
     expect(env.name).toBe('Production');
     expect(env.variables).toHaveLength(2);
@@ -71,7 +70,7 @@ describe('importPostmanEnvironment', () => {
   });
 
   it('flags secret-typed variables with secret: true', () => {
-    const env = importPostmanEnvironment(
+    const env = importPostmanEnvironmentDetailed(
       {
         name: 'Env',
         values: [
@@ -81,54 +80,54 @@ describe('importPostmanEnvironment', () => {
         _postman_variable_scope: 'environment',
       },
       { keepSecretValues: true }
-    );
+    ).environment;
     expect(env.variables[0]!.secret).toBe(true);
     expect(env.variables[1]!.secret).toBeUndefined();
   });
 
   it('treats missing enabled as enabled=true (Postman default)', () => {
-    const env = importPostmanEnvironment({
+    const env = importPostmanEnvironmentDetailed({
       name: 'Env',
       values: [{ key: 'x', value: 'y' }],
       _postman_variable_scope: 'environment',
-    });
+    }).environment;
     expect(env.variables[0]!.enabled).toBe(true);
   });
 
   it('treats enabled=false as disabled', () => {
-    const env = importPostmanEnvironment({
+    const env = importPostmanEnvironmentDetailed({
       name: 'Env',
       values: [{ key: 'x', value: 'y', enabled: false }],
       _postman_variable_scope: 'environment',
-    });
+    }).environment;
     expect(env.variables[0]!.enabled).toBe(false);
   });
 
   it('coerces missing value to empty string', () => {
-    const env = importPostmanEnvironment({
+    const env = importPostmanEnvironmentDetailed({
       name: 'Env',
       // biome-ignore lint/suspicious/noExplicitAny: intentionally testing missing value
       values: [{ key: 'x' } as any],
       _postman_variable_scope: 'environment',
-    });
+    }).environment;
     expect(env.variables[0]!.value).toBe('');
   });
 
   it('throws when input is not a Postman environment file', () => {
-    expect(() => importPostmanEnvironment({ info: { name: 'X' }, item: [] })).toThrow(
+    expect(() => importPostmanEnvironmentDetailed({ info: { name: 'X' }, item: [] })).toThrow(
       /Postman environment file/
     );
   });
 
   it('generates unique ids for environment and each variable', () => {
-    const env = importPostmanEnvironment({
+    const env = importPostmanEnvironmentDetailed({
       name: 'Env',
       values: [
         { key: 'a', value: '1' },
         { key: 'b', value: '2' },
       ],
       _postman_variable_scope: 'environment',
-    });
+    }).environment;
     expect(env.id).toBeTruthy();
     expect(env.variables[0]!.id).toBeTruthy();
     expect(env.variables[1]!.id).toBeTruthy();
@@ -137,7 +136,7 @@ describe('importPostmanEnvironment', () => {
   });
 });
 
-describe('importPostmanEnvironment secret values (#1231)', () => {
+describe('importPostmanEnvironmentDetailed secret values (#1231)', () => {
   const file = {
     name: 'Prod',
     values: [
@@ -202,7 +201,7 @@ describe('importPostmanEnvironment secret values (#1231)', () => {
   });
 
   it('the plain importer also drops secret values when no option is given', () => {
-    const env = importPostmanEnvironment(file);
+    const env = importPostmanEnvironmentDetailed(file).environment;
     expect(env.variables.find((v) => v.key === 'apiKey')).toMatchObject({
       value: '',
       secret: true,

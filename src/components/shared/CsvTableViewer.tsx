@@ -16,7 +16,7 @@ interface CsvTableViewerProps {
  * (WindowedList) so a multi-thousand-row export doesn't blow up the DOM. The
  * header row is sticky and shares the same grid template as the body rows.
  */
-export function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
+export default function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
   const { headers, rows, truncated, totalRows } = useMemo(() => parseCsv(body), [body]);
   const columnCount = Math.max(headers.length, rows[0]?.length ?? 0);
   const gridTemplate = `2.5rem repeat(${Math.max(columnCount, 1)}, minmax(7rem, 1fr))`;
@@ -86,5 +86,3 @@ export function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
     </div>
   );
 }
-
-export default CsvTableViewer;

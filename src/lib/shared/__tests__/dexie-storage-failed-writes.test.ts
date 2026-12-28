@@ -1,11 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../database';
-import {
-  __resetDexieStorageStateForTests,
-  createDexieStorage,
-  registerPeerRehydrator,
-} from '../dexie-storage';
+import { __resetDexieStorageStateForTests, createDexieStorage } from '../dexie-storage';
 import { databaseWorks, retryFailedWrites } from '../persistence/failedWrites';
 import {
   __resetStorageEventsForTests,
@@ -14,6 +10,7 @@ import {
   STORAGE_SAVE_STATE_EVENT,
   signalDbClosed,
 } from '../persistence/storageEvents';
+import { registerPeerRehydrator } from '../persistence/writeCoordination';
 
 vi.unmock('@/lib/shared/dexie-storage');
 

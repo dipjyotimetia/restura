@@ -2,7 +2,7 @@
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronRight } from 'lucide-react';
-import type { ComponentProps, HTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 
 import { cn } from '@/lib/shared/utils';
 import { leaveSendShortcut } from './leaveSendShortcut';
@@ -21,10 +21,6 @@ export const DropdownMenuTrigger = ({
     }}
   />
 );
-
-export const DropdownMenuGroup = DropdownMenuPrimitive.Group;
-
-export const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 
 export const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 
@@ -99,27 +95,6 @@ export const DropdownMenuItem = ({
   />
 );
 
-export const DropdownMenuCheckboxItem = ({
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) => (
-  <DropdownMenuPrimitive.CheckboxItem
-    className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sp-chip py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
-      className
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <DropdownMenuPrimitive.ItemIndicator>
-        <Check className="h-4 w-4 animate-in zoom-in-50 duration-150" />
-      </DropdownMenuPrimitive.ItemIndicator>
-    </span>
-    {children}
-  </DropdownMenuPrimitive.CheckboxItem>
-);
-
 export const DropdownMenuRadioItem = ({
   className,
   children,
@@ -163,7 +138,3 @@ export const DropdownMenuSeparator = ({
     {...props}
   />
 );
-
-export const DropdownMenuShortcut = ({ className, ...props }: HTMLAttributes<HTMLSpanElement>) => {
-  return <span className={cn('ml-auto text-xs opacity-60', className)} {...props} />;
-};

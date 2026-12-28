@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HttpRequest } from '@/types';
 import { importCurlCommand, parseCurlCommand } from '../importers/curl';
-import { coerceHttpMethod, type ImportWarning, summarizeWarnings } from '../importers/types';
+import { coerceHttpMethod, describeImportWarning, type ImportWarning } from '../importers/types';
 
 describe('importCurlCommand', () => {
   it('normalizes quoted POSIX input into an HTTP request without evaluating shell syntax', () => {
@@ -282,14 +282,13 @@ describe('importCurlCommand', () => {
   });
 
   it('summarizes cURL-specific warning messages for the review surface', () => {
-    expect(
-      summarizeWarnings([
-        { kind: 'unsupported-option', option: '--compressed' },
-        { kind: 'unresolved-file', option: '--cert', path: './client.pem' },
-      ])
-    ).toEqual([
-      expect.objectContaining({ sample: 'cURL option "--compressed" is not supported' }),
-      expect.objectContaining({ sample: 'Local file "./client.pem" from --cert was not read' }),
+    const warnings: ImportWarning[] = [
+      { kind: 'unsupported-option', option: '--compressed' },
+      { kind: 'unresolved-file', option: '--cert', path: './client.pem' },
+    ];
+    expect(warnings.map(describeImportWarning)).toEqual([
+      'cURL option "--compressed" is not supported',
+      'Local file "./client.pem" from --cert was not read',
     ]);
   });
 
@@ -316,7 +315,7 @@ describe('importCurlCommand', () => {
       { kind: 'har-lossy-body', requestName: 'Body', detail: 'Binary content was discarded' },
     ] satisfies ImportWarning[];
 
-    expect(summarizeWarnings(warnings)).toHaveLength(warnings.length);
+    expect(warnings.map(describeImportWarning).every(Boolean)).toBe(true);
   });
 
   it('defaults omitted methods and handles unquoted POSIX escapes without running shell input', () => {

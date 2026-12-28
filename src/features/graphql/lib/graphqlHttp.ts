@@ -26,11 +26,7 @@ import type { Response as ApiResponse } from '@/types';
 
 export {
   buildGraphQLWireRequest,
-  GRAPHQL_ACCEPT,
-  GRAPHQL_INCREMENTAL_ACCEPT,
-  type GraphQLEnvelope,
   type GraphQLHttpMethod,
-  type GraphQLWireResult,
   getRefusalReason,
   graphqlEnvelopeFromBody,
   graphqlMethodOf,

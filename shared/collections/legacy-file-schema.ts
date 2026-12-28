@@ -28,13 +28,6 @@ import {
   requestSettingsSchema,
 } from '../schemas/app';
 
-// File metadata added to track sync state
-export interface FileMetadata {
-  filePath: string;
-  lastModified: number;
-  checksum?: string;
-}
-
 // Collection file metadata stored in _collection.yaml
 export const fileCollectionMetaSchema = z.object({
   name: z.string().min(1),
@@ -47,16 +40,6 @@ export const fileCollectionMetaSchema = z.object({
     .optional(),
 });
 
-export type FileCollectionMeta = z.infer<typeof fileCollectionMetaSchema>;
-
-// Folder metadata stored in _folder.yaml
-export const fileFolderMetaSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-});
-
-export type FileFolderMeta = z.infer<typeof fileFolderMetaSchema>;
-
 // Key-value without ID (IDs are generated at load time)
 export const fileKeyValueSchema = z.object({
   key: z.string(),
@@ -67,8 +50,6 @@ export const fileKeyValueSchema = z.object({
   // preserve the flag so they re-import as secret rather than empty plaintext.
   secret: z.boolean().optional(),
 });
-
-export type FileKeyValue = z.infer<typeof fileKeyValueSchema>;
 
 // Auth config for files (same as app)
 export const fileAuthConfigSchema = authConfigSchema;
@@ -106,8 +87,6 @@ export const fileHttpRequestSchema = z.object({
   settings: requestSettingsSchema.partial().optional(),
 });
 
-export type FileHttpRequest = z.infer<typeof fileHttpRequestSchema>;
-
 // gRPC request file format (stored as .grpc.yaml)
 export const fileGrpcRequestSchema = z.object({
   name: z.string().min(1),
@@ -122,8 +101,6 @@ export const fileGrpcRequestSchema = z.object({
   testScript: z.string().optional(),
 });
 
-export type FileGrpcRequest = z.infer<typeof fileGrpcRequestSchema>;
-
 // SSE request file format (stored as .sse.yaml)
 export const fileSseRequestSchema = z.object({
   name: z.string().min(1),
@@ -137,8 +114,6 @@ export const fileSseRequestSchema = z.object({
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
 });
-
-export type FileSseRequest = z.infer<typeof fileSseRequestSchema>;
 
 // MCP request file format (stored as .mcp.yaml)
 export const fileMcpRequestSchema = z.object({
@@ -162,38 +137,6 @@ export const fileMcpRequestSchema = z.object({
   testScript: z.string().optional(),
 });
 
-export type FileMcpRequest = z.infer<typeof fileMcpRequestSchema>;
-
-export const fileRequestSchema = z.union([
-  fileHttpRequestSchema,
-  fileGrpcRequestSchema,
-  fileSseRequestSchema,
-  fileMcpRequestSchema,
-]);
-
-export type FileRequest = z.infer<typeof fileRequestSchema>;
-
-// Sync state for tracking file vs memory state
-export type SyncState = 'synced' | 'modified' | 'conflict' | 'new' | 'deleted';
-
-export interface FileSyncInfo {
-  collectionId: string;
-  directoryPath: string;
-  lastSynced: number;
-  state: SyncState;
-  files: Map<string, FileMetadata>;
-}
-
-export type ConflictResolution = 'keep-local' | 'load-external' | 'keep-both';
-
-export interface ConflictInfo {
-  itemId: string;
-  itemName: string;
-  filePath: string;
-  localModified: number;
-  externalModified: number;
-}
-
 export const FILE_EXTENSIONS = {
   COLLECTION_META: '_collection.yaml',
   FOLDER_META: '_folder.yaml',
@@ -213,32 +156,4 @@ export function getRequestTypeFromFilename(
   if (filename.endsWith(FILE_EXTENSIONS.SSE_REQUEST)) return 'sse';
   if (filename.endsWith(FILE_EXTENSIONS.MCP_REQUEST)) return 'mcp';
   return null;
-}
-
-// Helper to generate filename from request
-export function getFilenameForRequest(name: string, type: 'http' | 'grpc' | 'sse' | 'mcp'): string {
-  const sanitized = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  const extension =
-    type === 'http'
-      ? FILE_EXTENSIONS.HTTP_REQUEST
-      : type === 'grpc'
-        ? FILE_EXTENSIONS.GRPC_REQUEST
-        : type === 'sse'
-          ? FILE_EXTENSIONS.SSE_REQUEST
-          : FILE_EXTENSIONS.MCP_REQUEST;
-  return `${sanitized}${extension}`;
-}
-
-// Helper to extract name from filename
-export function getNameFromFilename(filename: string): string {
-  return filename
-    .replace(FILE_EXTENSIONS.HTTP_REQUEST, '')
-    .replace(FILE_EXTENSIONS.GRPC_REQUEST, '')
-    .replace(FILE_EXTENSIONS.SSE_REQUEST, '')
-    .replace(FILE_EXTENSIONS.MCP_REQUEST, '')
-    .replace(/-/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
 }

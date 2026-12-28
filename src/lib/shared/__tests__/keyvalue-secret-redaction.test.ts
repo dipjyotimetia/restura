@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
 import {
   countSecretKeyValues,
   isSecretFieldName,
   redactSecretKeyValues,
-} from '../keyvalue-secret-redaction';
+} from '@shared/secrets/key-value-redaction';
+import { describe, expect, it } from 'vitest';
 
 describe('isSecretFieldName', () => {
   it('redacts credential names including camelCase (the casing the old regex missed)', () => {

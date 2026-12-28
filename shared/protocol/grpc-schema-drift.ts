@@ -323,11 +323,3 @@ export function diffGrpcRegistries(oldRegistry: Registry, nextRegistry: Registry
   const breaking = changes.filter((c) => c.severity === 'breaking').length;
   return { changes, breaking, nonBreaking: changes.length - breaking };
 }
-
-/** Diff two persisted snapshots. Throws when either cannot be decoded. */
-export function diffGrpcSnapshots(
-  oldSnapshot: GrpcSchemaSnapshot,
-  nextSnapshot: GrpcSchemaSnapshot
-): GrpcSchemaDiff {
-  return diffGrpcRegistries(registryFromSnapshot(oldSnapshot), registryFromSnapshot(nextSnapshot));
-}

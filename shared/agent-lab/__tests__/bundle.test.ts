@@ -3,7 +3,6 @@ import {
   AgentBundleSchema,
   createFixtureToolSourceAdapter,
   evaluateAgentBundleBaseline,
-  resolveFixtureTools,
 } from '../bundle';
 
 const bundle = {
@@ -109,7 +108,9 @@ describe('AgentBundleSchema', () => {
 
   it('resolves fixture tools without granting live-network permissions', async () => {
     const parsed = AgentBundleSchema.parse(bundle);
-    const [tool] = resolveFixtureTools(parsed.suite.agents[0]!.tools, parsed.fixtures);
+    const [tool] = await createFixtureToolSourceAdapter(parsed.fixtures).resolve(
+      parsed.suite.agents[0]!.tools[0]!
+    );
 
     expect(tool?.permissionClass).toBe('read');
     await expect(tool?.execute({}, { signal: new AbortController().signal })).resolves.toEqual([
@@ -132,7 +133,9 @@ describe('AgentBundleSchema', () => {
     };
     candidate.fixtures[0]!.expectedArguments = { id: 42 };
     const parsed = AgentBundleSchema.parse(candidate);
-    const [tool] = resolveFixtureTools(parsed.suite.agents[0]!.tools, parsed.fixtures);
+    const [tool] = await createFixtureToolSourceAdapter(parsed.fixtures).resolve(
+      parsed.suite.agents[0]!.tools[0]!
+    );
 
     await expect(
       tool?.execute({ id: 41 }, { signal: new AbortController().signal })

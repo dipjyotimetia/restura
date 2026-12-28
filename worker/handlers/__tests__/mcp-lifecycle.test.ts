@@ -2,7 +2,7 @@
 
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mcp } from '../mcp';
+import { createMcpHandler } from '../mcp';
 import { createMcpTerminateHandler } from '../mcp-terminate';
 
 /**
@@ -10,7 +10,7 @@ import { createMcpTerminateHandler } from '../mcp-terminate';
  */
 
 const app = new Hono<{ Bindings: { ENVIRONMENT?: string } }>();
-app.post('/mcp', mcp);
+app.post('/mcp', createMcpHandler());
 app.post('/mcp/terminate', createMcpTerminateHandler());
 
 function post(path: string, body: unknown) {

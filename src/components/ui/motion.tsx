@@ -28,12 +28,6 @@ export function MotionProvider({ children }: { children: ReactNode }) {
 }
 
 // Animation variants for common patterns
-const scale: Variants = {
-  hidden: { opacity: 0, scale: 0.95 },
-  visible: { opacity: 1, scale: 1 },
-  exit: { opacity: 0, scale: 0.95 },
-};
-
 const staggerContainer: Variants = {
   hidden: { opacity: 0 },
   visible: {
@@ -49,12 +43,6 @@ const staggerItem: Variants = {
   visible: { opacity: 1, y: 0 },
 };
 
-const springTransition: Transition = {
-  type: 'spring',
-  stiffness: 400,
-  damping: 30,
-};
-
 const smoothTransition: Transition = {
   duration: 0.3,
   ease: [0.4, 0, 0.2, 1] as const,
@@ -67,27 +55,6 @@ interface MotionDivProps extends HTMLMotionProps<'div'> {
 
 const MotionDiv = ({ className, ...props }: MotionDivProps) => (
   <m.div className={cn(className)} {...props} />
-);
-
-interface ScaleProps extends MotionDivProps {
-  show?: boolean;
-}
-
-export const Scale = ({ show = true, children, ...props }: ScaleProps) => (
-  <AnimatePresence>
-    {show && (
-      <MotionDiv
-        initial="hidden"
-        animate="visible"
-        exit="exit"
-        variants={scale}
-        transition={springTransition}
-        {...props}
-      >
-        {children}
-      </MotionDiv>
-    )}
-  </AnimatePresence>
 );
 
 // Stagger container for list animations

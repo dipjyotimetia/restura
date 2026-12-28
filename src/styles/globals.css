@@ -53,11 +53,6 @@
   --color-sp-pane: var(--sp-pane);
   --color-sp-pane-line: var(--sp-pane-line);
   --color-sp-overlay: var(--sp-overlay);
-  --color-card-foreground: var(--sp-text);
-  --color-surface-0: var(--sp-bg);
-  --color-surface-1: var(--sp-surface);
-  --color-surface-2: var(--sp-surface-hi);
-  --color-surface-3: var(--sp-surface-hi);
 
   /* Spatial Depth tokens — bg-sp-surface, text-sp-muted, … */
   --color-sp-bg: var(--sp-bg);
@@ -124,42 +119,6 @@
   --color-info: light-dark(#016c7e, #2ba9c2);
   --color-neutral: light-dark(#5c6670, #95a0ab);
 
-  /* slate-blue (custom) neutrals, then violet/indigo as tuned OKLCH ramps
-     (chroma capped, shared lightness steps) instead of the stock Tailwind swatches. */
-  --color-slate-blue-50: #f6f8fa;
-  --color-slate-blue-100: #eaeef2;
-  --color-slate-blue-200: #d0d7de;
-  --color-slate-blue-300: #afb8c1;
-  --color-slate-blue-400: #8c959f;
-  --color-slate-blue-500: #6e7781;
-  --color-slate-blue-600: #57606a;
-  --color-slate-blue-700: #424a53;
-  --color-slate-blue-800: #32383f;
-  --color-slate-blue-900: #24292f;
-  --color-slate-blue-950: #0a0c10;
-  --color-violet-50: oklch(97% 0.011 295);
-  --color-violet-100: oklch(94% 0.027 295);
-  --color-violet-200: oklch(88% 0.053 295);
-  --color-violet-300: oklch(80% 0.089 295);
-  --color-violet-400: oklch(72% 0.124 295);
-  --color-violet-500: oklch(63% 0.151 295);
-  --color-violet-600: oklch(55% 0.16 295);
-  --color-violet-700: oklch(47% 0.151 295);
-  --color-violet-800: oklch(39% 0.124 295);
-  --color-violet-900: oklch(32% 0.089 295);
-  --color-violet-950: oklch(22% 0.062 295);
-  --color-indigo-50: oklch(97% 0.011 268);
-  --color-indigo-100: oklch(94% 0.027 268);
-  --color-indigo-200: oklch(88% 0.053 268);
-  --color-indigo-300: oklch(80% 0.089 268);
-  --color-indigo-400: oklch(72% 0.124 268);
-  --color-indigo-500: oklch(63% 0.151 268);
-  --color-indigo-600: oklch(55% 0.16 268);
-  --color-indigo-700: oklch(47% 0.151 268);
-  --color-indigo-800: oklch(39% 0.124 268);
-  --color-indigo-900: oklch(32% 0.089 268);
-  --color-indigo-950: oklch(22% 0.062 268);
-
   /* Radius — override v4 defaults to the existing scale */
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
@@ -188,12 +147,8 @@
   /* The gap between panes, and between a pane and the window edge: p-pane, gap-pane. */
   --spacing-pane: 8px;
 
-  /* Letter spacing — override v4 defaults for tighter/tight */
-  --tracking-tighter: -0.025em;
+  /* Letter spacing — override the v4 default for tight */
   --tracking-tight: -0.015em;
-
-  /* Font weight */
-  --font-weight-medium-plus: 450;
 
   /* Spatial Depth type scale */
   --text-sp-9: 9px;
@@ -220,64 +175,21 @@
   --text-sp-22--line-height: 1.2;
 
   /* Elevation shadows — the canonical overlay depth ladder. elevation-2:
-     tooltips; elevation-3: floating menus (dropdown/select/context/popover);
-     elevation-4: sheets. Dialogs, drawers and the command palette share
-     shadow-overlay (theme-aware, so light mode gets no black halo). */
+     tooltips; elevation-3: floating menus (dropdown/select/context/popover).
+     Dialogs, drawers and the command palette share shadow-overlay
+     (theme-aware, so light mode gets no black halo). */
   --shadow-elevation-1: 0 1px 2px rgba(12, 16, 30, 0.06), 0 1px 3px rgba(12, 16, 30, 0.05);
   --shadow-elevation-2: 0 2px 4px rgba(12, 16, 30, 0.05), 0 4px 10px rgba(12, 16, 30, 0.07);
   --shadow-elevation-3: 0 4px 8px rgba(12, 16, 30, 0.06), 0 12px 24px rgba(12, 16, 30, 0.09);
-  --shadow-elevation-4: 0 8px 16px rgba(12, 16, 30, 0.08), 0 24px 48px rgba(12, 16, 30, 0.12);
   --shadow-overlay: 0 16px 48px light-dark(rgba(15, 23, 42, 0.16), rgba(0, 0, 0, 0.5));
   /* Floating cards (AI Lab) — between elevation-2 and elevation-3. */
   --shadow-sp-float: 0 2px 6px rgba(12, 16, 30, 0.06), 0 8px 20px rgba(12, 16, 30, 0.08);
-  --shadow-inner-top: inset 0 1px 2px 0 rgba(12, 16, 30, 0.05);
-  --shadow-inner-bottom: inset 0 -1px 2px 0 rgba(12, 16, 30, 0.05);
 
   /* Animations + keyframes (emitted on use) */
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
-  --animate-scale-in: scale-in 0.2s ease-out;
-  --animate-sp-slide-in-right: sp-slide-in-right 0.25s cubic-bezier(0.2, 0.7, 0.3, 1);
   --animate-sp-fade-in: sp-fade-in 0.18s ease-out;
   --animate-sp-panel-in: sp-panel-in 0.16s cubic-bezier(0.2, 0.7, 0.1, 1);
   --animate-sp-row-in: sp-row-in 0.18s cubic-bezier(0.2, 0.7, 0.1, 1);
 
-  @keyframes accordion-down {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  @keyframes accordion-up {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes scale-in {
-    0% {
-      transform: scale(0.95);
-      opacity: 0;
-    }
-    100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-  @keyframes sp-slide-in-right {
-    from {
-      transform: translateX(40px);
-      opacity: 0;
-    }
-    to {
-      transform: translateX(0);
-      opacity: 1;
-    }
-  }
   @keyframes sp-fade-in {
     from {
       opacity: 0;
@@ -298,8 +210,8 @@
       transform: translateY(0);
     }
   }
-  /* Streaming row arrival (WS/SSE) — gentler than sp-slide-in-right; rows are
-     frequent, so the travel distance stays small. */
+  /* Streaming row arrival (WS/SSE): rows are frequent, so the travel distance
+     stays small. */
   @keyframes sp-row-in {
     from {
       opacity: 0;
@@ -419,19 +331,6 @@
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-
-  .heading-tight {
-    letter-spacing: -0.025em;
-  }
-
-  .body-balanced {
-    font-weight: 450;
-    letter-spacing: -0.01em;
-  }
-
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
@@ -591,16 +490,6 @@
     font-weight: 500;
     color: var(--sp-text-muted);
   }
-
-  .contain-layout {
-    contain: layout;
-  }
-  .contain-paint {
-    contain: paint;
-  }
-  .contain-strict {
-    contain: strict;
-  }
 }
 
 @keyframes pulse {
@@ -610,18 +499,6 @@
   }
   50% {
     opacity: 0.5;
-  }
-}
-
-/* SSE cursor blink (Spatial Depth) */
-@keyframes blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
   }
 }
 
@@ -850,12 +727,6 @@ h1,
 h2,
 h3 {
   text-wrap: balance;
-}
-
-.status-dot {
-  transition:
-    background-color 200ms ease,
-    box-shadow 200ms ease;
 }
 
 .sr-only {

@@ -20,13 +20,6 @@ import {
   MessageAssertionRunner,
 } from '@/lib/shared/streaming/messageAssertions';
 
-export {
-  type ExecutorFactory,
-  MAX_MESSAGE_ASSERTION_BYTES as MAX_FRAME_ASSERTION_BYTES,
-  MAX_PENDING_MESSAGE_ASSERTIONS as MAX_PENDING_FRAME_ASSERTIONS,
-  toMessageAssertionResult as toFrameAssertionResult,
-} from '@/lib/shared/streaming/messageAssertions';
-
 export const webSocketFrameAdapter: MessageAssertionAdapter<WebSocketConnection, WebSocketMessage> =
   {
     noun: 'frame',

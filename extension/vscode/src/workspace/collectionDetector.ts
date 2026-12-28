@@ -4,7 +4,7 @@ import { isRecord, isRootFilename } from '../util/oc';
 
 /**
  * On-disk classification of a `.yaml` file inside (or at the root of) an
- * OpenCollection directory layout. See `src/lib/opencollection/fs-reader.ts`
+ * OpenCollection directory layout. See `shared/opencollection/node/fs-reader.ts`
  * and `fs-writer.ts` for the authoring side this mirrors.
  *
  *  - `root`        → `opencollection.{yml,yaml}` (top-level `opencollection:` key)

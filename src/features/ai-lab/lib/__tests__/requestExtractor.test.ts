@@ -1,5 +1,5 @@
+import { extractGraphqlSpec, extractRequestSpec } from '@shared/ai-lab/requestExtractor';
 import { describe, expect, it } from 'vitest';
-import { extractGraphqlSpec, extractRequestSpec } from '../requestExtractor';
 
 describe('extractRequestSpec', () => {
   it('parses a bare JSON object', () => {

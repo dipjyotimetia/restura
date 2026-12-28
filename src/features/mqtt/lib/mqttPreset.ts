@@ -243,14 +243,6 @@ export async function applyMqttPresetSecrets(
   }
 }
 
-/** Open side: copy the preset's credentials onto the tab connection. */
-export async function restoreMqttPresetSecrets(
-  requestId: string,
-  connectionId: string
-): Promise<void> {
-  await applyMqttPresetSecrets(connectionId, requestId, await readMqttPresetSecrets(requestId));
-}
-
 /** Delete every credential stored for a preset (preset deleted). */
 export function reapMqttPresetSecrets(requestId: string): void {
   const scope = mqttPresetSecretScope(requestId);

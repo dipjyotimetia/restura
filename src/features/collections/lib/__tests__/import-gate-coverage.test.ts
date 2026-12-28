@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { importHoppscotchCollection } from '../importers/hoppscotch';
 import { importInsomniaCollection } from '../importers/insomnia';
 import { importOpenAPICollection } from '../importers/openapi';
-import { importPostmanCollection, importPostmanV3Files } from '../importers/postman';
+import { importPostmanV3Files, importPostmanWithReport } from '../importers/postman';
 import type { ImportWarning } from '../importers/types';
 import { validateImportedCollection } from '../importers/validateImported';
 
@@ -33,8 +33,7 @@ describe('import gate coverage — extension methods survive, denied methods do 
         },
       ],
     };
-    const warnings: ImportWarning[] = [];
-    const collection = await importPostmanCollection(postman, warnings);
+    const { collection, warnings } = importPostmanWithReport(postman);
 
     expect(validateImportedCollection(collection)).toEqual({ ok: true });
     expect(warnings.filter((w) => w.kind === 'unsupported-method')).toEqual([]);
@@ -147,7 +146,7 @@ describe('import gate coverage — representative clean fixtures pass', () => {
         },
       ],
     };
-    const collection = await importPostmanCollection(postman);
+    const { collection } = importPostmanWithReport(postman);
     expect(validateImportedCollection(collection)).toEqual({ ok: true });
   });
 
@@ -215,14 +214,12 @@ describe('import gate coverage — Postman v3', () => {
     items.map((i) => (i.request as { method?: string } | undefined)?.method);
 
   it('extension methods survive verbatim; gate passes', async () => {
-    const warnings: ImportWarning[] = [];
-    const collection = await importPostmanCollection(
+    const { collection, warnings } = importPostmanWithReport(
       v3([
         { $kind: 'http-request', name: 'Purge', method: 'PURGE', url: 'https://cdn.example.com' },
         { $kind: 'http-request', name: 'Find', method: 'PROPFIND', url: 'https://dav.example.com' },
         { $kind: 'http-request', name: 'Link', method: 'LINK', url: 'https://api.example.com' },
-      ]),
-      warnings
+      ])
     );
     expect(validateImportedCollection(collection)).toEqual({ ok: true });
     expect(warnings.filter((w) => w.kind === 'unsupported-method')).toEqual([]);
@@ -230,13 +227,11 @@ describe('import gate coverage — Postman v3', () => {
   });
 
   it('CONNECT / TRACE downgrade to GET with a warning; gate passes', async () => {
-    const warnings: ImportWarning[] = [];
-    const collection = await importPostmanCollection(
+    const { collection, warnings } = importPostmanWithReport(
       v3([
         { $kind: 'http-request', name: 'Tunnel', method: 'CONNECT', url: 'https://x' },
         { $kind: 'http-request', name: 'Trace', method: 'TRACE', url: 'https://x' },
-      ]),
-      warnings
+      ])
     );
     expect(validateImportedCollection(collection)).toEqual({ ok: true });
     expect(warnings.filter((w) => w.kind === 'unsupported-method')).toEqual([
@@ -255,7 +250,7 @@ describe('import gate coverage — Postman v3', () => {
         'utf8'
       )
     );
-    expect(validateImportedCollection(await importPostmanCollection(allKinds))).toEqual({
+    expect(validateImportedCollection(importPostmanWithReport(allKinds).collection)).toEqual({
       ok: true,
     });
     const folder = importPostmanV3Files({

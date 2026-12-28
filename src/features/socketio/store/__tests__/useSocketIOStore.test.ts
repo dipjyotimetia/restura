@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { filterSocketIOEvents } from '@/features/socketio/lib/eventFilter';
 import {
   migrateConnectionOptions,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
+
+const filteredEvents = (id: string) => {
+  const { connections, eventFilter, searchQuery } = useSocketIOStore.getState();
+  return filterSocketIOEvents(connections[id]!.events, eventFilter, searchQuery);
+};
 
 describe('useSocketIOStore', () => {
   beforeEach(() => {
@@ -59,7 +65,7 @@ describe('useSocketIOStore', () => {
     expect(ack!.args).toEqual([{ ok: true }]);
   });
 
-  it('getFilteredEvents filters by direction and search query', () => {
+  it('the event log filters by direction and search query', () => {
     const id = useSocketIOStore.getState().createConnection();
     const s = useSocketIOStore.getState();
     s.addEvent(id, { direction: 'sent', eventName: 'chat', args: ['hi'] });
@@ -67,11 +73,11 @@ describe('useSocketIOStore', () => {
     s.addEvent(id, { direction: 'system', eventName: '<system>', args: ['connected'] });
 
     s.setEventFilter('received');
-    expect(useSocketIOStore.getState().getFilteredEvents(id)).toHaveLength(1);
+    expect(filteredEvents(id)).toHaveLength(1);
 
     s.setEventFilter('all');
     s.setSearchQuery('connected');
-    const matches = useSocketIOStore.getState().getFilteredEvents(id);
+    const matches = filteredEvents(id);
     expect(matches).toHaveLength(1);
     expect(matches[0]!.direction).toBe('system');
   });

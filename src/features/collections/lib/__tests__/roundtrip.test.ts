@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem, HttpRequest } from '@/types';
-import { exportToHAR, exportToInsomnia, exportToPostman } from '../exporters';
+import { exportToHAR, exportToInsomnia, exportToPostmanV21 } from '../exporters';
 import { importInsomniaCollection } from '../importers/insomnia';
-import { importPostmanCollection } from '../importers/postman';
+import { importPostmanWithReport } from '../importers/postman';
 import { validateImportedCollection } from '../importers/validateImported';
 
 /**
@@ -86,8 +86,8 @@ function findRequest(items: CollectionItem[], name: string): HttpRequest | undef
 
 describe('Postman export → import round trip', () => {
   it('preserves structure, auth at every level, bodies, and scripts', async () => {
-    const exported = exportToPostman(fixture);
-    const reimported = await importPostmanCollection(exported);
+    const exported = exportToPostmanV21(fixture).collection;
+    const reimported = importPostmanWithReport(exported).collection;
 
     expect(validateImportedCollection(reimported)).toEqual({ ok: true });
     expect(reimported.name).toBe('Round Trip');
@@ -141,7 +141,9 @@ describe('extension HTTP methods round-trip (#857)', () => {
   // The Postman SDK upper-cases every method on parse, so Postman (unlike
   // OpenCollection) cannot carry a mixed-case extension token.
   it.each(['PROPFIND', 'QUERY', 'PURGE'])('Postman preserves %s verbatim', async (method) => {
-    const reimported = await importPostmanCollection(exportToPostman(withMethod(method)));
+    const reimported = importPostmanWithReport(
+      exportToPostmanV21(withMethod(method)).collection
+    ).collection;
     expect(validateImportedCollection(reimported)).toEqual({ ok: true });
     expect(findRequest(reimported.items, 'Custom')?.method).toBe(method);
   });
@@ -208,7 +210,7 @@ describe('query rows whose text would re-parse', () => {
   ];
 
   it('keeps each row whole in the Postman v2.1 URL', async () => {
-    const back = await importPostmanCollection(exportToPostman(collection));
+    const back = importPostmanWithReport(exportToPostmanV21(collection).collection).collection;
     const request = findRequest(back.items, 'Search');
     expect(request?.url).toBe('https://a.test/p#top');
     // The escapes stay as text: they are what Restura sends for these rows.
@@ -225,11 +227,11 @@ describe('query rows whose text would re-parse', () => {
     if (!request) throw new Error('no request');
     request.settings = { encodeUrlAutomatically: false } as NonNullable<HttpRequest['settings']>;
     request.params = [{ id: 'p', key: 'q', value: 'a%26b%23c', enabled: true }];
-    const exported = exportToPostman(typed);
-    const back = findRequest((await importPostmanCollection(exported)).items, 'Search');
+    const exported = exportToPostmanV21(typed).collection;
+    const back = findRequest(importPostmanWithReport(exported).collection.items, 'Search');
     expect(back?.params.map((p) => p.value)).toEqual(['a%26b%23c']);
     request.params = [{ id: 'p', key: 'q', value: 'a&b', enabled: true }];
-    expect(JSON.stringify(exportToPostman(typed))).toContain('q=a&b#top');
+    expect(JSON.stringify(exportToPostmanV21(typed).collection)).toContain('q=a&b#top');
   });
 
   it('puts the HAR query before the fragment', () => {

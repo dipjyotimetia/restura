@@ -2,15 +2,15 @@
  * Integration: a captured session, exported by the shared capture core, must
  * produce a document that validates against the renderer's canonical
  * `openCollectionSchema` and re-imports cleanly via `ocToInternal`. Lives on the
- * renderer side because it bridges `@shared/capture` and `@/lib/opencollection`
+ * renderer side because it bridges `@shared/capture` and `@shared/opencollection`
  * (shared/ must never import src/).
  */
 
 import { redactExchange } from '@shared/capture/secret-extractor';
 import { sessionToOpenCollection } from '@shared/capture/to-opencollection';
 import type { CaptureSession } from '@shared/capture/types';
+import { internalToOC, ocToInternal, openCollectionSchema } from '@shared/opencollection';
 import { describe, expect, it } from 'vitest';
-import { internalToOC, ocToInternal, openCollectionSchema } from '@/lib/opencollection';
 
 function capturedSession(): CaptureSession {
   const raw: CaptureSession = {

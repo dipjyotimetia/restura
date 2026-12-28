@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
-import { SseEventLog } from '../SseEventLog';
+import SseEventLog from '../SseEventLog';
 
 describe('SseEventLog', () => {
   const entries: SseLogEntry[] = [

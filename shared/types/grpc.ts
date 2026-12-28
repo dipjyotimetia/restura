@@ -116,26 +116,6 @@ export interface ProtoMethodDefinition {
   serverStreaming: boolean;
 }
 
-export interface ProtoFileInfo {
-  fileName: string;
-  package: string;
-  services: ProtoServiceDefinition[];
-  messages: Record<string, ProtoMessageDefinition>;
-}
-
-export interface ProtoMessageDefinition {
-  name: string;
-  fields: ProtoFieldDefinition[];
-}
-
-export interface ProtoFieldDefinition {
-  name: string;
-  type: string;
-  number: number;
-  repeated: boolean;
-  optional: boolean;
-}
-
 // gRPC Reflection Types
 export interface ReflectionServiceInfo {
   name: string;

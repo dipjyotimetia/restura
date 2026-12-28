@@ -1,12 +1,12 @@
 import { findInheritedAuth } from '@shared/auth/inheritance';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { internalToOC } from '@/lib/opencollection/from-internal';
+import { internalToOC } from '@shared/opencollection/from-internal';
 import {
   parseOpenCollectionYAML,
   serializeOpenCollectionYAML,
-} from '@/lib/opencollection/serializer';
-import { ocToInternal } from '@/lib/opencollection/to-internal';
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Collection, CollectionItem, HttpRequest, McpRequest, SseRequest } from '@/types';
 import { useCollectionStore } from '../useCollectionStore';
 

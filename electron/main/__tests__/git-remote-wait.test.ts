@@ -4,8 +4,12 @@ import { type AddressInfo, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { gitFetch, setGitDirectoryAllowlist } from '../handlers/git-handler';
-import { cancelGitNetwork, normaliseGitError } from '../handlers/git-runtime';
+import { gitFetch } from '../handlers/git-handler';
+import {
+  cancelGitNetwork,
+  normaliseGitError,
+  setGitDirectoryAllowlist,
+} from '../handlers/git-runtime';
 
 let gitAvailable = true;
 try {

@@ -71,7 +71,7 @@ export type McpRunJsonRpc = (
 export const MCP_CLIENT_POOL_OPTION = 'mcpClientPool';
 
 // The MCP tab's live call (#899); see `./mcpLiveCall`.
-export { MCP_LIVE_CALL_OPTION, type McpLiveCall };
+export { MCP_LIVE_CALL_OPTION };
 
 /**
  * `protocolOptions` key overriding the rate-limit retry backoff (ms before

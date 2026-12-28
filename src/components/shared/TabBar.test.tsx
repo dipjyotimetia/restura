@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
-import { CLOSE_ACTIVE_TAB_EVENT, TabBar } from './TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT, TabStrip } from './TabBar';
 
 const platform = vi.hoisted(() => ({ electron: true }));
 const saveBack = vi.hoisted(() => ({ saveTabBackToCollection: vi.fn() }));
@@ -38,7 +38,7 @@ describe('TabBar', () => {
   });
 
   it('renders the new-tab button when no tabs are open', () => {
-    render(<TabBar />);
+    render(<TabStrip />);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'New request' })).toBeInTheDocument();
   });
@@ -46,7 +46,7 @@ describe('TabBar', () => {
   it('draws the focus ring round the whole tab, in place of one round its label', () => {
     const request = makeHttp({ name: 'Plain' });
     useRequestStore.setState({ tabs: [{ id: 't', request, isDirty: false }], activeTabId: 't' });
-    render(<TabBar />);
+    render(<TabStrip />);
     const tab = screen.getByRole('tab', { name: 'Plain' });
     expect(tab).toHaveClass('outline-none!');
     expect(tab.parentElement?.className).toContain('has-[[role=tab]:focus-visible]:outline-2');
@@ -62,7 +62,7 @@ describe('TabBar', () => {
       ],
       activeTabId: 'plain',
     });
-    render(<TabBar />);
+    render(<TabStrip />);
     const gqlTab = screen.getByRole('tab', { name: 'Countries' });
     expect(gqlTab).toHaveTextContent('GQL');
     expect(gqlTab).not.toHaveTextContent('HTTP');
@@ -70,7 +70,7 @@ describe('TabBar', () => {
 
   it('lists Kafka by its full name', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
 
     await user.click(screen.getByRole('button', { name: 'New request' }));
 
@@ -79,7 +79,7 @@ describe('TabBar', () => {
 
   it('lists the new-request menu in a fixed order with fixed labels', async () => {
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
     await user.click(screen.getByRole('button', { name: 'New request' }));
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toMatchInlineSnapshot(`
       [
@@ -99,7 +99,7 @@ describe('TabBar', () => {
   it('shows Kafka and MQTT on web as disabled, desktop-only entries', async () => {
     platform.electron = false;
     const user = userEvent.setup();
-    render(<TabBar />);
+    render(<TabStrip />);
 
     await user.click(screen.getByRole('button', { name: 'New request' }));
 
@@ -118,7 +118,7 @@ describe('TabBar', () => {
 
   it('renders one button per open tab with the request name', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'Get user' }));
-    render(<TabBar />);
+    render(<TabStrip />);
     expect(screen.getByRole('tab', { name: /Get user/ })).toBeInTheDocument();
   });
 
@@ -129,7 +129,7 @@ describe('TabBar', () => {
     ['mqtt', 'MQTT', 'MQTT'],
   ] as const)('titles a fresh %s tab "New request" and names its protocol', (mode, label, chip) => {
     useRequestStore.getState().openTabWithMode(mode);
-    render(<TabBar />);
+    render(<TabStrip />);
     const tab = screen.getByRole('tab', { name: `New request, ${label}` });
     expect(tab).toBeVisible();
     expect(tab.textContent).toBe(`${chip}New request`);
@@ -137,7 +137,7 @@ describe('TabBar', () => {
 
   it('keeps a fresh HTTP tab titled "New request"', () => {
     useRequestStore.getState().createNewRequest('http');
-    render(<TabBar />);
+    render(<TabStrip />);
     expect(screen.getByRole('tab', { name: /New request/ })).toBeInTheDocument();
   });
 
@@ -146,7 +146,7 @@ describe('TabBar', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'B' }));
     // The newly opened tab is now active; switch back to A
     useRequestStore.getState().switchTab(a);
-    render(<TabBar />);
+    render(<TabStrip />);
     const tabA = screen.getByRole('tab', { name: /A/ });
     const tabB = screen.getByRole('tab', { name: /B/ });
     expect(tabA).toHaveAttribute('aria-selected', 'true');
@@ -156,14 +156,14 @@ describe('TabBar', () => {
   it('clicking a tab switches active', () => {
     const a = useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
     useRequestStore.getState().openTab(makeHttp({ name: 'B' }));
-    render(<TabBar />);
+    render(<TabStrip />);
     fireEvent.click(screen.getByRole('tab', { name: /A/ }));
     expect(useRequestStore.getState().activeTabId).toBe(a);
   });
 
   it('clicking the close button on a tab closes it', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
-    render(<TabBar />);
+    render(<TabStrip />);
     const closeBtn = screen.getByLabelText(/close A/i);
     fireEvent.click(closeBtn);
     expect(useRequestStore.getState().tabs).toHaveLength(0);
@@ -172,13 +172,13 @@ describe('TabBar', () => {
   it('shows a dirty indicator when isDirty is true', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
     useRequestStore.getState().setDirty(true);
-    render(<TabBar />);
+    render(<TabStrip />);
     expect(screen.getByLabelText(/unsaved changes/i)).toBeInTheDocument();
   });
 
   it('does not show a dirty indicator when isDirty is false', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
-    render(<TabBar />);
+    render(<TabStrip />);
     expect(screen.queryByLabelText(/unsaved changes/i)).not.toBeInTheDocument();
   });
 
@@ -186,7 +186,7 @@ describe('TabBar', () => {
     const a = useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
     const b = useRequestStore.getState().openTab(makeHttp({ name: 'B' }));
     const c = useRequestStore.getState().openTab(makeHttp({ name: 'C' }));
-    render(<TabBar />);
+    render(<TabStrip />);
 
     const tabA = screen.getByRole('tab', { name: /A/ });
     const tabC = screen.getByRole('tab', { name: /C/ });
@@ -223,7 +223,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       saveBack.saveTabBackToCollection.mockReturnValue(true);
       openDirtyTab('Bound', 'saved-1');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       await user.click(screen.getByLabelText(/close Bound/i));
       await user.click(screen.getByRole('button', { name: 'Save and close tab' }));
@@ -243,7 +243,7 @@ describe('TabBar', () => {
       saveBack.saveTabBackToCollection.mockReturnValue(true);
       const id = useRequestStore.getState().openTabWithMode('kafka');
       useRequestStore.getState().linkTabToSavedRequest(id, 'preset-1');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
       await user.click(await screen.findByRole('menuitem', { name: 'Save changes' }));
@@ -258,7 +258,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       saveBack.saveTabBackToCollection.mockReturnValue(false);
       openDirtyTab('Bound', 'saved-1');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       await user.click(screen.getByLabelText(/close Bound/i));
       await user.click(screen.getByRole('button', { name: 'Save and close tab' }));
@@ -277,7 +277,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       const onSaveToCollection = vi.fn();
       const id = openDirtyTab('Fresh');
-      render(<TabBar onSaveToCollection={onSaveToCollection} />);
+      render(<TabStrip onSaveToCollection={onSaveToCollection} />);
 
       await user.click(screen.getByLabelText(/close Fresh/i));
       await user.click(screen.getByRole('button', { name: 'Save to collection…' }));
@@ -290,7 +290,7 @@ describe('TabBar', () => {
     it('closes a clean tab immediately, without asking', async () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'Clean' }));
-      render(<TabBar />);
+      render(<TabStrip />);
 
       await user.click(screen.getByLabelText(/close Clean/i));
 
@@ -301,7 +301,7 @@ describe('TabBar', () => {
     it('asks first and keeps the tab when the user backs out', async () => {
       const user = userEvent.setup();
       openDirtyTab('Edited');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       await user.click(screen.getByLabelText(/close Edited/i));
 
@@ -316,7 +316,7 @@ describe('TabBar', () => {
     it('discards the tab only after the user confirms', async () => {
       const user = userEvent.setup();
       openDirtyTab('Edited');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       await user.click(screen.getByLabelText(/close Edited/i));
       await user.click(screen.getByRole('button', { name: 'Close without saving' }));
@@ -327,7 +327,7 @@ describe('TabBar', () => {
     it('also guards the Delete-key shortcut', async () => {
       const user = userEvent.setup();
       openDirtyTab('Edited');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       screen.getByRole('tab', { name: /Edited/ }).focus();
       await user.keyboard('{Delete}');
@@ -340,7 +340,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'Keep' }));
       openDirtyTab('Edited');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Keep/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
@@ -364,7 +364,7 @@ describe('TabBar', () => {
       const mid = useRequestStore.getState().openTab(makeHttp({ name: 'Mid' }));
       openDirtyTab('Right');
       useRequestStore.getState().switchTab(mid);
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Mid/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Close tabs to the right' }));
@@ -375,7 +375,7 @@ describe('TabBar', () => {
 
     it('disables Close Tabs to the Right on the last tab', async () => {
       useRequestStore.getState().openTab(makeHttp({ name: 'Only' }));
-      render(<TabBar />);
+      render(<TabStrip />);
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Only/ }));
       expect(
         await screen.findByRole('menuitem', { name: 'Close tabs to the right' })
@@ -385,7 +385,7 @@ describe('TabBar', () => {
     it('middle-click and the close-active-tab event close through the same prompt', () => {
       useRequestStore.getState().openTab(makeHttp({ name: 'Clean' }));
       openDirtyTab('Edited');
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent(
         screen.getByRole('tab', { name: /Clean/ }).parentElement as HTMLElement,
@@ -404,7 +404,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
       useRequestStore.getState().openTab(makeHttp({ name: 'B' }));
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /^A/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Close all' }));
@@ -423,7 +423,7 @@ describe('TabBar', () => {
           const user = userEvent.setup();
           const onSaveToCollection = vi.fn();
           const id = useRequestStore.getState().openTabWithMode(mode);
-          render(<TabBar onSaveToCollection={onSaveToCollection} />);
+          render(<TabStrip onSaveToCollection={onSaveToCollection} />);
 
           fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
           const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
@@ -442,7 +442,7 @@ describe('TabBar', () => {
         const user = userEvent.setup();
         const onSaveToCollection = vi.fn();
         const id = useRequestStore.getState().openTabWithMode(mode);
-        render(<TabBar onSaveToCollection={onSaveToCollection} />);
+        render(<TabStrip onSaveToCollection={onSaveToCollection} />);
 
         fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
         const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
@@ -459,7 +459,7 @@ describe('TabBar', () => {
       platform.electron = false;
       try {
         useRequestStore.getState().openTabWithMode(mode);
-        render(<TabBar onSaveToCollection={vi.fn()} />);
+        render(<TabStrip onSaveToCollection={vi.fn()} />);
         fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
         const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
         expect(item).toHaveAttribute('data-disabled');
@@ -476,7 +476,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       const onSaveToCollection = vi.fn();
       const id = useRequestStore.getState().createNewRequest(type);
-      render(<TabBar onSaveToCollection={onSaveToCollection} />);
+      render(<TabStrip onSaveToCollection={onSaveToCollection} />);
 
       fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
       const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
@@ -491,7 +491,7 @@ describe('TabBar', () => {
       useRequestStore.setState((s) => ({
         tabs: s.tabs.map((t) => (t.id === id ? { ...t, isDirty: true } : t)),
       }));
-      render(<TabBar onSaveToCollection={vi.fn()} />);
+      render(<TabStrip onSaveToCollection={vi.fn()} />);
 
       await user.click(screen.getByLabelText(/^close /));
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
@@ -504,7 +504,7 @@ describe('TabBar', () => {
     it('opens a gRPC tab carrying the URL and leaves the source tab alone', async () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'Src', url: 'https://api.dev/v1' }));
-      render(<TabBar />);
+      render(<TabStrip />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Src/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Open as…' }));
@@ -525,7 +525,7 @@ describe('TabBar', () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'Src', url: 'https://echo.dev/ws' }));
       render(
-        <TabBar onChangeMode={(mode) => void useRequestStore.getState().openTabWithMode(mode)} />
+        <TabStrip onChangeMode={(mode) => void useRequestStore.getState().openTabWithMode(mode)} />
       );
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Src/ }));

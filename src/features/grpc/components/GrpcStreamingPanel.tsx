@@ -448,5 +448,3 @@ function FrameBody({ body }: { body: string }) {
     </>
   );
 }
-
-export default GrpcStreamingPanel;

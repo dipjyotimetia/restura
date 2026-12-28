@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isCsvResponse, looksLikeCsv, parseCsv } from '../csvParser';
+import { isCsvResponse, looksLikeCsv } from '../csvDetect';
+import { parseCsv } from '../csvParser';
 
 describe('looksLikeCsv', () => {
   it('detects consistent comma-delimited rows', () => {

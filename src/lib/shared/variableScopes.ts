@@ -18,7 +18,7 @@
  * This mirrors Restura's existing collection-runner / CLI order (collection
  * overrides env); it is intentionally not strict Postman order.
  */
-import type { KeyValue } from '@/types/common';
+import type { KeyValue } from '@/types';
 
 export interface ScopeInputs {
   /** Active-environment variables. */

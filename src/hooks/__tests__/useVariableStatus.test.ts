@@ -5,7 +5,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { HttpRequest } from '@/types/http';
+import type { HttpRequest } from '@/types';
 import { useVariableStatus } from '../useVariableStatus';
 
 function makeRequest(overrides: Partial<HttpRequest> = {}): HttpRequest {

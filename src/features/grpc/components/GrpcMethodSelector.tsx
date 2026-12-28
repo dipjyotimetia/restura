@@ -174,5 +174,3 @@ export function GrpcMethodSelector({
     </>
   );
 }
-
-export default GrpcMethodSelector;

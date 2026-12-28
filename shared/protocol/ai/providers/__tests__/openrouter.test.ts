@@ -1,4 +1,4 @@
-import { ALL_PROVIDERS, getProviderModule } from '@shared/protocol/ai/providers';
+import { getProviderModule } from '@shared/protocol/ai/providers';
 import { openrouterModule } from '@shared/protocol/ai/providers/openrouter';
 import type { ChatStreamEvent } from '@shared/protocol/ai/types';
 import { describe, expect, it } from 'vitest';
@@ -47,19 +47,5 @@ describe('provider registry', () => {
     expect(getProviderModule('openrouter').provider).toBe('openrouter');
     expect(getProviderModule('huggingface').provider).toBe('huggingface');
     expect(getProviderModule('ollama').provider).toBe('ollama');
-  });
-
-  it('ALL_PROVIDERS lists cloud, then local, then AI-Lab-only cloud providers', () => {
-    expect(ALL_PROVIDERS).toEqual([
-      'openai',
-      'anthropic',
-      'openrouter',
-      'ollama',
-      'openai-compatible',
-      'huggingface',
-      'azure-openai',
-      'gemini',
-      'bedrock',
-    ]);
   });
 });

@@ -52,7 +52,6 @@ import type {
  */
 
 export type { ParseContext } from './common';
-export { MAX_POSTMAN_NESTING_DEPTH } from './common';
 
 // ── narrowing (#1228) ───────────────────────────────────────────────────────
 //

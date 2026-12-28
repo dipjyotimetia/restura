@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQuery, hasComments, isValidSyntax, minifyQuery } from '../formatter';
+import { formatQuery, hasComments } from '../formatter';
 
 describe('hasComments string-aware scan', () => {
   it('ignores # inside block strings and finds one after them', () => {
@@ -22,18 +22,6 @@ describe('formatter helpers on degenerate input', () => {
     expect(formatQuery('  ')).toBe('  ');
     expect(formatQuery('{ a(')).toBe('{ a(');
   });
-
-  it('minifyQuery collapses whitespace, and returns blank/invalid input unchanged', () => {
-    expect(minifyQuery('query Q {\n  a(x: 1) { b }\n}')).toBe('query Q{a(x:1){b}}');
-    expect(minifyQuery('')).toBe('');
-    expect(minifyQuery('{ a(')).toBe('{ a(');
-  });
-
-  it('isValidSyntax accepts blank, valid and rejects broken documents', () => {
-    expect(isValidSyntax('')).toBe(true);
-    expect(isValidSyntax('{ a }')).toBe(true);
-    expect(isValidSyntax('{ a')).toBe(false);
-  });
 });
 
 describe('formatQuery with comments (G-11)', () => {
@@ -48,11 +36,5 @@ describe('formatQuery with comments (G-11)', () => {
     expect(hasComments(q)).toBe(false);
     expect(formatQuery(q)).toContain('a(x: "#no")');
     expect(formatQuery(q)).toContain('\n');
-  });
-});
-
-describe('minifyQuery strings', () => {
-  it('keeps the text of string arguments', () => {
-    expect(minifyQuery('{ a(x: "b  , c { d }") }')).toBe('{a(x:"b  , c { d }")}');
   });
 });

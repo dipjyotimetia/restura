@@ -57,7 +57,6 @@ import { useWorkflowStore } from './useWorkflowStore';
 // shared/collections/legacy-file-schema.ts, which tracks git file states like 'new'/'deleted').
 export type FileSyncUiState = 'synced' | 'modified' | 'conflict' | 'loading' | 'error';
 
-export { FOLDER_SYNC_CONFLICT_ID } from './lib/folderSyncActions';
 export type { ConflictState };
 
 // File collection metadata
@@ -95,8 +94,6 @@ interface FileCollectionState {
   markFolderMissing: (collectionId: string) => void;
   addConflict: (conflict: ConflictState) => void;
   removeConflict: (collectionId: string, itemId?: string) => void;
-  clearConflicts: (collectionId: string) => void;
-  setDefaultDirectory: (directory: string | null) => void;
   isFileCollection: (collectionId: string) => boolean;
   getFileInfo: (collectionId: string) => FileCollectionInfo | undefined;
 }
@@ -259,13 +256,6 @@ export const useFileCollectionStore = create<FileCollectionState>()(
           ),
         })),
 
-      clearConflicts: (collectionId) =>
-        set((state) => ({
-          conflicts: state.conflicts.filter((c) => c.collectionId !== collectionId),
-        })),
-
-      setDefaultDirectory: (directory) => set({ defaultDirectory: directory }),
-
       isFileCollection: (collectionId) => collectionId in get().fileCollections,
 
       getFileInfo: (collectionId) => get().fileCollections[collectionId],
@@ -281,7 +271,6 @@ function getElectronCollections(): ElectronAPI['collections'] | null {
   return null;
 }
 
-export { reconcileCollectionIds } from './lib/reconcileCollectionIds';
 export { isElectron as isElectronEnvironment };
 
 async function watchFolder(

@@ -1,6 +1,6 @@
+import { completeWithRetry } from '@shared/ai-lab/completeRetry';
 import type { CompletionResult } from '@shared/protocol/ai/types';
 import { describe, expect, it, vi } from 'vitest';
-import { completeWithRetry } from '../completeRetry';
 
 const ok = (text = 'ok'): CompletionResult => ({ ok: true, text, toolCalls: [] });
 const fail = (code: 'provider' | 'network' | 'guard', message: string): CompletionResult => ({

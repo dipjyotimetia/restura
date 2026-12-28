@@ -338,7 +338,7 @@ export type GrpcRequestConfig = z.infer<typeof GrpcRequestConfigSchema>;
 // File Operations Schemas
 
 export const DialogOptionsSchema = z.object({
-  // Window title the renderer's openFileDialog / saveFileDialog accept;
+  // Window title the renderer passes to dialog.openFile / saveFile;
   // forwarded to dialog.show*Dialog by the spread in file-operations.ts.
   title: z.string().max(1024).optional(),
   filters: z
@@ -391,31 +391,6 @@ export const ShellUrlSchema = z
   .refine((url) => (SAFE_OPEN_PROTOCOLS as readonly string[]).includes(new URL(url).protocol), {
     message: 'Only http, https, and mailto URLs are allowed',
   });
-
-// Notification Schemas
-
-export const NotificationOptionsSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(256, 'Title too long'),
-  body: z.string().min(1, 'Body is required').max(1024, 'Body too long'),
-  silent: z.boolean().optional(),
-  icon: z.string().optional(),
-  urgency: z.enum(['normal', 'critical', 'low']).optional(),
-});
-
-export const NotificationVersionSchema = z
-  .string()
-  .regex(/^\d+\.\d+\.\d+/, 'Invalid version format');
-
-export const NotificationMessageSchema = z
-  .string()
-  .min(1, 'Message is required')
-  .max(1024, 'Message too long');
-
-export const NotificationRequestCompleteSchema = z.object({
-  status: z.number().int(),
-  time: z.number(),
-  url: z.url('Invalid URL format'),
-});
 
 // Auto-updater Schemas
 
@@ -542,8 +517,6 @@ export const WsConnectSchema = z.object({
 // WsSendSchema and the control frames (WsDisconnectSchema / WsPingSchema) live
 // in ./websocket-control.
 
-export type WsConnectConfig = z.infer<typeof WsConnectSchema>;
-
 // SSE Schemas
 
 // Header denylist for streaming HTTP requests we issue from Node.
@@ -617,9 +590,6 @@ export const SseDisconnectSchema = z.object({
   connectionId: SseConnectionIdSchema,
 });
 
-export type SseConnectConfig = z.infer<typeof SseConnectSchema>;
-export type SseDisconnectConfig = z.infer<typeof SseDisconnectSchema>;
-
 // MCP Schemas
 
 export const McpConnectionIdSchema = ConnectionIdSchema;
@@ -669,8 +639,3 @@ export const McpCancelSchema = z.object({
   connectionId: McpConnectionIdSchema,
   requestId: z.union([z.string().min(1).max(256), z.number()]),
 });
-
-export type McpConnectConfig = z.infer<typeof McpConnectSchema>;
-export type McpRequestConfig = z.infer<typeof McpRequestSchema>;
-export type McpCancelConfig = z.infer<typeof McpCancelSchema>;
-export type McpDisconnectConfig = z.infer<typeof McpDisconnectSchema>;

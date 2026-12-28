@@ -1,6 +1,6 @@
+import { redactEnvironmentVariables, redactSecretsDeep } from '@shared/mcp-server/redaction';
+import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
 import { describe, expect, it } from 'vitest';
-import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@/lib/shared/auth-secret-fields';
-import { redactEnvironmentVariables, redactSecretsDeep } from '../redaction';
 
 describe('redactSecretsDeep — SecretRef shapes (post-migration)', () => {
   it('passes through trees with no secret-named fields', () => {
@@ -98,14 +98,14 @@ describe('redactSecretsDeep — SecretRef shapes (post-migration)', () => {
 describe('redactUrlCredentials', () => {
   // Late import to keep the top of the file focused on the main API.
   it('strips userinfo and masks credential query params', async () => {
-    const { redactUrlCredentials } = await import('../redaction');
+    const { redactUrlCredentials } = await import('@shared/mcp-server/redaction');
     expect(redactUrlCredentials('https://user:pass@api.example.com/v1?token=abc&x=1')).toBe(
       'https://api.example.com/v1?token=%28secret%29&x=1'
     );
   });
 
   it('passes through templated / relative URLs unchanged', async () => {
-    const { redactUrlCredentials } = await import('../redaction');
+    const { redactUrlCredentials } = await import('@shared/mcp-server/redaction');
     expect(redactUrlCredentials('{{baseUrl}}/users')).toBe('{{baseUrl}}/users');
     expect(redactUrlCredentials(undefined)).toBeUndefined();
   });

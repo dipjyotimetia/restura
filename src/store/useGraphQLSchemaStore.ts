@@ -50,9 +50,6 @@ interface GraphQLSchemaState {
   // failed refresh never replaces the last good schema (not persisted).
   errors: Record<string, IntrospectionResult>;
 
-  // Currently selected endpoint
-  activeEndpoint: string | null;
-
   // Loading state per endpoint
   loading: Record<string, boolean>;
 
@@ -60,9 +57,6 @@ interface GraphQLSchemaState {
   /** `force` skips the cache (an explicit Refresh); otherwise a fresh entry is reused. */
   fetchSchema: (endpoint: string, options?: FetchSchemaOptions) => Promise<IntrospectionResult>;
   getSchema: (endpoint: string) => IntrospectionResult | null;
-  clearSchema: (endpoint: string) => void;
-  clearAllSchemas: () => void;
-  setActiveEndpoint: (endpoint: string | null) => void;
   isLoading: (endpoint: string) => boolean;
 }
 
@@ -149,7 +143,6 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
     (set, get) => ({
       schemas: {},
       errors: {},
-      activeEndpoint: null,
       loading: {},
 
       fetchSchema: async (endpoint, { force = false, ...options } = {}) => {
@@ -209,23 +202,6 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
         return get().schemas[key] ?? get().errors[key] ?? null;
       },
 
-      clearSchema: (endpoint) => {
-        const key = schemaCacheKey(endpoint);
-        set((state) => {
-          const { [key]: _, ...rest } = state.schemas;
-          const { [key]: __, ...restErrors } = state.errors;
-          return { schemas: rest, errors: restErrors };
-        });
-      },
-
-      clearAllSchemas: () => {
-        set({ schemas: {}, errors: {} });
-      },
-
-      setActiveEndpoint: (endpoint) => {
-        set({ activeEndpoint: endpoint });
-      },
-
       isLoading: (endpoint) => {
         return get().loading[schemaCacheKey(endpoint)] || false;
       },
@@ -239,7 +215,6 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
       partialize: (state) => ({
         // Only persist schemas (pruned, without the derivable `schema`), not loading state
         schemas: persistedSchemaCache(state.schemas),
-        activeEndpoint: state.activeEndpoint,
       }),
       // Every load prunes excess (never merely old) entries and rebuilds `schema` from
       // `introspection` before the row reaches the store. Rows written before

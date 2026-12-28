@@ -1,6 +1,6 @@
+import { buildProxyFormFields } from '@shared/protocol/request-spec';
 import { describe, expect, it } from 'vitest';
 import { base64ByteLength, formatBytes } from '@/features/http/lib/fileEncoding';
-import { buildFormFields } from '@/features/http/lib/requestExecutor';
 import type { FormDataItem } from '@/types';
 
 const item = (p: Partial<FormDataItem>): FormDataItem => ({
@@ -13,14 +13,14 @@ const item = (p: Partial<FormDataItem>): FormDataItem => ({
   ...(p.contentType !== undefined ? { contentType: p.contentType } : {}),
 });
 
-describe('buildFormFields (FormDataItem → proxy FormField)', () => {
+describe('buildProxyFormFields (FormDataItem → proxy FormField)', () => {
   it('maps a text row to name/value only (no filename)', () => {
-    const [field] = buildFormFields([item({ key: 'greeting', value: 'hi', type: 'text' })]);
+    const [field] = buildProxyFormFields([item({ key: 'greeting', value: 'hi', type: 'text' })]);
     expect(field).toEqual({ name: 'greeting', value: 'hi' });
   });
 
   it('maps a file row with filename + contentType', () => {
-    const [field] = buildFormFields([
+    const [field] = buildProxyFormFields([
       item({
         key: 'doc',
         value: 'YmFzZTY0',
@@ -38,13 +38,13 @@ describe('buildFormFields (FormDataItem → proxy FormField)', () => {
   });
 
   it('defaults filename + contentType for a file row missing them', () => {
-    const [field] = buildFormFields([item({ key: 'f', value: 'AA==', type: 'file' })]);
+    const [field] = buildProxyFormFields([item({ key: 'f', value: 'AA==', type: 'file' })]);
     expect(field).toMatchObject({ filename: 'file', contentType: 'application/octet-stream' });
   });
 
   it('drops disabled and key-less rows', () => {
     expect(
-      buildFormFields([
+      buildProxyFormFields([
         item({ key: 'keep', value: '1' }),
         item({ key: 'skip', value: '2', enabled: false }),
         item({ key: '', value: '3' }),
@@ -53,7 +53,7 @@ describe('buildFormFields (FormDataItem → proxy FormField)', () => {
   });
 
   it('returns [] for undefined', () => {
-    expect(buildFormFields(undefined)).toEqual([]);
+    expect(buildProxyFormFields(undefined)).toEqual([]);
   });
 });
 

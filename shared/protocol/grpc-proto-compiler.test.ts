@@ -6,14 +6,18 @@ import {
 } from '@bufbuild/protobuf/wkt';
 import { createClient, createRouterTransport } from '@connectrpc/connect';
 import { describe, expect, it } from 'vitest';
-import { compileProtoFiles, normalizeProtoPath, wellKnownFileProto } from './grpc-proto-compiler';
+import {
+  compileProtoFiles,
+  normalizeProtoPath,
+  ProtoImportError,
+  wellKnownFileProto,
+} from './grpc-proto-compiler';
 import {
   callKindOf,
   descriptorsFromDescriptorSet,
   descriptorsFromProtoFiles,
   inputFromJson,
   outputToJson,
-  ProtoImportError,
   registryFromDescriptors,
   registryFromProtoFiles,
   registryFromProtoText,

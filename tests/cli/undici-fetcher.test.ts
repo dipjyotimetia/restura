@@ -16,8 +16,9 @@ import {
   createUndiciFetcher,
   escapeDispositionToken,
   tlsConnectOptions,
-  undiciFetcher,
 } from '../../cli/src/runner/undiciFetcher';
+
+const undiciFetcher = createUndiciFetcher();
 
 type Seen = { method: string; url: string; headers: IncomingMessage['headers']; body: string };
 

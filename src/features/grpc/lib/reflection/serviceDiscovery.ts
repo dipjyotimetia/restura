@@ -196,49 +196,6 @@ function wellKnownTypeName(typeName: string | undefined): string | undefined {
   return /^\.?google\.protobuf\.(\w+)$/.exec(typeName ?? '')?.[1];
 }
 
-export function getFieldTypeDescription(type: FieldType): string {
-  switch (type) {
-    case 'TYPE_DOUBLE':
-      return 'double-precision floating point';
-    case 'TYPE_FLOAT':
-      return 'single-precision floating point';
-    case 'TYPE_INT64':
-      return '64-bit signed integer';
-    case 'TYPE_UINT64':
-      return '64-bit unsigned integer';
-    case 'TYPE_INT32':
-      return '32-bit signed integer';
-    case 'TYPE_FIXED64':
-      return '64-bit unsigned integer (fixed encoding)';
-    case 'TYPE_FIXED32':
-      return '32-bit unsigned integer (fixed encoding)';
-    case 'TYPE_BOOL':
-      return 'boolean';
-    case 'TYPE_STRING':
-      return 'UTF-8 string';
-    case 'TYPE_GROUP':
-      return 'group (deprecated)';
-    case 'TYPE_MESSAGE':
-      return 'embedded message';
-    case 'TYPE_BYTES':
-      return 'byte array';
-    case 'TYPE_UINT32':
-      return '32-bit unsigned integer';
-    case 'TYPE_ENUM':
-      return 'enumeration';
-    case 'TYPE_SFIXED32':
-      return '32-bit signed integer (fixed encoding)';
-    case 'TYPE_SFIXED64':
-      return '64-bit signed integer (fixed encoding)';
-    case 'TYPE_SINT32':
-      return '32-bit signed integer (ZigZag encoding)';
-    case 'TYPE_SINT64':
-      return '64-bit signed integer (ZigZag encoding)';
-    default:
-      return 'unknown type';
-  }
-}
-
 export function validateRequestAgainstSchema(
   message: unknown,
   schema: MessageSchema

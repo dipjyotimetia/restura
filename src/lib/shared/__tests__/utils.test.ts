@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { debounce, formatBytes, formatDate, formatTime, keyValuePairsToRecord } from '../utils';
+import { describe, expect, it } from 'vitest';
+import { formatBytes, formatTime, keyValuePairsToRecord } from '../utils';
 
 describe('formatBytes', () => {
   it('returns "0 B" for 0', () => {
@@ -25,14 +25,6 @@ describe('formatTime', () => {
   });
 });
 
-describe('formatDate', () => {
-  it('returns a non-empty string for a valid timestamp', () => {
-    const result = formatDate(Date.now());
-    expect(typeof result).toBe('string');
-    expect(result.length).toBeGreaterThan(0);
-  });
-});
-
 describe('keyValuePairsToRecord', () => {
   it('converts enabled pairs to a record', () => {
     const items = [
@@ -50,23 +42,5 @@ describe('keyValuePairsToRecord', () => {
   it('trims whitespace from keys', () => {
     const items = [{ key: '  X-Key  ', value: 'v', enabled: true }];
     expect(keyValuePairsToRecord(items)).toEqual({ 'X-Key': 'v' });
-  });
-});
-
-describe('debounce', () => {
-  it('delays function execution', () => {
-    vi.useFakeTimers();
-    const fn = vi.fn();
-    const debounced = debounce(fn, 100);
-
-    debounced('a');
-    debounced('b');
-    expect(fn).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(100);
-    expect(fn).toHaveBeenCalledOnce();
-    expect(fn).toHaveBeenCalledWith('b');
-
-    vi.useRealTimers();
   });
 });

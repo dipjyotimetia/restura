@@ -18,16 +18,3 @@ export const PROTOCOL_ACCENTS: Readonly<Record<RequestMode, string>> = {
   socketio: '#c97ad6',
   mqtt: '#a0ae2e',
 };
-
-/** The globals.css token each protocol accent mirrors. */
-export const PROTOCOL_ACCENT_TOKENS: Readonly<Record<RequestMode, string>> = {
-  http: '--color-proto-http',
-  grpc: '--color-proto-grpc',
-  websocket: '--color-proto-ws',
-  graphql: '--color-proto-gql',
-  mcp: '--color-proto-mcp',
-  sse: '--color-proto-sse',
-  kafka: '--color-proto-kafka',
-  socketio: '--color-proto-socketio',
-  mqtt: '--color-proto-mqtt',
-};

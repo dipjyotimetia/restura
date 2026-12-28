@@ -203,27 +203,6 @@ describe('useGraphQLSchemaStore cache semantics and accessors', () => {
     useGraphQLSchemaStore.setState({ schemas: { [URL]: ok(1) as never } });
     expect(useGraphQLSchemaStore.getState().getSchema(URL)?.success).toBe(true);
   });
-
-  it('clearSchema drops both schema and error for one endpoint; clearAllSchemas drops all', () => {
-    const err = { success: false, schema: null, error: 'e', endpoint: URL, timestamp: 1 };
-    useGraphQLSchemaStore.setState({
-      schemas: { [URL]: ok(1) as never, other: ok(2) as never },
-      errors: { [URL]: err },
-    });
-    useGraphQLSchemaStore.getState().clearSchema(URL);
-    expect(useGraphQLSchemaStore.getState().schemas).not.toHaveProperty(URL);
-    expect(useGraphQLSchemaStore.getState().errors).toEqual({});
-    expect(useGraphQLSchemaStore.getState().schemas).toHaveProperty('other');
-    useGraphQLSchemaStore.getState().clearAllSchemas();
-    expect(useGraphQLSchemaStore.getState().schemas).toEqual({});
-  });
-
-  it('setActiveEndpoint stores and clears the active endpoint', () => {
-    useGraphQLSchemaStore.getState().setActiveEndpoint(URL);
-    expect(useGraphQLSchemaStore.getState().activeEndpoint).toBe(URL);
-    useGraphQLSchemaStore.getState().setActiveEndpoint(null);
-    expect(useGraphQLSchemaStore.getState().activeEndpoint).toBeNull();
-  });
 });
 
 describe('schema cache bounds and persisted form', () => {

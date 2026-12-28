@@ -1,12 +1,12 @@
 import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
 import {
   loadCollectionDirectory,
   loadCollectionFromDir,
   loadCollectionFromFile,
-} from '../fs-reader';
+} from '@shared/opencollection/node/fs-reader';
+import { describe, expect, it } from 'vitest';
 
 const FIXTURES = 'tests/fixtures/opencollection';
 

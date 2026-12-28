@@ -1,12 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import type { Collection, Environment, HistoryItem, HttpRequest } from '@/types';
 import {
   DEFAULT_CONSENT,
   setCollectionConsent,
   setEnvironmentConsent,
   setHistoryConsent,
-} from '../consent';
-import { dispatchTool, type McpDispatchContext, postProcessResult } from '../dispatch';
+} from '@shared/mcp-server/consent';
+import {
+  dispatchTool,
+  type McpDispatchContext,
+  postProcessResult,
+} from '@shared/mcp-server/dispatch';
+import { describe, expect, it } from 'vitest';
+import type { Collection, Environment, HistoryItem, HttpRequest } from '@/types';
 
 // ---------------------------------------------------------------------------
 // Test fixtures

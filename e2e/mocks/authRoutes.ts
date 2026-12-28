@@ -139,18 +139,6 @@ function pruneExpired(): void {
   for (const [k, v] of state.devices) if (v.expiresAt < now) state.devices.delete(k);
 }
 
-export function authMetrics(): {
-  challengeCount: number;
-  tokenIssueCount: number;
-  activeTokens: number;
-} {
-  return {
-    challengeCount: state.challengeCount,
-    tokenIssueCount: state.tokenIssueCount,
-    activeTokens: state.tokens.size,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Request parsing
 // ---------------------------------------------------------------------------

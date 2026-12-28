@@ -105,11 +105,6 @@ const defaultSecrets: SecretHandleLookup = {
 // (so it is never counted twice) or when the attempt ends.
 let reservedSlots = 0;
 
-/** Test-only: pending (not yet spawned) stdio launches. */
-export function reservedStdioSlotCount(): number {
-  return reservedSlots;
-}
-
 function withStderrTail(message: string, tail: string): string {
   return tail ? `${message}\n\nServer stderr:\n${tail}` : message;
 }

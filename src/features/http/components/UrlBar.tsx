@@ -66,7 +66,7 @@ interface UrlBarProps {
  * overlay), unresolved-variable chip, code / copy icons and the shared
  * PrimaryAction (Send / Cancel), all inside one pill Floater.
  */
-export function UrlBar({
+function UrlBar({
   method,
   url,
   isLoading,

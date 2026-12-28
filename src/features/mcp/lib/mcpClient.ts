@@ -4,7 +4,6 @@ import type { SecretValue } from '@shared/secrets/secret-ref';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import type {
   AuthConfig,
-  McpJsonSchema,
   McpPromptDescriptor,
   McpResourceDescriptor,
   McpResourceTemplateDescriptor,
@@ -52,8 +51,6 @@ export interface McpCallError {
   cancelled?: true;
   durationMs: number;
 }
-
-export { MCP_CANCEL_REASON } from './mcpWebSession';
 
 export type McpCall<T = unknown> = McpCallResult<T> | McpCallError;
 
@@ -543,4 +540,3 @@ export class McpClient {
 
 // Re-export the schema helper here so consumers have one import surface
 export { generateMcpTemplate } from './mcpSchemaTemplate';
-export type { McpJsonSchema };

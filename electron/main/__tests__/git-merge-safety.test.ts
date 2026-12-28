@@ -3,12 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  gitAddFiles,
-  gitDiscardFiles,
-  gitUnstageFiles,
-  setGitDirectoryAllowlist,
-} from '../handlers/git-handler';
+import { gitAddFiles, gitDiscardFiles, gitUnstageFiles } from '../handlers/git-handler';
 import {
   gitAbortMerge,
   gitCompleteMerge,
@@ -18,6 +13,7 @@ import {
   gitStartMerge,
 } from '../handlers/git-merge-handler';
 import { mergeManagedFiles, mergeWorkflowLayout } from '../handlers/git-merge-own-files';
+import { setGitDirectoryAllowlist } from '../handlers/git-runtime';
 
 const MANIFEST = '.restura-managed-files.json';
 const LAYOUT = 'workflows/billing/layout.restura.json';

@@ -1,10 +1,14 @@
 /* biome-ignore-all lint/suspicious/noExplicitAny: test fixtures inspect untyped OC nodes */
+
+import { internalToOC } from '@shared/opencollection/from-internal';
+import { loadCollectionFromFile } from '@shared/opencollection/node/fs-reader';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/types';
-import { internalToOC } from '../from-internal';
-import { loadCollectionFromFile } from '../fs-reader';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { ocToInternal } from '../to-internal';
 
 /**
  * Root-level structural staleness on OpenCollection re-export (GH #278).

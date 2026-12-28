@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type MockMcpServerHandle, startMockMcpServer } from '../../../e2e/mocks/mcpServer';
-import { mcp } from '../mcp';
+import { createMcpHandler } from '../mcp';
 import { createMcpTerminateHandler } from '../mcp-terminate';
 
 /**
@@ -15,7 +15,7 @@ import { createMcpTerminateHandler } from '../mcp-terminate';
 
 const env = { ENVIRONMENT: 'development', DEV_BYPASS_AUTH: 'true' };
 const app = new Hono<{ Bindings: typeof env }>();
-app.post('/api/mcp', mcp);
+app.post('/api/mcp', createMcpHandler());
 app.post('/api/mcp/terminate', createMcpTerminateHandler());
 
 let server: MockMcpServerHandle;

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { SectionId } from '@/components/shared/SettingsDrawer';
+import type { SectionId } from '@/features/settings/SettingsDrawer';
 import { useUrlChoice } from './useUrlChoice';
 
 // A Record, so a new section without a link to it does not compile.

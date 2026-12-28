@@ -21,7 +21,7 @@ vi.mock('@/store/useFileCollectionStore', async (importOriginal) => ({
 }));
 
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
-import { GitDialog } from '../GitDialog';
+import GitDialog from '../GitDialog';
 
 /** Git only sees the folder: edits that are still only in the app must not be lost on it. */
 describe('GitDialog with edits that are not in the folder', () => {

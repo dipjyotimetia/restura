@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { GrpcRequest, GrpcResponse } from '@/types';
 import { useGrpcViolationFocus } from '../../lib/grpcViolationFocus';
-import { GrpcResponsePanel } from '../GrpcResponsePanel';
+import GrpcResponsePanel from '../GrpcResponsePanel';
 
 vi.mock('@/components/shared/CodeEditor', () => ({
   default: ({ value }: { value: string }) => <pre data-testid="editor">{value}</pre>,

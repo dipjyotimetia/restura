@@ -1,14 +1,12 @@
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import {
   buildGraphQLRequestBody,
-  type GraphQLOperationType,
   listGraphQLOperations,
   selectGraphQLOperation,
 } from '@shared/graphql/operations';
-import { parse, parseValue, valueFromASTUntyped } from 'graphql';
+import { parseValue, valueFromASTUntyped } from 'graphql';
 import type { GraphQLVariable } from '../types';
 
-export type { GraphQLOperationType };
 export { buildGraphQLRequestBody };
 
 /**
@@ -174,54 +172,6 @@ export function generateVariablesTemplate(variables: GraphQLVariable[]): string 
 }
 
 /**
- * Name of the selected operation (`operationName` if the document still
- * declares it, else the first operation), from the AST. Null for anonymous
- * operations; comments and strings never yield a name.
- */
-export function extractOperationName(query: string, operationName?: string | null): string | null {
-  return (
-    selectGraphQLOperation(listGraphQLOperations(query).operations, operationName)?.name ?? null
-  );
-}
-
-/**
- * Extract GraphQL errors from a response body. GraphQL signals failures with a
- * top-level `errors` array — often alongside HTTP 200 and partial `data`, which
- * naive HTTP-status checks miss. Returns the messages (empty array if none, or
- * the body isn't a GraphQL error envelope).
- */
-export function extractGraphQLErrors(body: string): string[] {
-  if (!body) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return [];
-  }
-  if (!parsed || typeof parsed !== 'object') return [];
-  const errors = (parsed as { errors?: unknown }).errors;
-  if (!Array.isArray(errors)) return [];
-  return errors.map((e) => {
-    const message = (e as { message?: unknown }).message;
-    return typeof message === 'string' ? message : 'Unknown GraphQL error';
-  });
-}
-
-/**
- * Type of the selected operation, from the AST — so a leading comment or
- * fragment can't hide a subscription, and shorthand `{ … }` is a query. Null
- * only when the document has no operation at all.
- */
-export function extractOperationType(
-  query: string,
-  operationName?: string | null
-): GraphQLOperationType | null {
-  return (
-    selectGraphQLOperation(listGraphQLOperations(query).operations, operationName)?.type ?? null
-  );
-}
-
-/**
  * Re-scope a variables JSON object to `variables` (the selected operation's
  * definitions): values for shared names are kept, missing ones get their
  * template value, if any, and the rest are dropped. Returns null — leave the editor alone —
@@ -251,18 +201,4 @@ export function scopeVariablesToOperation(
     names.length === Object.keys(existing).length &&
     names.every((name) => Object.hasOwn(existing, name));
   return unchanged ? null : JSON.stringify(next, null, 2);
-}
-
-// Validate GraphQL syntax using the graphql parser
-export function validateGraphQLSyntax(query: string): { valid: boolean; error?: string } {
-  if (!query.trim()) {
-    return { valid: true };
-  }
-
-  try {
-    parse(query);
-    return { valid: true };
-  } catch (err) {
-    return { valid: false, error: err instanceof Error ? err.message : 'Invalid GraphQL syntax' };
-  }
 }

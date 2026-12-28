@@ -1,11 +1,10 @@
+import { GRAPHQL_ACCEPT, GRAPHQL_INCREMENTAL_ACCEPT } from '@shared/graphql/wire';
 import { describe, expect, it, vi } from 'vitest';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
 import { parseGraphQLErrors, parseGraphQLErrorsFromBody } from '../graphqlErrors';
 import {
   buildGraphQLWireRequest,
   createIncrementalProgress,
-  GRAPHQL_ACCEPT,
-  GRAPHQL_INCREMENTAL_ACCEPT,
   getRefusalReason,
   graphqlMethodOf,
   hasIncrementalDirective,

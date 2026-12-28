@@ -1,7 +1,7 @@
+import { runScorer, type ScorerContext } from '@shared/ai-lab/scorers';
 import type { JudgeRequestInput, JudgeVerdict } from '@shared/protocol/ai/judge';
 import { describe, expect, it, vi } from 'vitest';
 import type { DatasetCase, ModelRef, ScorerConfig } from '../../types';
-import { runScorer, type ScorerContext } from '../scorers';
 
 const CASE: DatasetCase = {
   id: 'c1',
