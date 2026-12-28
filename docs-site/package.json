@@ -30,11 +30,11 @@
   "dependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/markdown-remark": "^7.4.0",
-    "@astrojs/mdx": "^8.2.0",
-    "@astrojs/starlight": "^0.43.3",
+    "@astrojs/mdx": "^8.2.1",
+    "@astrojs/starlight": "^0.43.4",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "astro-mermaid": "^2.2.2",
     "mermaid": "^12.4.1",
     "sharp": "0.35.6",
@@ -45,7 +45,7 @@
       "postcss-nested": "^7.0.2"
     },
     "mermaid": {
-      "katex": "^0.18.2"
+      "katex": "^0.19.1"
     },
     "sharp": "$sharp",
     "svgo": {
