@@ -1,36 +1,25 @@
-// Renovate — dependency version updates for Restura.
-// Docs: https://docs.renovatebot.com/configuration-options/
-// Runbook: docs/CI_CD.md §4 "Renovate auto-merge".
+// Renovate: dependency updates for Restura. Runbook: docs/CI_CD.md §4.
 //
-// Replaces the former .github/dependabot.yml version updates. Dependabot *alerts* stay on
-// (the dependabot-remediate workflow reads them); turn off "Dependabot
-// security updates" in repo settings so vulnerability PRs come only from here.
-//
-// Supply-chain note: `minimumReleaseAge` is the cooldown. Renovate won't open
-// a routine-update PR until a release has been public for N days, so a
-// compromised-then-yanked release gets skipped. With
-// `internalChecksFilter: strict` no branch exists before the age passes. Fixes
-// for vulnerabilities bypass it (see `vulnerabilityAlerts`).
-//
-// Auto-merge: Renovate turns on GitHub auto-merge only for the groups below
-// marked `automerge: true` (patch/minor). renovate-auto-approve.yml then
-// approves as restura-bot, *only* when renovate[bot] itself turned on
-// auto-merge. The merge lane keeps the PR up to date, and GitHub merges it once
-// the required checks pass. Never set `automergeType: 'branch'`: that pushes
-// straight to main.
+// The strategy (schedule, cooldown, grouping, what merges by itself) is the
+// shared preset in github.com/dipjyotimetia/repo-index (default.json). Change
+// it there. This file holds only what is specific to Restura: how its merge
+// lane lands PRs, and version holds with the reason for each.
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended', 'helpers:pinGitHubActionDigests'],
+  extends: ['github>dipjyotimetia/repo-index'],
 
-  timezone: 'Australia/Melbourne',
-  labels: ['dependencies'],
-  semanticCommits: 'enabled',
-  semanticCommitType: 'build',
-  semanticCommitScope: 'deps',
+  // `main` requires up-to-date branches and moves several times a day. So
+  // Renovate only queues GitHub auto-merge, and the merge lane (merge-lane.yml)
+  // keeps the PR current. Renovate rebasing too would fight over the branch.
+  platformAutomerge: true,
+  automergeStrategy: 'squash',
+  rebaseWhen: 'conflicted',
 
-  // Same manifests Dependabot covered: npm (root + workspaces, docs-site,
-  // .github/tools/*), GitHub Actions (workflows + composite actions), and the
-  // root Dockerfile. Compose files and .nvmrc are left out on purpose.
+  // PRs that wait for a person count towards the limit. Restura has about ten
+  // of those, so the preset's limit would stop new auto-merged PRs from opening.
+  prConcurrentLimit: 20,
+
+  // Compose files and .nvmrc are left out on purpose.
   enabledManagers: ['npm', 'github-actions', 'dockerfile'],
 
   // Install with the repo's pinned toolchain (scripts/verify-toolchain.mjs).
@@ -38,80 +27,71 @@
     node: '24.18.0',
     npm: '12.1.0',
   },
-
   rangeStrategy: 'bump',
-  minimumReleaseAge: '7 days',
-  internalChecksFilter: 'strict',
-  // An update with no release timestamp (e.g. some digests) stays held
-  // instead of skipping the cooldown. It shows on the Dependency Dashboard.
-  minimumReleaseAgeBehaviour: 'timestamp-required',
-
-  platformAutomerge: true,
-  automergeType: 'pr',
-  automergeStrategy: 'squash',
-  // The merge lane (merge-lane.yml) keeps auto-merge PRs up to date with main.
-  // Renovate rebasing as well would make the two fight over the same branch.
-  rebaseWhen: 'conflicted',
-
-  prConcurrentLimit: 20,
-
-  vulnerabilityAlerts: {
-    // Advisory fixes skip the cooldown and the schedule.
-    minimumReleaseAge: null,
-    schedule: ['at any time'],
-    addLabels: ['security'],
-    // No age gate, so no auto-merge either: a "fix" release published minutes
-    // ago is the compromised-maintainer pattern. A person reviews it.
-    automerge: false,
-  },
 
   packageRules: [
-    // Keep the repo's commit convention, e.g. "build(deps): bump …".
-    // This overrides the fix/chore prefixes from config:recommended.
+    // Repo commit convention: "build(deps): bump …".
     {
       matchPackageNames: ['*'],
       semanticCommitType: 'build',
       semanticCommitScope: 'deps',
     },
 
-    // ── npm ───────────────────────────────────────────────────────────────
-    {
-      matchManagers: ['npm'],
-      addLabels: ['npm'],
-      schedule: ['* 11-16 * * 2'], // Tuesdays from 11:00 Melbourne time
-    },
-    // Majors wait longest. Patches have the smallest blast radius and are the
-    // most likely to be real fixes, so they clear soonest.
-    {
-      matchManagers: ['npm'],
-      matchUpdateTypes: ['minor'],
-      minimumReleaseAge: '5 days',
-    },
-    {
-      matchManagers: ['npm'],
-      matchUpdateTypes: ['patch'],
-      minimumReleaseAge: '3 days',
-    },
-    // The Node/npm toolchain moves deliberately, all at once: .nvmrc, engines,
-    // packageManager, setup-node-npm and verify-toolchain.mjs. Not via bot.
+    // ── Toolchain: moves by hand, all at once ─────────────────────────────
+    // .nvmrc, engines, packageManager, setup-node-npm, verify-toolchain.mjs.
     {
       matchManagers: ['npm'],
       matchDepTypes: ['engines', 'packageManager'],
       enabled: false,
     },
+    {
+      matchManagers: ['dockerfile'],
+      matchPackageNames: ['node'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      matchManagers: ['github-actions'],
+      matchDepNames: ['node'],
+      enabled: false,
+    },
 
-    // Root + workspaces (cli, extension/*): every patch/minor goes in ONE
-    // auto-merged PR.
+    // ── Separate lockfiles get separate PRs ───────────────────────────────
     {
       matchManagers: ['npm'],
-      matchFileNames: ['package.json', 'cli/**', 'extension/**'],
-      matchUpdateTypes: ['minor', 'patch'],
-      groupName: 'npm minor/patch',
-      groupSlug: 'npm-minor-patch',
-      automerge: true,
+      matchFileNames: ['docs-site/**'],
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
+      groupName: 'docs-site non-major',
     },
-    // Majors that have to move together: one PR per family, reviewed by hand.
-    // Any other major gets its own PR, also reviewed by hand.
+    // A bump that adds an install script fails `npm run lockfile:check` until
+    // someone reviews it.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/**'],
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
+      groupName: 'ci-tools non-major',
+    },
+    // The preset leaves container images to a person. In the actions group, the
+    // zizmor image would keep every action from merging by itself.
+    {
+      matchManagers: ['github-actions'],
+      matchDatasources: ['docker'],
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
+      groupName: 'workflow images',
+    },
+    // Quint is 0.x, so any bump can change the checker's behaviour (and may
+    // need a newer pinned Apalache in scripts/check-quint-models.mjs). A
+    // person reads the Formal models run.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/quint/**'],
+      matchPackageNames: ['@informalsystems/quint'],
+      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
+      groupName: 'quint',
+      automerge: false,
+    },
+
+    // ── Majors that have to move together ─────────────────────────────────
     {
       matchManagers: ['npm'],
       matchUpdateTypes: ['major'],
@@ -136,7 +116,15 @@
       matchPackageNames: ['/^@bufbuild//', '/^@connectrpc//', '/^@protobuf-ts//'],
       groupName: 'protobuf major',
     },
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['docs-site/**'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['astro', '/^@astrojs//'],
+      groupName: 'astro major',
+    },
 
+    // ── Version holds: drop each one once its reason is gone ──────────────
     // Can't go past engines.vscode in extension/vscode/package.json, or
     // `vsce package` won't build. Raise both together, on purpose.
     {
@@ -169,28 +157,12 @@
       matchPackageNames: ['@cloudflare/vite-plugin'],
       allowedVersions: '<2.0.0',
     },
-    // .github/tools/cyclonedx: @cyclonedx/cyclonedx-library peers
-    // xmlbuilder2 ^3.0.2 || ^4.0.0, so xmlbuilder2 5 breaks `npm ci` there.
-    // Drop once cyclonedx-library widens that range.
+    // @cyclonedx/cyclonedx-library peers xmlbuilder2 ^3.0.2 || ^4.0.0, so
+    // xmlbuilder2 5 breaks `npm ci` there. Drop once it widens that range.
     {
       matchFileNames: ['.github/tools/cyclonedx/**'],
       matchPackageNames: ['xmlbuilder2'],
       allowedVersions: '<5.0.0',
-    },
-
-    // docs-site has its own package-lock.json and is not a workspace.
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['docs-site/**'],
-      addLabels: ['documentation'],
-    },
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['docs-site/**'],
-      matchUpdateTypes: ['minor', 'patch'],
-      groupName: 'docs-site minor/patch',
-      groupSlug: 'docs-site-minor-patch',
-      automerge: true,
     },
     // `astro check` refuses TypeScript 7 ("does not currently support
     // TypeScript 7.0"). Keep docs-site on TS 6 until @astrojs/check supports
@@ -200,86 +172,6 @@
       matchFileNames: ['docs-site/**'],
       matchPackageNames: ['typescript'],
       allowedVersions: '<7.0.0',
-    },
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['docs-site/**'],
-      matchUpdateTypes: ['major'],
-      matchPackageNames: ['astro', '/^@astrojs//'],
-      groupName: 'astro major',
-    },
-
-    // CI tools pinned by lockfile (.github/tools/*): Claude Code for evals,
-    // CycloneDX, the marketplace publishers, Quint for the learning models.
-    // Checked monthly. A bump that adds an install script fails
-    // `npm run lockfile:check` until someone reviews it.
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['.github/tools/**'],
-      schedule: ['* 0-3 1 * *'],
-      minimumReleaseAge: '7 days',
-    },
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['.github/tools/**'],
-      matchUpdateTypes: ['minor', 'patch'],
-      groupName: 'ci-tools',
-      groupSlug: 'ci-tools',
-      automerge: true,
-    },
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['.github/tools/**'],
-      matchUpdateTypes: ['major'],
-      groupName: 'ci-tools major',
-      groupSlug: 'ci-tools-major',
-    },
-    // Quint is 0.x, so any bump can change the checker's behaviour (and may
-    // need a newer pinned Apalache in scripts/check-quint-models.mjs). Keep
-    // it out of the auto-merged group; a person reads the Formal models run.
-    {
-      matchManagers: ['npm'],
-      matchFileNames: ['.github/tools/quint/**'],
-      matchPackageNames: ['@informalsystems/quint'],
-      matchUpdateTypes: ['minor', 'patch'],
-      groupName: 'quint',
-      groupSlug: 'ci-tools-quint',
-      automerge: false,
-    },
-
-    // ── GitHub Actions ────────────────────────────────────────────────────
-    // Actions are referenced by mutable tags, so a tag that gets repointed to
-    // poisoned code shows up as a "new version". The 7-day cooldown gives it
-    // the same window to age out. helpers:pinGitHubActionDigests keeps the SHA
-    // pins and their `# vX.Y.Z` comments. A same-version `digest` change IS
-    // that repointed tag, so it is never auto-merged; a person reviews it.
-    {
-      matchManagers: ['github-actions'],
-      addLabels: ['github-actions'],
-      schedule: ['* 0-3 1 * *'],
-      minimumReleaseAge: '7 days',
-    },
-    {
-      matchManagers: ['github-actions'],
-      matchUpdateTypes: ['minor', 'patch', 'pinDigest'],
-      groupName: 'github-actions minor/patch',
-      groupSlug: 'github-actions-minor-patch',
-      automerge: true,
-    },
-
-    // ── Docker (root Dockerfile, self-host image on GHCR) ─────────────────
-    {
-      matchManagers: ['dockerfile'],
-      addLabels: ['docker'],
-      schedule: ['* 0-3 1 * *'],
-      minimumReleaseAge: '7 days',
-    },
-    // Node majors move with .nvmrc / engines, never on their own.
-    {
-      matchManagers: ['dockerfile'],
-      matchPackageNames: ['node'],
-      matchUpdateTypes: ['major'],
-      enabled: false,
     },
   ],
 }

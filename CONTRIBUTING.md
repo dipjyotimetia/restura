@@ -514,7 +514,7 @@ Add screenshots
 
 1. Submit PR against `main` branch
 2. Automated CI checks must pass
-3. At least one maintainer approval required
+3. A maintainer reviews the PR (the ruleset does not enforce an approval)
 4. All conversations must be resolved
 5. Merge with `gh pr merge <n> --auto --squash`. The merge lane brings one
    auto-merge PR at a time up to date with `main` so its checks run on top of
@@ -553,9 +553,9 @@ Rules enforced in CI:
 - Dependency Review blocks high-severity advisories (runtime and development)
   and disallowed licences, and warns on packages with an OpenSSF Scorecard
   below 3.
-- Renovate only auto-merges patch/minor updates after a cooldown
-  (`minimumReleaseAge`, `.github/renovate.json5`); majors are always reviewed
-  by hand.
+- Renovate only auto-merges minor and patch updates, after a five-day cooldown
+  that vulnerability fixes skip; majors are always reviewed by hand. The
+  strategy is the shared preset that `.github/renovate.json5` extends.
 
 Vendored code under `vendor/` is a dependency too. Each folder records its
 upstream source, pinned commit or SHA-256 and licence in `SOURCE.md` + `LICENSE`.
