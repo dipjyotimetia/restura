@@ -160,7 +160,7 @@ describe('Socket.IO echo limits', () => {
   it('refuses a reply that repeats one attachment many times', async () => {
     const session = new SocketIoSession('s', []);
     session.receivePayload('40');
-    const placeholders = Array(900).fill('{"_placeholder":true,"num":0}').join();
+    const placeholders = Array(5).fill('{"_placeholder":true,"num":0}').join();
     session.receivePayload(`451-["e",${placeholders}]\x1eb${btoa('x'.repeat(50_000))}`);
     expect(session.closed).toBe(true);
   });

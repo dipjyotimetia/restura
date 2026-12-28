@@ -112,6 +112,10 @@ rs.test('responds 200', () => {
   rs.response.to.have.status(200);
 });
 
+rs.test('the greeting came from the environment', () => {
+  rs.expect(sent.greeting).to.equal(rs.environment.get('greeting'));
+});
+
 rs.test('the pre-request script set the order id', () => {
   rs.expect(sent.orderId).to.equal(rs.variables.get('orderId'));
 });
@@ -160,6 +164,27 @@ rs.test('the server received a DELETE for item 42', () => {
     },
     testScript: `rs.test('the form was encoded', () => {
   rs.expect(rs.response.json().body).to.equal('name=Ada&language=English');
+});`,
+  }),
+  http('Echo a multipart form', 'POST', {
+    body: {
+      type: 'form-data',
+      formData: [
+        { ...row('name', '{{userName}}'), type: 'text' },
+        { ...row('language', 'English'), type: 'text' },
+      ],
+    },
+    testScript: `const echo = rs.response.json();
+
+rs.test('the form was sent in parts', () => {
+  rs.expect(echo.headers['content-type']).to.include('multipart/form-data');
+  rs.expect(echo.body).to.include('name="language"');
+});`,
+  }),
+  http('Send a bearer token', 'GET', {
+    auth: { type: 'bearer', bearer: { token: 'demo-token' } },
+    testScript: `rs.test('the token was sent', () => {
+  rs.expect(rs.response.json().headers.authorization).to.equal('Bearer demo-token');
 });`,
   }),
   http('Call another request first', 'GET', {
@@ -277,16 +302,11 @@ export function buildSampleCollection(): Collection {
       '- **Echo a GET** saves the time from its response, and **Echo a JSON POST** sends it as `{{lastEcho}}`.\n' +
       '- **Echo a JSON POST** has a pre-request script that sets a variable and signs the request.\n' +
       '- **Call another request first** gets a value from another request in its pre-request script.\n' +
-      `- The **${SAMPLE_ENVIRONMENT_NAME}** environment sets \`{{echoUrl}}\`, \`{{greeting}}\` and \`{{userName}}\`. ` +
-      'Without it, the values in Collection settings → Variables are used.\n\n' +
+      `- The HTTP requests need the **${SAMPLE_ENVIRONMENT_NAME}** environment. It sets \`{{echoUrl}}\`, \`{{greeting}}\` and \`{{userName}}\`.\n` +
+      '- `{{lastEcho}}` is a collection variable (Collection settings → Variables).\n\n' +
       'Delete the collection whenever you like.',
-    // An environment wins over these. They keep the requests working when none is chosen.
-    variables: [
-      row('echoUrl', ECHO_URLS.http),
-      row('userName', 'Ada'),
-      row('greeting', 'hello from Restura'),
-      row('lastEcho', 'send Echo a GET to fill this in'),
-    ],
+    // A collection variable hides an environment variable of the same name.
+    variables: [row('lastEcho', 'send Echo a GET to fill this in')],
     items: [
       folder('HTTP', httpItems()),
       folder('GraphQL', graphqlItems()),

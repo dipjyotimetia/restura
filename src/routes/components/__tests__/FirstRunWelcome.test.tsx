@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSampleCollection } from '@/features/collections/lib/sampleCollection';
@@ -41,10 +41,10 @@ describe('FirstRunWelcome', () => {
     expect(props.onRunDemo).toHaveBeenCalledOnce();
   });
 
-  it('adds the sample collection and leaves the welcome screen', () => {
+  it('adds the sample collection and leaves the welcome screen', async () => {
     const props = renderWelcome();
     fireEvent.click(screen.getByRole('button', { name: /open the sample collection/i }));
-    expect(useCollectionStore.getState().collections).toHaveLength(1);
+    await waitFor(() => expect(useCollectionStore.getState().collections).toHaveLength(1));
     expect(props.onDismiss).toHaveBeenCalledOnce();
   });
 

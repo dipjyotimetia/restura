@@ -285,15 +285,3 @@ export const useEnvironmentStore = create<EnvironmentState>()(
     })
   )
 );
-
-/** Wait for persisted environments: one added before would be replaced by the saved ones. */
-export async function waitForEnvironmentHydration(): Promise<void> {
-  const persistence = useEnvironmentStore.persist;
-  if (!persistence || persistence.hasHydrated()) return;
-  await new Promise<void>((resolve) => {
-    const stop = persistence.onFinishHydration(() => {
-      stop();
-      resolve();
-    });
-  });
-}

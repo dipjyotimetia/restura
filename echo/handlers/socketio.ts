@@ -23,8 +23,9 @@ const UPGRADE_TIMEOUT_MS = 10_000;
 const IDLE_LIMIT_MS = 10 * 60_000;
 const MAX_PAYLOAD = 100_000;
 const MAX_QUEUED = 1_000;
-/** One attachment can appear many times in an event, so a small request can ask for a huge reply. */
 const MAX_QUEUED_BYTES = 1_000_000;
+/** One attachment can appear many times in an event, so a small request can ask for a huge reply. */
+const MAX_REPLY_BYTES = 2 * MAX_PAYLOAD;
 /** Separates packets in a polling body. */
 const SEPARATOR = '\x1e';
 
@@ -260,8 +261,8 @@ export class SocketIoSession {
     const parts: EnginePacket[] = this.encoder
       .encode(packet)
       .map((part) => (typeof part === 'string' ? `4${part}` : toBytes(part)));
-    const bytes = parts.reduce((sum, part) => sum + part.length, this.queuedBytes);
-    if (bytes > MAX_QUEUED_BYTES) {
+    const bytes = parts.reduce((sum, part) => sum + part.length, 0);
+    if (bytes > MAX_REPLY_BYTES || this.queuedBytes + bytes > MAX_QUEUED_BYTES) {
       this.close();
       return;
     }

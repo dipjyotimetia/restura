@@ -54,6 +54,22 @@ describe('EnvironmentManager empty state', () => {
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(created?.id);
   });
 
+  it("activates the user's first environment over one that belongs to a collection", async () => {
+    const user = userEvent.setup();
+    useEnvironmentStore.setState({
+      environments: [{ id: 'owned', name: 'Owned', collectionId: 'c1', variables: [] }],
+      activeEnvironmentId: 'owned',
+    });
+    renderManager();
+    await user.click(screen.getByRole('button', { name: 'New environment' }));
+    const [, first] = useEnvironmentStore.getState().environments;
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(first?.id);
+
+    await user.click(screen.getByRole('button', { name: 'New environment' }));
+    expect(useEnvironmentStore.getState().environments).toHaveLength(3);
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(first?.id);
+  });
+
   it('opens globals and the scope inspector from the empty state', async () => {
     const user = userEvent.setup();
     renderManager();

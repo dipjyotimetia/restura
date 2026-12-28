@@ -1,7 +1,9 @@
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONBOARDING_KEY } from '@/components/shared/onboardingState';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { secureStorage } from '@/lib/shared/secure-storage';
+import { buildScopedVariableResolution } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { CollectionItem } from '@/types';
@@ -51,8 +53,6 @@ describe('buildSampleCollection', () => {
         'url' in r ? r.url : undefined
       );
     }
-    // The POST uses the collection variable; the GET carries a test.
-    expect(c.variables?.map((v) => v.key)).toContain('greeting');
     expect(JSON.stringify(reqs)).toContain('{{greeting}}');
     expect(reqs.some((r) => r.type === 'http' && r.testScript?.includes('rs.test'))).toBe(true);
   });
@@ -68,29 +68,43 @@ describe('addSampleCollection', () => {
     useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
   });
 
-  it('adds an environment of its own and makes it active', () => {
-    addSampleCollection();
+  it('adds an environment of its own and makes it active', async () => {
+    await addSampleCollection();
     const [collection] = useCollectionStore.getState().collections;
     const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
     expect(environments).toHaveLength(1);
     expect(environments[0]?.collectionId).toBe(collection?.id);
     expect(activeEnvironmentId).toBe(environments[0]?.id);
-    // Without the environment, the collection's own variables fill in every name.
-    const own = collection?.variables?.map((v) => v.key);
-    for (const { key } of environments[0]?.variables ?? []) expect(own).toContain(key);
+
+    const { values, provenance } = buildScopedVariableResolution({
+      baseEnvironment: environments[0]?.variables,
+      collection: collection?.variables,
+    });
+    expect(values.echoUrl).toBe(ECHO_URLS.http);
+    // A collection variable of the same name would hide the environment's.
+    for (const { key } of environments[0]?.variables ?? []) {
+      expect(provenance[key]).toBe('base-environment');
+    }
   });
 
-  it('keeps the environment the user has chosen', () => {
+  it('keeps the environment the user has chosen', async () => {
     useEnvironmentStore.setState({
       environments: [{ id: 'mine', name: 'Mine', variables: [] }],
       activeEnvironmentId: 'mine',
     });
-    addSampleCollection();
+    await addSampleCollection();
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('mine');
+
+    // The toast offers the switch.
+    const options = vi.mocked(toast.success).mock.lastCall?.[1];
+    const action = options?.action as unknown as { onClick: () => void };
+    action.onClick();
+    const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+    expect(activeEnvironmentId).toBe(environments[1]?.id);
   });
 
-  it('adds the sample to the workspace', () => {
-    addSampleCollection();
+  it('adds the sample to the workspace', async () => {
+    await addSampleCollection();
     expect(useCollectionStore.getState().collections.map((c) => c.name)).toEqual([
       SAMPLE_COLLECTION_NAME,
     ]);

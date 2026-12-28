@@ -70,7 +70,7 @@ export function FirstRunWelcome({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  addSampleCollection();
+                  void addSampleCollection();
                   onDismiss();
                 }}
               >

@@ -22,6 +22,7 @@ import {
   passthroughStep,
 } from '@/lib/shared/persistence/steps';
 import type { MigrationStep } from '@/lib/shared/persistence/types';
+import { waitForHydration } from '@/lib/shared/persistence/waitForHydration';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
@@ -388,16 +389,7 @@ export const useCollectionStore = create<CollectionState>()(
 );
 
 /** Wait for persisted collections without coupling callers to Zustand middleware. */
-export async function waitForCollectionHydration(): Promise<void> {
-  const persistence = useCollectionStore.persist;
-  if (!persistence || persistence.hasHydrated()) return;
-  await new Promise<void>((resolve) => {
-    const stop = persistence.onFinishHydration(() => {
-      stop();
-      resolve();
-    });
-  });
-}
+export const waitForCollectionHydration = (): Promise<void> => waitForHydration(useCollectionStore);
 
 /**
  * Whether the collection in memory is the one on disk, once every write issued
