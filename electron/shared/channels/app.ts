@@ -1,4 +1,4 @@
-// IPC channels: App shell: deep links, updater, dialogs, fs, shell, windows, notifications, logs, bug reports, telemetry, quit handshake.
+// IPC channels: App shell: deep links, updater, dialogs, fs, shell, logs, bug reports, telemetry, quit handshake.
 // Composed into IPC / EVENT / EVENT_PREFIX by ../channels.ts.
 
 export const APP_IPC = {
@@ -31,9 +31,6 @@ export const APP_IPC = {
   },
   shell: {
     openExternal: 'shell:openExternal',
-  },
-  window: {
-    new: 'window:new',
   },
   log: {
     getHistory: 'log:getHistory',

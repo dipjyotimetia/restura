@@ -285,7 +285,6 @@ describe('IPC channel registry shape', () => {
         "IPC.vault.get": "vault:get",
         "IPC.vault.set": "vault:set",
         "IPC.vault.unset": "vault:unset",
-        "IPC.window.new": "window:new",
         "IPC.ws.connect": "ws:connect",
         "IPC.ws.disconnect": "ws:disconnect",
         "IPC.ws.ping": "ws:ping",

@@ -115,10 +115,6 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m = require('./request-logger') as typeof import('./request-logger');
       m.registerRequestLoggerIPC();
     }),
-    feature('new-window', () => {
-      const m = require('../window-manager') as typeof import('../window-manager');
-      m.registerNewWindowIPC(isDev);
-    }),
     // Before the sync features it gates: the renderer pushes it at startup.
     feature('collection-sync-gate', () => {
       const m =

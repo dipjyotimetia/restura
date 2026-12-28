@@ -13,7 +13,6 @@ type PlatformApi = Pick<
   | 'app'
   | 'updater'
   | 'shell'
-  | 'window'
   | 'quit'
   | 'savedData'
   | 'store'
@@ -62,9 +61,6 @@ export const platformApi: PlatformApi = {
   },
   shell: {
     openExternal: invoke<ElectronAPI['shell']['openExternal']>(IPC.shell.openExternal),
-  },
-  window: {
-    openNew: invoke<ElectronAPI['window']['openNew']>(IPC.window.new),
   },
   quit: {
     onRequest: (callback: (request: QuitRequest) => void): (() => void) => {

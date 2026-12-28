@@ -30,7 +30,6 @@ import type {
   ElectronSavedDataAPI,
   ElectronShellAPI,
   ElectronUpdaterAPI,
-  ElectronWindowAPI,
 } from './api/platform';
 import type {
   ElectronGrpcAPI,
@@ -51,7 +50,6 @@ export interface ElectronAPI {
   app: ElectronAppAPI;
   updater: ElectronUpdaterAPI;
   shell: ElectronShellAPI;
-  window: ElectronWindowAPI;
   quit: ElectronQuitAPI;
   savedData: ElectronSavedDataAPI;
   http: ElectronHttpAPI;

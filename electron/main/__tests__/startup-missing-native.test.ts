@@ -6,7 +6,7 @@
  *
  * This is not the mocked `startFeatures` case in startup-resilience.test.ts.
  * Node's resolver is blocked for that one package, then the real desktop
- * feature list and `createMainWindow` run.
+ * feature list and `createStartupWindow` run.
  */
 import Module, { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,7 @@ import {
 } from '../handlers/mcp-control-server';
 import { startFeatures } from '../lifecycle/feature-loader';
 import { createDesktopFeatures } from '../lifecycle/ipc-features';
-import { createMainWindow } from '../window-manager';
+import { createStartupWindow } from '../window-manager';
 
 const nodeRequire = createRequire(__filename);
 
@@ -201,7 +201,7 @@ describe('startup with @modelcontextprotocol/node blocked', () => {
       failures.push(failure);
     });
 
-    const win = createMainWindow(false);
+    const win = createStartupWindow(false);
     expect(win).toBe(openedWindows[0]);
     expect(openedWindows[0]?.loadFile).toHaveBeenCalled();
     expect(running.length + failures.length).toBe(features.length);
