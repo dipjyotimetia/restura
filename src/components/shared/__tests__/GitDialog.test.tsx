@@ -72,7 +72,7 @@ vi.mock('@/hooks/useGit', async (importOriginal) => ({
   useGit: useGitMock,
 }));
 
-import { GitDialog } from '../GitDialog';
+import GitDialog from '../GitDialog';
 
 describe('GitDialog', () => {
   beforeEach(() => {

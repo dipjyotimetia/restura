@@ -1,7 +1,7 @@
 /**
  * Redacts secret-bearing request *headers / query params / metadata* before a
  * collection is exported, written to a git-backed file, or shared. The typed
- * auth-block redactors (`collection-secret-redaction.ts`,
+ * auth-block redactors (`collection-redaction.ts`,
  * `electron/main/security/collection-export-redactor.ts`) only cover the `auth`
  * descriptor — a token typed directly into an `Authorization` header, an
  * `?api_key=` query param, or a row flagged `secret` would otherwise leave the

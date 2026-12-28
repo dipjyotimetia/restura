@@ -26,7 +26,7 @@ export interface SseUrlBarProps {
 }
 
 /** SSE target bar: the same row as WebSocket and Socket.IO. */
-export function SseUrlBar({
+function SseUrlBar({
   url,
   onUrlChange,
   status,

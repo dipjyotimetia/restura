@@ -1,7 +1,5 @@
 # Restura — Roadmap
 
-Current package version: **v1.27.0**
-
 This is an honest picture of what's done, what's being worked on, and what's next. It's not a commitment or a sprint board — things move around based on what surfaces as the most painful problem.
 
 ---

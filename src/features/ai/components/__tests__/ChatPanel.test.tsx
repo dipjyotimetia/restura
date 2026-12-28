@@ -32,7 +32,7 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn() }),
 }));
 
-import { ChatPanel } from '../ChatPanel';
+import ChatPanel from '../ChatPanel';
 
 const SECRET_A = 'Bearer tab-a-secret-token';
 const SECRET_B = 'Bearer tab-b-secret-token';

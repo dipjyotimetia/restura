@@ -31,7 +31,7 @@ function isAbort(error: unknown): boolean {
  * test script over the captured events — exactly as a collection run and
  * `restura run` do, and its test results show here.
  */
-export function SseScriptsBar({ request, onChange, beforeRun }: SseScriptsBarProps) {
+function SseScriptsBar({ request, onChange, beforeRun }: SseScriptsBarProps) {
   const { run } = useRequestRunner();
   const activeTabId = useActiveTabId();
   const [runningTab, setRunningTab] = useState<string | null>(null);

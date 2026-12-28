@@ -9,7 +9,7 @@
  *     The interactive stream still drives sseManager directly because the
  *     renderer wants events to land in the SSE store for the UI to consume.
  *
- *  2. `startStream` — opens a proxied stream + SseParser pipeline and
+ *  2. `startStream` — opens a proxied stream + SseStreamReader pipeline and
  *     returns an async-iterable handle. Used by the DAG executor's
  *     `sseSubscribe` node. Does NOT touch useSseStore — the executor
  *     owns event accumulation and the in-canvas Run Monitor renders
@@ -26,6 +26,7 @@
 import { withStreamScheme } from '@shared/protocol/default-scheme';
 import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
+import { type ParsedSseEvent, SseStreamReader } from '@shared/protocol/sse-stream-reader';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { shouldRefreshOAuth2 } from '@/features/auth/lib/loginSessions';
@@ -42,7 +43,6 @@ import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
 import type { AuthConfig, SseRequest } from '@/types';
 import { sseUnsupportedAuthError } from './lib/sseAuth';
 import { buildSseStreamSpec } from './lib/sseManager';
-import { type ParsedSseEvent, SseParser } from './lib/sseParser';
 import { runSseRequest, type SseRunStreamHandle } from './lib/sseRunRequest';
 import { sseProtocolMeta } from './protocolMeta';
 
@@ -218,7 +218,7 @@ function readSseBody(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  const parser = new SseParser();
+  const parser = new SseStreamReader();
   const sequence = createStreamSequence<ParsedSseEvent>();
   const onEvent = (e: ParsedSseEvent) => sequence.push(e);
 

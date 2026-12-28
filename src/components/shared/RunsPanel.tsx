@@ -62,7 +62,7 @@ function SectionAction({
 }
 
 /** The "Runs" sidebar panel: the recorded collection runs. */
-export function RunsPanel() {
+export default function RunsPanel() {
   const collectionRuns = useCollectionRunStore((s) => s.runs);
   const clearCollectionRuns = useCollectionRunStore((s) => s.clearRuns);
   const [detailRun, setDetailRun] = useState<CollectionRunResult | null>(null);
@@ -185,5 +185,3 @@ export function RunsPanel() {
     </div>
   );
 }
-
-export default RunsPanel;

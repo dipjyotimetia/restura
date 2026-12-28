@@ -328,8 +328,6 @@ function parseSchemaInfo(raw: unknown): RegistrySchemaInfo {
   };
 }
 
-export { coerceAvroPayload } from './avro-codec';
-
 function boundedSet<K, V>(map: Map<K, V>, key: K, value: V): void {
   if (map.size >= MAX_CACHE_ENTRIES) {
     const oldest = map.keys().next();

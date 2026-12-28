@@ -35,7 +35,8 @@ vi.mock('sonner', () => ({
   toast: { error: mocks.toastError },
 }));
 
-import { buildBaseVars, type StartRunArgs, useCollectionRun } from '../useCollectionRun';
+import { buildBaseVars } from '../../lib/runVariables';
+import { type StartRunArgs, useCollectionRun } from '../useCollectionRun';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

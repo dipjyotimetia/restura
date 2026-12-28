@@ -27,7 +27,6 @@ interface CookieStore {
   /** Undo a delete: put cookies back, except those the jar has set again since. */
   restoreCookies: (cookies: readonly CookieItem[]) => void;
   getCookiesForUrl: (url: string) => CookieItem[];
-  clearCookies: () => void;
   purgeExpired: () => void;
 }
 
@@ -106,7 +105,6 @@ export const useCookieStore = create<CookieStore>()(
           ],
         })),
       getCookiesForUrl: (url) => cookiesForUrl(get().cookies, url, Date.now()),
-      clearCookies: () => set({ cookies: [] }),
       purgeExpired: () =>
         set((state) => {
           const now = Date.now();

@@ -118,17 +118,11 @@ export function __resetDexieStorageStateForTests(): void {
   resetHydrationGateForTests();
 }
 
-export { readPersistedItem } from './persistence/hydrationGate';
 export {
   isStorageKeyUnavailable,
   STORAGE_KEY_UNAVAILABLE_EVENT,
 } from './persistence/storageKey';
-export {
-  freezePersistence,
-  isPersistenceFrozen,
-  registerPeerRehydrator,
-  unfreezePersistence,
-} from './persistence/writeCoordination';
+export { freezePersistence, unfreezePersistence } from './persistence/writeCoordination';
 
 /**
  * Get table by name with proper typing

@@ -15,7 +15,6 @@ import type {
   ElectronKeychainAPI,
   ElectronLogAPI,
   ElectronMcpControlAPI,
-  ElectronNotificationAPI,
   ElectronOwsWorkspaceAPI,
   ElectronSecretsAPI,
   ElectronSecurityAPI,
@@ -63,7 +62,6 @@ export interface ElectronAPI {
   mcp: ElectronMcpAPI;
   kafka: ElectronKafkaAPI;
   mqtt: ElectronMqttAPI;
-  notification: ElectronNotificationAPI;
   store: ElectronStoreAPI;
   git: ElectronGitAPI;
   capture: ElectronCaptureAPI;

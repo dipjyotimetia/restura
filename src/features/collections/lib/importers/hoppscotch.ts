@@ -1,15 +1,14 @@
 import { attachPostmanSidecar } from '@shared/collections/postman/sidecar';
+import { assertBoundedDocument } from '@shared/opencollection';
+import { formatZodIssues } from '@shared/schemas/app';
 import { combineScripts } from '@shared/scripts/combine-scripts';
+import { migrateScriptPmToRs } from '@shared/scripts/script-migrations';
 import { v4 as uuid } from 'uuid';
 import { z } from 'zod';
-import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
-import { assertBoundedDocument } from '@/lib/opencollection';
-import { formatZodIssues } from '@/lib/shared/validations';
 import type {
   AuthConfig,
   Collection,
   CollectionItem,
-  Environment,
   HttpRequest,
   KeyValue,
   RequestBody,
@@ -175,19 +174,6 @@ export function isHoppscotchEnvironment(data: unknown): boolean {
   return hoppEnvironment.safeParse(data).success;
 }
 
-export function isHoppscotchCollection(data: unknown): boolean {
-  if (!data || typeof data !== 'object') return false;
-  // Guard the recursive parse so format-detection on an absurdly deep blob
-  // can't be turned into a stack-overflow vector (see assertBoundedDocument).
-  // A bound violation simply means "not a valid importable collection".
-  try {
-    assertBoundedDocument(data);
-  } catch {
-    return false;
-  }
-  return hoppCollectionExport.safeParse(data).success;
-}
-
 export function importHoppscotchEnvironmentDetailed(
   data: unknown,
   options: EnvironmentImportOptions = {}
@@ -231,13 +217,6 @@ function containerVariables(
   });
   warnings.push(...dropped);
   return { variables: environment.variables };
-}
-
-export function importHoppscotchEnvironment(
-  data: unknown,
-  options: EnvironmentImportOptions = {}
-): Environment {
-  return importHoppscotchEnvironmentDetailed(data, options).environment;
 }
 
 /** Script fields hold JavaScript (where `<<` is a shift operator), not templates. */

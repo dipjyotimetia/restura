@@ -1,5 +1,5 @@
-// NB: schema-conformance against the renderer's `openCollectionSchema` is
-// verified in `src/lib/opencollection/__tests__/capture-export.test.ts` — this
+// NB: schema-conformance against `openCollectionSchema` is
+// verified in `shared/opencollection/__tests__/capture-export.test.ts` — this
 // module stays self-contained so `shared/` never imports from `src/`.
 import { describe, expect, it } from 'vitest';
 import { redactExchange } from '../secret-extractor';

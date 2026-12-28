@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { undiciFetcher } from '../undiciFetcher';
+import { createUndiciFetcher } from '../undiciFetcher';
+
+const undiciFetcher = createUndiciFetcher();
 
 let server: Server;
 let baseUrl: string;

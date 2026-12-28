@@ -173,7 +173,6 @@ function installMqttElectronBridge(): void {
     app: {
       getVersion: async () => '0.0.0-e2e',
       getPath: async () => '/tmp',
-      checkForUpdates: async () => ({ updateAvailable: false }),
     },
     store: {
       get: async () => undefined,

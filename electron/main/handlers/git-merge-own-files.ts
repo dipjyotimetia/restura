@@ -8,8 +8,8 @@
 import { existsSync } from 'node:fs';
 import { lstat, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createStructuredMerge } from '@shared/git-merge';
 import { isRecord } from '@shared/object-keys';
+import { createStructuredMerge } from '@shared/sync/structured-merge';
 import { GitError, resolveWithin, runGit } from './git-runtime';
 
 const MANAGED_FILES = '.restura-managed-files.json';

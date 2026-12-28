@@ -2,10 +2,11 @@
  * The worker's side: runs the shared `ScriptExecutor` and turns its host bridges
  * into messages. Kept apart from the worker entry so tests can drive it.
  */
+
+import type { PmCookieAdapter } from '@shared/scripts/cookie-adapter';
 import ScriptExecutor, { type ScriptHostBridges } from '@shared/scripts/script-executor';
 import { type CookieItem, cookiesForUrl, putCookie } from '@/features/http/lib/cookieJar';
 import { cookieAdapterFor } from '../cookieJarAdapter';
-import type { PmCookieAdapter } from '../pmCookieAdapter';
 import { scopeCookieAdapter } from '../scriptPermissions';
 import {
   applyCookieWrite,

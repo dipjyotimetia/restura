@@ -1,7 +1,7 @@
+import { findAuthPlacement, type InheritedAuth, isConfiguredAuth } from '@shared/auth/inheritance';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AuthConfig, Request } from '@/types';
-import { findAuthPlacement, type InheritedAuth, isConfiguredAuth } from './authInheritance';
 import { authScopeRequestId } from './savedItemRequestId';
 
 /**

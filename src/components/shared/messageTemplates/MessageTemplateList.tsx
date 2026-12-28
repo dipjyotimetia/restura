@@ -191,5 +191,3 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
     </div>
   );
 }
-
-export default MessageTemplateList;

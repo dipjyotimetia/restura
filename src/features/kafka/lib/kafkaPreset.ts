@@ -314,14 +314,6 @@ export async function applyKafkaPresetSecrets(
   }
 }
 
-/** Open side: copy a preset's stored credentials onto the tab connection. */
-export async function restoreKafkaPresetSecrets(
-  requestId: string,
-  connectionId: string
-): Promise<void> {
-  await applyKafkaPresetSecrets(requestId, connectionId, await readKafkaPresetSecrets(requestId));
-}
-
 /** Delete every credential stored for a preset (preset deleted). */
 export async function reapKafkaPresetSecrets(requestId: string): Promise<void> {
   const scope = kafkaPresetSecretScope(requestId);

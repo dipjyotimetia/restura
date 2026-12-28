@@ -145,5 +145,3 @@ export function GrpcMethodContext({
     </>
   );
 }
-
-export default GrpcMethodContext;

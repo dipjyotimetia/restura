@@ -96,5 +96,3 @@ export function GrpcUnknownFieldsLint({ onMessageChange }: GrpcUnknownFieldsLint
     </div>
   );
 }
-
-export default GrpcUnknownFieldsLint;

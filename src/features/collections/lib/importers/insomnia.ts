@@ -1,8 +1,8 @@
 import { isConfiguredAuth } from '@shared/auth/inheritance';
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
+import { assertBoundedDocument } from '@shared/opencollection';
+import { migrateScriptPmToRs } from '@shared/scripts/script-migrations';
 import { v4 as uuidv4 } from 'uuid';
-import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
-import { assertBoundedDocument } from '@/lib/opencollection';
 import { LosslessNumber } from '@/lib/shared/losslessJson';
 import type {
   AuthConfig,
@@ -58,7 +58,7 @@ import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types
 export function importInsomniaCollection(data: unknown): ImportResult {
   // Guard depth/size before traversing — v5 collections are recursive, and a
   // maliciously deep export would otherwise overflow the stack (see
-  // `assertBoundedDocument` in `@/lib/opencollection`).
+  // `assertBoundedDocument` in `@shared/opencollection`).
   assertBoundedDocument(data);
 
   const warnings: ImportWarning[] = [];

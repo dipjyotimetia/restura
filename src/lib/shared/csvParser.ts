@@ -4,8 +4,6 @@
  */
 import Papa from 'papaparse';
 
-export { isCsvResponse, looksLikeCsv } from './csvDetect';
-
 export interface ParsedCsv {
   headers: string[];
   rows: string[][];

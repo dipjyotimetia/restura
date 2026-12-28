@@ -2,9 +2,8 @@
 
 import { Command as CommandPrimitive } from 'cmdk';
 import { Search } from 'lucide-react';
-import type { ComponentProps, HTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 
-import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/lib/shared/utils';
 
 const Command = ({ className, ...props }: ComponentProps<typeof CommandPrimitive>) => (
@@ -13,20 +12,6 @@ const Command = ({ className, ...props }: ComponentProps<typeof CommandPrimitive
     {...props}
   />
 );
-
-type CommandDialogProps = ComponentProps<typeof Dialog>;
-
-const CommandDialog = ({ children, ...props }: CommandDialogProps) => {
-  return (
-    <Dialog {...props}>
-      <DialogContent className="overflow-hidden p-0">
-        <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5">
-          {children}
-        </Command>
-      </DialogContent>
-    </Dialog>
-  );
-};
 
 const CommandInput = ({ className, ...props }: ComponentProps<typeof CommandPrimitive.Input>) => (
   <div className="flex items-center border-b px-3" cmdk-input-wrapper="">
@@ -62,13 +47,6 @@ const CommandGroup = ({ className, ...props }: ComponentProps<typeof CommandPrim
   />
 );
 
-const CommandSeparator = ({
-  className,
-  ...props
-}: ComponentProps<typeof CommandPrimitive.Separator>) => (
-  <CommandPrimitive.Separator className={cn('-mx-1 h-px bg-border', className)} {...props} />
-);
-
 const CommandItem = ({ className, ...props }: ComponentProps<typeof CommandPrimitive.Item>) => (
   <CommandPrimitive.Item
     className={cn(
@@ -79,18 +57,4 @@ const CommandItem = ({ className, ...props }: ComponentProps<typeof CommandPrimi
   />
 );
 
-const CommandShortcut = ({ className, ...props }: HTMLAttributes<HTMLSpanElement>) => {
-  return <span className={cn('ml-auto text-xs text-muted-foreground', className)} {...props} />;
-};
-
-export {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-  CommandShortcut,
-};
+export { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList };

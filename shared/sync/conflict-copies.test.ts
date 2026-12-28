@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  classifySyncPath,
-  isIgnorableSyncEntry,
-  originalPathOfConflictCopy,
-} from './conflict-copies';
+import { classifySyncPath, isIgnorableSyncEntry } from './conflict-copies';
 
 describe('classifySyncPath', () => {
   const table: Array<[string, ReturnType<typeof classifySyncPath>]> = [
@@ -91,12 +87,6 @@ describe('classifySyncPath', () => {
 });
 
 describe('helpers', () => {
-  it('originalPathOfConflictCopy returns null for normal files and placeholders', () => {
-    expect(originalPathOfConflictCopy('get.yml')).toBeNull();
-    expect(originalPathOfConflictCopy('.get.yml.icloud')).toBeNull();
-    expect(originalPathOfConflictCopy('get 2.yml')).toBe('get.yml');
-  });
-
   it('isIgnorableSyncEntry covers copies, placeholders and partials', () => {
     expect(
       ['get.yml', 'get 2.yml', '.get.yml.icloud', 'get.yml.tmp'].map(isIgnorableSyncEntry)

@@ -73,7 +73,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function ChatPanel({ onClose }: Props) {
+function ChatPanel({ onClose }: Props) {
   // Granular selectors: re-render only for the slices this panel renders, not
   // on every unrelated store change (panel toggle, other conversations, etc.).
   const activeId = useAiChatStore((s) => s.activeConversationId);

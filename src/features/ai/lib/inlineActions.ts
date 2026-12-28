@@ -81,9 +81,4 @@ export function useAiActionsState(): 'hidden' | 'unconfigured' | 'ready' {
   return readiness === 'ready' ? 'ready' : 'unconfigured';
 }
 
-/** Whether inline AI actions can run right now (desktop + a usable provider). */
-export function useAiActionsAvailable(): boolean {
-  return useAiActionsState() === 'ready';
-}
-
 export const CONFIGURE_AI_HINT = 'Set up an AI provider in Settings > AI first';

@@ -8,6 +8,5 @@ export {
   formatMessageSchemaForDisplay,
   generateProtoFromReflection,
   generateRequestTemplate,
-  getFieldTypeDescription,
   validateRequestAgainstSchema,
 } from './serviceDiscovery';

@@ -6,7 +6,6 @@ export {
   generateRequestTemplate,
   getCachedEnumSchema,
   getCachedMessageSchema,
-  getFieldTypeDescription,
   type ReflectionCredentials,
   reflectionCredentialsFor,
   validateRequestAgainstSchema,

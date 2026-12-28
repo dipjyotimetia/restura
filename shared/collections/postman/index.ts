@@ -18,7 +18,7 @@ import {
 
 /**
  * Runtime-neutral Postman collection import (ADR 0034). Used by the renderer
- * importer and (later) the CLI; no DOM, no `src/` imports, no Postman SDK.
+ * importer and the CLI; no DOM, no `src/` imports, no Postman SDK.
  *
  * Every supported format version is parsed into the same Restura `Collection`
  * through version-specific front ends (`parse-v2.ts`, `parse-v3.ts` behind the
@@ -26,42 +26,26 @@ import {
  * `_postman` sidecar (`sidecar.ts`).
  */
 
-export type { PostmanAuthParams } from './auth';
-export { authParamsV2, convertPostmanAuth } from './auth';
-export type { PostmanExportTargetVersion } from './export-report';
-export type { PostmanV21Export, PostmanV21ExportOptions } from './export-v2';
-export { exportPostmanV21, POSTMAN_V21_SCHEMA_URL } from './export-v2';
-export type {
-  PostmanExportConstruct,
-  PostmanExportIssue,
-  PostmanExportReport,
-  PostmanV3Export,
-  PostmanV3ExportOptions,
-} from './export-v3';
+export type { PostmanV21Export } from './export-v2';
+export { exportPostmanV21 } from './export-v2';
+export type { PostmanExportReport } from './export-v3';
 export { exportPostmanV3, exportPostmanV3Tree, postmanV3SafeFileName } from './export-v3';
 export { upgradeStreamPlaceholders } from './parse-v3-streaming';
-export { postmanRefusal, unwrapPostmanCollection } from './recognise';
+export { unwrapPostmanCollection } from './recognise';
 export type {
   PostmanImportIssue,
   PostmanImportReport,
   PostmanSourceVersion,
-  PostmanUnmodelledConstruct,
 } from './report';
-export type { PostmanSidecar, WithPostmanSidecar } from './sidecar';
-export { attachPostmanSidecar, getPostmanSidecar, POSTMAN_SIDECAR_KEY } from './sidecar';
-export type { PostmanV3FileMap, PostmanV3Limits } from './v3-container';
+export { getPostmanSidecar } from './sidecar';
+export type { PostmanV3FileMap } from './v3-container';
 export {
-  isPostmanV3FileMap,
   isPostmanV3Paths,
   POSTMAN_V3_LIMITS,
   PostmanV3ContainerError,
   readPostmanV3Container,
 } from './v3-container';
-export type {
-  PostmanV21Collection,
-  PostmanV21Item,
-  PostmanV21ItemGroup,
-} from './v21-types';
+export type { PostmanV21Collection } from './v21-types';
 
 export interface PostmanImportOptions {
   /**

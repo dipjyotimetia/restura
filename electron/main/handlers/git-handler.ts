@@ -8,7 +8,7 @@
 
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import type { GitBranch, GitCommit, GitStatus, GitStatusFile } from '@shared/git-types';
+import type { GitBranch, GitCommit, GitStatus } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
@@ -59,16 +59,8 @@ import {
   sanitiseRemoteUrl,
   withGitLock as withLock,
 } from './git-runtime';
-import { assertNothingStagedOutside, parsePorcelainV2, statusFromGit } from './git-status';
+import { assertNothingStagedOutside, statusFromGit } from './git-status';
 import { gitSetRemote, gitSync } from './git-sync-handler';
-
-export {
-  GitError,
-  sanitiseRefName,
-  sanitiseRemoteUrl,
-  setGitDirectoryAllowlist,
-} from './git-runtime';
-export { parsePorcelainV2 };
 
 const log = createLogger('git');
 
@@ -79,8 +71,6 @@ const log = createLogger('git');
  * The limiter only backstops a runaway loop.
  */
 export const gitRateLimiter = createKeyedRateLimiter(1200, 60_000);
-
-export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
 
 /**
  * Parse `git log --pretty=format:%H%x01%h%x01%an%x01%ae%x01%at%x01%s`.
@@ -657,34 +647,6 @@ export function registerGitHandlerIPC(): void {
     assertSyncKillSwitchOn();
     return gitSetRemote(directoryPath, url, name);
   });
-}
-
-export function unregisterGitHandlerIPC(): void {
-  ipcMain.removeHandler(IPC.git.init);
-  ipcMain.removeHandler(IPC.git.status);
-  ipcMain.removeHandler(IPC.git.log);
-  ipcMain.removeHandler(IPC.git.diff);
-  ipcMain.removeHandler(IPC.git.branchList);
-  ipcMain.removeHandler(IPC.git.add);
-  ipcMain.removeHandler(IPC.git.unstage);
-  ipcMain.removeHandler(IPC.git.discard);
-  ipcMain.removeHandler(IPC.git.commit);
-  ipcMain.removeHandler(IPC.git.createBranch);
-  ipcMain.removeHandler(IPC.git.checkoutBranch);
-  ipcMain.removeHandler(IPC.git.fetch);
-  ipcMain.removeHandler(IPC.git.pull);
-  ipcMain.removeHandler(IPC.git.push);
-  ipcMain.removeHandler(IPC.git.clone);
-  ipcMain.removeHandler(IPC.git.mergeState);
-  ipcMain.removeHandler(IPC.git.mergeStart);
-  ipcMain.removeHandler(IPC.git.mergeConflict);
-  ipcMain.removeHandler(IPC.git.mergeResolve);
-  ipcMain.removeHandler(IPC.git.mergeAbort);
-  ipcMain.removeHandler(IPC.git.mergeComplete);
-  ipcMain.removeHandler(IPC.git.sync);
-  ipcMain.removeHandler(IPC.git.setRemote);
-  ipcMain.removeHandler(IPC.git.cancel);
-  ipcMain.removeHandler(IPC.git.worktreeFingerprint);
 }
 
 function errorMessage(err: unknown): string {

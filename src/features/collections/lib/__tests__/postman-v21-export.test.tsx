@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: h.toast }));
 
 import { EXPORT_MENU_ITEMS } from '../../components/exportMenuItems';
-import { exportToPostman, getCollectionExportWarnings } from '../exporters';
+import { exportToPostmanV21, getCollectionExportWarnings } from '../exporters';
 import { savePostmanV21Export } from '../postmanV3Export';
 
 function collection(): Collection {
@@ -64,8 +64,8 @@ describe('Postman v2.1 export — renderer', () => {
     expect(EXPORT_MENU_ITEMS.map((i) => i.format)).not.toContain('postman');
   });
 
-  it('exportToPostman keeps digest, oauth1 and ntlm auth', () => {
-    const again = importPostmanCollection(exportToPostman(collection())).collection;
+  it('exportToPostmanV21 keeps digest, oauth1 and ntlm auth', () => {
+    const again = importPostmanCollection(exportToPostmanV21(collection()).collection).collection;
     expect(again.items.map((i) => (i.request as { auth: { type: string } }).auth.type)).toEqual([
       'digest',
       'oauth1',

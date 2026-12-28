@@ -2,11 +2,11 @@
 
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGrpcHandler, grpc } from '../grpc';
+import { createGrpcHandler } from '../grpc';
 import { endlessChunkedBody, MAX_PULLS_FOR_10MB_CAP } from './chunked-body';
 
 const app = new Hono<{ Bindings: { ENVIRONMENT?: string } }>();
-app.post('/grpc', grpc);
+app.post('/grpc', createGrpcHandler());
 
 function makeRequest(body: unknown, env: Record<string, string> = {}) {
   return app.request(

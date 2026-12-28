@@ -27,5 +27,3 @@ export function McpScriptsBar({ request, onChange }: McpScriptsBarProps) {
     />
   );
 }
-
-export default McpScriptsBar;

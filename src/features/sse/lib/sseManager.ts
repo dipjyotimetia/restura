@@ -3,6 +3,7 @@ import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { readSseErrorBody, sseRefusalMessage, watchForPlainAnswer } from '@shared/protocol/sse-run';
+import { type ParsedSseEvent, SseStreamReader } from '@shared/protocol/sse-stream-reader';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
@@ -16,7 +17,6 @@ import { openStreamSession } from '@/lib/shared/streaming/streamSession';
 import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
 import type { SseClosePayload } from '../../../../electron/types/api/protocols';
-import { type ParsedSseEvent, SseParser } from './sseParser';
 import {
   type Attempt,
   type AttemptEnd,
@@ -394,7 +394,7 @@ class SseManager {
       this.onOpened(connectionId, attempt);
 
       const decoder = new TextDecoder();
-      const parser = new SseParser();
+      const parser = new SseStreamReader();
       const reader = response.body.getReader();
       cancelRead = () => {
         try {

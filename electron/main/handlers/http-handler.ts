@@ -1,7 +1,3 @@
-import type { HttpResponse } from './http-response-types';
-
-export type { HttpResponse } from './http-response-types';
-
 import { STATUS_CODES } from 'node:http';
 import { Readable } from 'node:stream';
 import {
@@ -71,6 +67,7 @@ import { downloadHttpResponse, revealDownload } from './http-download';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { cancelRendererRequest, runRendererRequest } from './http-renderer-requests';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
+import type { HttpResponse } from './http-response-types';
 import { wrapConnectorSkipContinue } from './http-skip-continue';
 import { createTunnelDispatcher } from './http-socks-dispatcher';
 import {
@@ -79,7 +76,6 @@ import {
   resolveHttpExecutionPolicy,
 } from './http-transport-policy';
 import { h2NotNegotiatedError, resolveHttpVersionPlan } from './http-version';
-import { interceptorRegistry } from './interceptor-registry';
 import {
   createNtlmConnectionPin,
   dispatchWithNtlm,
@@ -87,10 +83,6 @@ import {
   ntlmFetchAuthFor,
   pinHttp1ForNtlm,
 } from './ntlm-handshake';
-
-export { openSocksSocket } from '../security/socks-tunnel';
-export { decodeBodyStream } from './http-response-stream';
-export { createHopTransportResolver, resolveHttpExecutionPolicy } from './http-transport-policy';
 
 const log = createLogger('http');
 // Migration map: node:http/https → undici.
@@ -601,51 +593,49 @@ async function makeHttpRequest(
     );
   }
 
-  const interceptedConfig = await interceptorRegistry.runRequest(policyConfig);
-
-  const mainAuth = await materializeHttpAuth(interceptedConfig);
+  const mainAuth = await materializeHttpAuth(policyConfig);
 
   const fetcher = buildElectronFetcher(
-    interceptedConfig,
-    ntlmFetchAuthFor(mainAuth.auth, interceptedConfig.url),
-    createHopTransportResolver(config.proxy, interceptedConfig.url)
+    policyConfig,
+    ntlmFetchAuthFor(mainAuth.auth, policyConfig.url),
+    createHopTransportResolver(config.proxy, policyConfig.url)
   );
   const redirectPolicy: RedirectPolicy = {};
-  if (interceptedConfig.followOriginalMethod !== undefined) {
-    redirectPolicy.followOriginalMethod = interceptedConfig.followOriginalMethod;
+  if (policyConfig.followOriginalMethod !== undefined) {
+    redirectPolicy.followOriginalMethod = policyConfig.followOriginalMethod;
   }
-  if (interceptedConfig.followAuthHeader !== undefined) {
-    redirectPolicy.followAuthHeader = interceptedConfig.followAuthHeader;
+  if (policyConfig.followAuthHeader !== undefined) {
+    redirectPolicy.followAuthHeader = policyConfig.followAuthHeader;
   }
-  if (interceptedConfig.stripReferer !== undefined) {
-    redirectPolicy.stripReferer = interceptedConfig.stripReferer;
+  if (policyConfig.stripReferer !== undefined) {
+    redirectPolicy.stripReferer = policyConfig.stripReferer;
   }
-  if (interceptedConfig.maxRedirects !== undefined) {
-    redirectPolicy.maxRedirects = interceptedConfig.maxRedirects;
+  if (policyConfig.maxRedirects !== undefined) {
+    redirectPolicy.maxRedirects = policyConfig.maxRedirects;
   }
-  if (interceptedConfig.stripOnOriginChange !== undefined) {
-    redirectPolicy.stripOnOriginChange = interceptedConfig.stripOnOriginChange;
+  if (policyConfig.stripOnOriginChange !== undefined) {
+    redirectPolicy.stripOnOriginChange = policyConfig.stripOnOriginChange;
   }
-  if (interceptedConfig.storedCookies) {
-    redirectPolicy.storedCookies = interceptedConfig.storedCookies;
-    redirectPolicy.storedCookieNames = interceptedConfig.storedCookieNames ?? [];
+  if (policyConfig.storedCookies) {
+    redirectPolicy.storedCookies = policyConfig.storedCookies;
+    redirectPolicy.storedCookieNames = policyConfig.storedCookieNames ?? [];
   }
   const result = await executeHttpProxy(
     {
-      method: interceptedConfig.method ?? 'GET',
-      url: interceptedConfig.url,
+      method: policyConfig.method ?? 'GET',
+      url: policyConfig.url,
       headers: mainAuth.headers,
       params: mainAuth.params,
       // Honour an explicit bodyType (form-data/binary/etc.); legacy callers that
       // only send `data` keep the raw-when-present default.
-      bodyType: interceptedConfig.bodyType ?? (interceptedConfig.data ? 'raw' : 'none'),
-      ...(interceptedConfig.data !== undefined ? { data: interceptedConfig.data } : {}),
-      ...(interceptedConfig.formData ? { formData: interceptedConfig.formData } : {}),
-      ...(interceptedConfig.timeout !== undefined ? { timeout: interceptedConfig.timeout } : {}),
+      bodyType: policyConfig.bodyType ?? (policyConfig.data ? 'raw' : 'none'),
+      ...(policyConfig.data !== undefined ? { data: policyConfig.data } : {}),
+      ...(policyConfig.formData ? { formData: policyConfig.formData } : {}),
+      ...(policyConfig.timeout !== undefined ? { timeout: policyConfig.timeout } : {}),
       ...(mainAuth.auth ? { auth: mainAuth.auth } : {}),
       ...(Object.keys(redirectPolicy).length > 0 ? { redirectPolicy } : {}),
-      ...(interceptedConfig.encodeUrlAutomatically !== undefined
-        ? { encodeUrl: interceptedConfig.encodeUrlAutomatically }
+      ...(policyConfig.encodeUrlAutomatically !== undefined
+        ? { encodeUrl: policyConfig.encodeUrlAutomatically }
         : {}),
     },
     fetcher,
@@ -658,8 +648,8 @@ async function makeHttpRequest(
       // Desktop signs AWS SigV4 with the official @smithy/signature-v4; the
       // Worker keeps the built-in Web-Crypto signer.
       sigV4Signer: smithySigV4Signer,
-      maxResponseBytes: interceptedConfig.maxResponseMb
-        ? megabytes(interceptedConfig.maxResponseMb)
+      maxResponseBytes: policyConfig.maxResponseMb
+        ? megabytes(policyConfig.maxResponseMb)
         : MAX_RESPONSE_SIZE,
       ...(bodySink ? { bodySink } : {}),
     }
@@ -688,7 +678,7 @@ async function makeHttpRequest(
     ...(result.response.timings && { timings: result.response.timings }),
   };
 
-  return interceptorRegistry.runResponse(rawResult, interceptedConfig);
+  return rawResult;
 }
 
 export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): void {

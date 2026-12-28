@@ -40,6 +40,7 @@ import { useSettingsStore } from './useSettingsStore';
 interface HistoryState {
   history: HistoryItem[];
   favorites: string[]; // IDs of favorite history items
+  /** Persisted only: kept so saved rows and older builds keep their shape. */
   pageSize: number;
 
   // Actions
@@ -56,18 +57,9 @@ interface HistoryState {
   clearHistory: () => void;
   toggleFavorite: (id: string) => void;
   getHistoryById: (id: string) => HistoryItem | undefined;
-  setPageSize: (size: number) => void;
-
-  // Computed
-  getTotalPages: () => number;
-  getPage: (page: number) => HistoryItem[];
 
   // Type-specific selectors
   getHttpHistory: () => HistoryItem[];
-  getGrpcHistory: () => HistoryItem[];
-  getRecentGrpcMethods: (
-    limit?: number
-  ) => Array<{ service: string; method: string; timestamp: number }>;
 }
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -496,49 +488,8 @@ export const useHistoryStore = create<HistoryState>()(
 
       getHistoryById: (id) => get().history.find((item) => item.id === id),
 
-      setPageSize: (size) => set({ pageSize: size }),
-
-      getTotalPages: () => {
-        const { history, pageSize } = get();
-        return Math.ceil(history.length / pageSize);
-      },
-
-      getPage: (page) => {
-        const { history, pageSize } = get();
-        return history.slice(page * pageSize, (page + 1) * pageSize);
-      },
-
       getHttpHistory: () => {
         return get().history.filter((item) => item.request.type === 'http');
-      },
-
-      getGrpcHistory: () => {
-        return get().history.filter((item) => item.request.type === 'grpc');
-      },
-
-      getRecentGrpcMethods: (limit = 10) => {
-        const grpcHistory = get().history.filter((item) => item.request.type === 'grpc');
-
-        // Create a map to deduplicate by service+method
-        const methodMap = new Map<string, { service: string; method: string; timestamp: number }>();
-
-        for (const item of grpcHistory) {
-          if (item.request.type === 'grpc') {
-            const key = `${item.request.service}/${item.request.method}`;
-            if (!methodMap.has(key)) {
-              methodMap.set(key, {
-                service: item.request.service,
-                method: item.request.method,
-                timestamp: item.timestamp,
-              });
-            }
-          }
-        }
-
-        // Convert to array and sort by timestamp
-        return Array.from(methodMap.values())
-          .sort((a, b) => b.timestamp - a.timestamp)
-          .slice(0, limit);
       },
     }),
     createPersistedStore<HistoryState>({

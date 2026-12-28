@@ -1,12 +1,8 @@
-import {
-  exportPostmanV21,
-  type PostmanV21Collection,
-  type PostmanV21Export,
-} from '@shared/collections/postman';
+import { exportPostmanV21, type PostmanV21Export } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
+import { internalToOC, serializeOpenCollectionYAML } from '@shared/opencollection';
 import { v4 as uuidv4 } from 'uuid';
-import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
 import type {
   Collection,
   CollectionItem,
@@ -23,16 +19,6 @@ export {
 } from './exportWarnings';
 export { exportToHAR } from './harExport';
 export { exportToOpenAPI } from './openapiExport';
-
-/**
- * Postman v2.1 (single JSON file, Newman) — a thin call to the shared
- * exporter (`shared/collections/postman/export-v2.ts`, #1229). Callers apply
- * the "include secrets" redaction first. Use {@link exportToPostmanV21} for
- * the structured export report.
- */
-export function exportToPostman(collection: Collection): PostmanV21Collection {
-  return exportPostmanV21(collection).collection;
-}
 
 /** Postman v2.1 collection JSON plus the structured export report. */
 export function exportToPostmanV21(collection: Collection): PostmanV21Export {

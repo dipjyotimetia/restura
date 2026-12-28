@@ -5,8 +5,6 @@ import { BRAND_MARK } from './lib/brandMark';
 interface LogoProps {
   /** Pixel size of the square mark. Defaults to 32. */
   size?: number;
-  /** Show the "Restura" wordmark to the right of the mark. */
-  withWordmark?: boolean;
   className?: string;
 }
 
@@ -24,7 +22,7 @@ interface LogoProps {
  * The gradient is keyed by a unique React id so multiple logos can coexist on a
  * page without DOM-id collisions.
  */
-export function Logo({ size = 32, withWordmark = false, className }: LogoProps) {
+export function Logo({ size = 32, className }: LogoProps) {
   const reactId = useId();
   const gradId = `logo-grad-${reactId}`;
   const { viewBox, paths, strokeWidth, node, gradient, tileRadiusRatio, highlight } = BRAND_MARK;
@@ -78,11 +76,6 @@ export function Logo({ size = 32, withWordmark = false, className }: LogoProps) 
         {/* Endpoint node — the request "lands here". */}
         <circle cx={node.cx} cy={node.cy} r={node.r} fill="#ffffff" />
       </svg>
-      {withWordmark && (
-        <span className="text-sp-13 font-bold tracking-tight text-sp-text leading-none">
-          Restura
-        </span>
-      )}
     </span>
   );
 }

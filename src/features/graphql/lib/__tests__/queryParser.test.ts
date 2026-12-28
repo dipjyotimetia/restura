@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGraphQLRequestBody,
-  extractGraphQLErrors,
-  extractOperationName,
-  extractOperationType,
   generateDefaultValue,
   generateVariablesTemplate,
   parseVariables,
   scopeVariablesToOperation,
-  validateGraphQLSyntax,
 } from '../queryParser';
 
 describe('parseVariables', () => {
@@ -122,43 +118,6 @@ describe('generateVariablesTemplate', () => {
   });
 });
 
-describe('extractOperationName', () => {
-  it('extracts query name', () => {
-    expect(extractOperationName('query GetUser { user { id } }')).toBe('GetUser');
-  });
-
-  it('extracts mutation name', () => {
-    expect(
-      extractOperationName('mutation CreateUser($name: String!) { createUser(name: $name) { id } }')
-    ).toBe('CreateUser');
-  });
-
-  it('extracts subscription name', () => {
-    expect(extractOperationName('subscription OnNewUser { userAdded { id } }')).toBe('OnNewUser');
-  });
-
-  it('returns null for anonymous operations', () => {
-    expect(extractOperationName('{ user { id } }')).toBeNull();
-    expect(extractOperationName('query { user { id } }')).toBeNull();
-  });
-
-  it('returns null for empty string', () => {
-    expect(extractOperationName('')).toBeNull();
-  });
-
-  it('never takes a name from a comment or a string (GQL-2)', () => {
-    expect(extractOperationName('# query Fake\n{ user { id } }')).toBeNull();
-    expect(extractOperationName('{ search(q: "mutation Nope") { id } }')).toBeNull();
-  });
-
-  it('returns the selected operation name, defaulting to the first', () => {
-    const doc = 'query A { a } query B { b }';
-    expect(extractOperationName(doc)).toBe('A');
-    expect(extractOperationName(doc, 'B')).toBe('B');
-    expect(extractOperationName(doc, 'Stale')).toBe('A');
-  });
-});
-
 describe('parseVariables — operation scoping', () => {
   const doc = 'query A($id: ID!) { a(id: $id) } mutation B($input: In!, $n: Int = 3) { b }';
 
@@ -227,113 +186,6 @@ describe('buildGraphQLRequestBody', () => {
   it('sends the selected operation name', () => {
     const doc = 'query First { a } query Second { b }';
     expect(buildGraphQLRequestBody(doc, {}, 'Second').operationName).toBe('Second');
-  });
-});
-
-describe('extractGraphQLErrors', () => {
-  it('returns messages from a GraphQL error envelope (even with partial data)', () => {
-    const body = JSON.stringify({
-      data: { user: null },
-      errors: [{ message: 'Not authorized' }, { message: 'Field missing' }],
-    });
-    expect(extractGraphQLErrors(body)).toEqual(['Not authorized', 'Field missing']);
-  });
-
-  it('returns [] for a successful response with no errors', () => {
-    expect(extractGraphQLErrors(JSON.stringify({ data: { ok: true } }))).toEqual([]);
-  });
-
-  it('returns [] for non-JSON or non-object bodies', () => {
-    expect(extractGraphQLErrors('<html>500</html>')).toEqual([]);
-    expect(extractGraphQLErrors('')).toEqual([]);
-    expect(extractGraphQLErrors('null')).toEqual([]);
-  });
-
-  it('falls back to a placeholder when an error has no message', () => {
-    expect(extractGraphQLErrors(JSON.stringify({ errors: [{}] }))).toEqual([
-      'Unknown GraphQL error',
-    ]);
-  });
-});
-
-describe('extractOperationType', () => {
-  it('detects query', () => {
-    expect(extractOperationType('query GetUser { user { id } }')).toBe('query');
-  });
-
-  it('detects mutation', () => {
-    expect(extractOperationType('mutation CreateUser { createUser { id } }')).toBe('mutation');
-  });
-
-  it('detects subscription', () => {
-    expect(extractOperationType('subscription OnEvent { eventAdded { id } }')).toBe('subscription');
-  });
-
-  it('detects shorthand `{ … }` as a query', () => {
-    expect(extractOperationType('{ user { id } }')).toBe('query');
-  });
-
-  it('detects a comment-first subscription (GQL-1)', () => {
-    expect(extractOperationType('# live\nsubscription OnEvent { eventAdded { id } }')).toBe(
-      'subscription'
-    );
-  });
-
-  it('detects a fragment-first subscription (GQL-1)', () => {
-    expect(
-      extractOperationType('fragment F on E { id }\nsubscription OnEvent { eventAdded { ...F } }')
-    ).toBe('subscription');
-  });
-
-  it('returns the selected operation type in a multi-operation document', () => {
-    const doc = 'query A { a }\nsubscription B { b }';
-    expect(extractOperationType(doc)).toBe('query');
-    expect(extractOperationType(doc, 'B')).toBe('subscription');
-  });
-
-  it('still classifies a subscription that does not parse yet', () => {
-    expect(extractOperationType('# c\nsubscription S { a {')).toBe('subscription');
-  });
-
-  it('handles leading whitespace', () => {
-    expect(extractOperationType('  \n  query GetUser { user { id } }')).toBe('query');
-  });
-
-  it('returns null for empty string', () => {
-    expect(extractOperationType('')).toBeNull();
-  });
-});
-
-describe('validateGraphQLSyntax', () => {
-  it('returns valid for empty query', () => {
-    expect(validateGraphQLSyntax('')).toEqual({ valid: true });
-    expect(validateGraphQLSyntax('   ')).toEqual({ valid: true });
-  });
-
-  it('returns valid for balanced query', () => {
-    expect(validateGraphQLSyntax('query { user { id name } }')).toEqual({ valid: true });
-  });
-
-  it('detects unbalanced curly braces', () => {
-    const result = validateGraphQLSyntax('query { user { id }');
-    expect(result.valid).toBe(false);
-    expect(result.error).toBeTruthy();
-  });
-
-  it('detects extra closing brace', () => {
-    const result = validateGraphQLSyntax('query { user { id } }}');
-    expect(result.valid).toBe(false);
-  });
-
-  it('detects unbalanced parentheses', () => {
-    const result = validateGraphQLSyntax('query GetUser($id: ID! { user(id: $id) { name } }');
-    expect(result.valid).toBe(false);
-    expect(result.error).toBeTruthy();
-  });
-
-  it('detects unbalanced square brackets', () => {
-    const result = validateGraphQLSyntax('query { items(filter: [a) { id } }');
-    expect(result.valid).toBe(false);
   });
 });
 

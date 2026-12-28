@@ -50,5 +50,3 @@ export function AiActionButton({ action, showLabel = false, className }: Props) 
     </Button>
   );
 }
-
-export default AiActionButton;

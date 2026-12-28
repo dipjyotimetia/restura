@@ -173,5 +173,3 @@ export const socketioCodeGenerators = {
   javascript: { name: 'JavaScript (socket.io-client)', generate: generateSocketIOJavaScript },
   python: { name: 'Python (python-socketio)', generate: generateSocketIOPython },
 };
-
-export type SocketIOCodeGeneratorType = keyof typeof socketioCodeGenerators;

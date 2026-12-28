@@ -181,13 +181,6 @@ export interface KafkaSchemaRef {
   version?: number;
 }
 
-export interface KafkaProducedAck {
-  topic: string;
-  partition: number;
-  offset: string;
-  timestamp: number;
-}
-
 export type KafkaMessageDirection = 'sent' | 'received' | 'system';
 export type KafkaPayloadEncoding = 'utf8' | 'base64';
 

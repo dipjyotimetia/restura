@@ -5,7 +5,6 @@ import type {
   GitMergeConflictDetail,
   GitMergeState,
   GitStatus,
-  GitStatusFile,
   GitSyncResult,
 } from '@shared/git-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,8 +12,6 @@ import { getElectronAPI } from '@/lib/shared/platform';
 import { asNetworkOp } from '@/store/lib/gitNetworkOps';
 import { beginGitOp, endGitOp } from '@/store/lib/gitOpMarker';
 import { reloadAfterGitChange } from '@/store/useFileCollectionStore';
-
-export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
 
 /** A sync outcome, or an IPC failure carrying its stable error code. */
 export type GitSyncOutcome =

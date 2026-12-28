@@ -4,7 +4,7 @@
   `useCollectionStore`, `useEnvironmentStore`, `useGlobalsStore`,
   `useSettingsStore`, `useHistoryStore`, `useRequestStore`, `useConsoleStore`,
   `useWorkflowStore`, `useFileCollectionStore`, `useGraphQLSchemaStore`,
-  `useProtoRegistryStore`, `useCollectionRunStore`. In-memory only, not
+  `useCollectionRunStore`. In-memory only, not
   persisted: `useStreamTimelineStore` (the unified streaming timeline, a
   capped ring flushed on a timer), and `useUiStore` (transient
   cross-component UI state). Helpers live beside them: `selectors.ts`,

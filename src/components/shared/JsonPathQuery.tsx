@@ -23,7 +23,7 @@ interface QueryOutcome {
  * the matched subtree(s). Invalid JSON or an invalid path surface inline rather
  * than throwing. See https://github.com/JSONPath-Plus/JSONPath for syntax.
  */
-export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
+export default function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
   const [path, setPath] = useState('$');
 
   const parsed = useMemo<{ value: unknown; error?: string }>(() => {
@@ -92,5 +92,3 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
     </div>
   );
 }
-
-export default JsonPathQuery;

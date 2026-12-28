@@ -1,8 +1,7 @@
 /**
  * Export a (already-redacted) capture session to an OpenCollection v1.0.0
- * document. The document shape is declared locally rather than imported from
- * `src/lib/opencollection` because `shared/` must not depend on `src/`; the
- * shape matches the published schema and is validated against it in tests.
+ * document. The document shape is declared locally; it matches the published
+ * schema and is validated against it in tests.
  *
  * Callers MUST pass a session whose exchanges have been through
  * `redactExchange` so no plaintext secrets land in the export.

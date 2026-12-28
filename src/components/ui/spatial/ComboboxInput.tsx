@@ -33,13 +33,12 @@ export interface ComboboxInputProps extends Omit<ComponentProps<'input'>, 'onCha
    * suggestion: there is nothing left to pick. For a field where Enter submits.
    */
   enterSubmitsExactMatch?: boolean;
-  /** Open the popover only after the user has interacted with the input. Default true. */
-  openOnFocus?: boolean;
-  /** Maximum visible suggestions before scrolling. */
-  maxItems?: number;
   /** Optional className on the underlying <input>. */
   inputClassName?: string;
 }
+
+/** Most suggestions listed at once. */
+const MAX_ITEMS = 12;
 
 /**
  * Free-form input with a typeahead dropdown of suggestions. The list filters
@@ -57,8 +56,6 @@ export const ComboboxInput = ({
   suggestions,
   onSelectSuggestion,
   enterSubmitsExactMatch = false,
-  openOnFocus = true,
-  maxItems = 12,
   inputClassName,
   onKeyDown,
   onFocus,
@@ -72,9 +69,9 @@ export const ComboboxInput = ({
 
   const filtered = useMemo(() => {
     const q = value.trim().toLowerCase();
-    if (!q) return suggestions.slice(0, maxItems);
-    return suggestions.filter((s) => s.value.toLowerCase().includes(q)).slice(0, maxItems);
-  }, [value, suggestions, maxItems]);
+    if (!q) return suggestions.slice(0, MAX_ITEMS);
+    return suggestions.filter((s) => s.value.toLowerCase().includes(q)).slice(0, MAX_ITEMS);
+  }, [value, suggestions]);
 
   useEffect(() => {
     // Keep the highlight in bounds when the filtered list shrinks.
@@ -135,7 +132,7 @@ export const ComboboxInput = ({
           }}
           onFocus={(e) => {
             onFocus?.(e);
-            if (openOnFocus) setOpen(true);
+            setOpen(true);
           }}
           onBlur={(e) => {
             onBlur?.(e);

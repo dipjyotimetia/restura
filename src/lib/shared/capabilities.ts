@@ -2,7 +2,7 @@
  * Capability matrix (Gap #10). Single source of truth for which features
  * work on which target. Read by:
  *
- *   - the `<CapabilityBadge>` component (renders "Desktop only" tags)
+ *   - `hasCapability` in `capabilityHere.ts` (gates features in the current target)
  *   - the doc generator at `scripts/generate-capability-matrix.mjs` (writes
  *     `docs/CAPABILITY_MATRIX.md`; CI checks for drift)
  *
@@ -13,7 +13,7 @@
  * of the generated matrix (the generator bundles this file with esbuild and
  * reads the composed object, so it must stay import-free of browser/DOM code).
  *
- * Keep keys stable — they're referenced by `<CapabilityBadge feature="...">`.
+ * Keep keys stable — they're referenced by `hasCapability('...')`.
  */
 
 import { AI_CAPABILITIES } from './capabilities/ai';

@@ -4,20 +4,15 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { db } from '../database';
 import { debouncedStorage } from '../debouncedStorage';
-import {
-  __resetDexieStorageStateForTests,
-  createDexieStorage,
-  readPersistedItem,
-  registerPeerRehydrator,
-} from '../dexie-storage';
+import { __resetDexieStorageStateForTests, createDexieStorage } from '../dexie-storage';
 import { __resetKeyProviderForTests } from '../keyProvider';
 import {
   createPersistedStore,
   syncPersistedStoreAcrossTabs,
 } from '../persistence/createPersistedStore';
-import { guardNewerRows } from '../persistence/newerVersionGuard';
+import { readPersistedItem } from '../persistence/hydrationGate';
 import { __resetStorageEventsForTests } from '../persistence/storageEvents';
-import { rowWriteBlockReason } from '../persistence/writeCoordination';
+import { registerPeerRehydrator, rowWriteBlockReason } from '../persistence/writeCoordination';
 
 vi.unmock('@/lib/shared/dexie-storage');
 
@@ -160,25 +155,31 @@ describe('dexie storage write gates', () => {
     expect((await stored('globals', 'peer-edit')).state).toEqual({ n: 9, local: 'a' });
   });
 
-  it('a hand-wired migrate never writes back a row from a newer build', async () => {
+  it('a persisted store never writes back a row from a newer build', async () => {
     const newer = { state: { n: 5, future: true }, version: 7 };
-    await seed('settings', 'hand-wired', newer);
-    const migrate = vi.fn((state: unknown) => ({ ...(state as object), n: 0 }));
+    await seed('settings', 'from-newer-build', newer);
     type S = { n: number; setN: (n: number) => void };
+    const apply = vi.fn((state: unknown) => ({ state: { ...(state as object), n: 0 } as S }));
     const useStore = create<S>()(
-      persist((set) => ({ n: 0, setN: (n) => set({ n }) }), {
-        name: 'hand-wired',
-        version: 2,
-        storage: createDexieStorage<S>({ tableName: 'settings' }),
-        migrate: guardNewerRows('settings', 'hand-wired', 2, migrate) as never,
-      })
+      persist(
+        (set) => ({ n: 0, setN: (n) => set({ n }) }),
+        createPersistedStore<S>({
+          store: 'settings',
+          persistName: 'from-newer-build',
+          version: 2,
+          steps: [
+            { name: 'v0', fromVersion: 0, apply },
+            { name: 'v1', fromVersion: 1, apply },
+          ],
+        })
+      )
     );
     await vi.waitFor(() => expect(useStore.persist.hasHydrated()).toBe(true));
-    expect(migrate).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
     expect(useStore.getState().n).toBe(5);
     useStore.getState().setN(6);
     await new Promise((res) => setTimeout(res, 20));
-    expect(await stored('settings', 'hand-wired')).toEqual(newer);
-    expect(rowWriteBlockReason('settings/hand-wired')).toMatch(/newer version/);
+    expect(await stored('settings', 'from-newer-build')).toEqual(newer);
+    expect(rowWriteBlockReason('settings/from-newer-build')).toMatch(/newer version/);
   });
 });

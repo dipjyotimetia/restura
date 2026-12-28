@@ -123,17 +123,9 @@ export function createSystemTray(
   return tray;
 }
 
-export function updateTrayTooltip(status: string): void {
-  if (tray) tray.setToolTip(`Restura - ${status}`);
-}
-
 export function destroyTray(): void {
   if (tray) {
     tray.destroy();
     tray = null;
   }
-}
-
-export function getTray(): Tray | null {
-  return tray;
 }

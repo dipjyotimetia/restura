@@ -32,10 +32,6 @@ const styles: Record<MethodBadge, string> = {
   GRPC: '--color-proto-grpc',
 };
 
-export function methodLabel(method: string): MethodBadge {
-  return knownBadge(method) ?? 'GET';
-}
-
 function knownBadge(method: string): MethodBadge | undefined {
   const upper = method.toUpperCase();
   if (upper === 'DEL' || upper === 'DELETE') return 'DELETE';

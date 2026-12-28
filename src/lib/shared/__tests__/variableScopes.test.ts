@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { KeyValue } from '@/types/common';
+import type { KeyValue } from '@/types';
 import {
   buildKnownNames,
   buildScopedVariableResolution,

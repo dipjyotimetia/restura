@@ -3,7 +3,7 @@ import { type FileDescriptorProto, FileDescriptorProtoSchema } from '@bufbuild/p
 import { describe, expect, it } from 'vitest';
 import type { GrpcSchemaSnapshot } from '../types/grpc';
 import {
-  diffGrpcSnapshots,
+  diffGrpcRegistries,
   type GrpcSchemaChange,
   registryFromSnapshot,
 } from './grpc-schema-drift';
@@ -47,6 +47,9 @@ function descriptors(
   };
 }
 
+const diffGrpcSnapshots = (a: GrpcSchemaSnapshot, b: GrpcSchemaSnapshot) =>
+  diffGrpcRegistries(registryFromSnapshot(a), registryFromSnapshot(b));
+
 function diffWith(edit: (s: string) => string) {
   return diffGrpcSnapshots(proto(BASE), proto(edit(BASE)));
 }
@@ -54,7 +57,7 @@ function diffWith(edit: (s: string) => string) {
 const rules = (changes: GrpcSchemaChange[]) => changes.map((c) => c.rule);
 const find = (changes: GrpcSchemaChange[], rule: string) => changes.find((c) => c.rule === rule);
 
-describe('diffGrpcSnapshots', () => {
+describe('diffGrpcRegistries', () => {
   it('reports no changes for identical schemas (proto and descriptor forms)', () => {
     expect(diffGrpcSnapshots(proto(BASE), proto(BASE)).changes).toEqual([]);
     const d = diffGrpcSnapshots(descriptors(BASE), proto(BASE));

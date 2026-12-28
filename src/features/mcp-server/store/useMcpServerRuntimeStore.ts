@@ -71,7 +71,6 @@ interface McpServerRuntimeState {
   setLaunch: (launch: AgentLaunch) => void;
   pushActivity: (entry: ActivityEntry) => void;
   updateActivity: (id: string, patch: Partial<ActivityEntry>) => void;
-  clearActivity: () => void;
 }
 
 const approvalResolvers = new Map<string, (decision: ApprovalDecision) => void>();
@@ -96,7 +95,6 @@ export const useMcpServerRuntimeStore = create<McpServerRuntimeState>()((set) =>
     set((state) => ({
       activity: state.activity.map((e) => (e.id === id ? { ...e, ...patch } : e)),
     })),
-  clearActivity: () => set({ activity: [] }),
 }));
 
 /** Queue an approval card; resolves when the user decides or it is settled elsewhere. */

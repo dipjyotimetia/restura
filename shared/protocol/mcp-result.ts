@@ -26,19 +26,3 @@ export function classifyMcpOutcome(outcome: {
   if (outcome.error !== undefined || outcome.jsonRpcError !== undefined) return 'protocol-error';
   return isMcpToolError(outcome.result) ? 'tool-error' : 'ok';
 }
-
-/** Best-effort one-line text of a tool error's `content` (for messages). */
-export function mcpToolErrorText(result: unknown): string {
-  const content = (result as { content?: unknown } | null)?.content;
-  if (!Array.isArray(content)) return 'tool reported isError';
-  const text = content
-    .map((c) =>
-      c && typeof c === 'object' && (c as { type?: unknown }).type === 'text'
-        ? String((c as { text?: unknown }).text ?? '')
-        : ''
-    )
-    .filter(Boolean)
-    .join(' ')
-    .trim();
-  return text || 'tool reported isError';
-}

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SseRequest } from '@/types';
 import { SseCodeDialog } from '../SseCodeDialog';
-import { SseUrlBar } from '../SseUrlBar';
+import SseUrlBar from '../SseUrlBar';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 

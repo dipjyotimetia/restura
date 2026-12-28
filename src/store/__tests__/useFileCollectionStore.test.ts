@@ -405,7 +405,7 @@ describe('restoreFileCollectionWatchers', () => {
   });
 
   it('preserves item, request, and row ids across disk reloads', async () => {
-    const { reconcileCollectionIds } = await import('../useFileCollectionStore');
+    const { reconcileCollectionIds } = await import('../lib/reconcileCollectionIds');
     type Ids = [string, string, string, string, string, string];
     const request = (ids: Ids) => ({
       id: ids[1],
@@ -464,7 +464,7 @@ describe('restoreFileCollectionWatchers', () => {
   });
 
   it('does not let inserted siblings or rows steal existing ids', async () => {
-    const { reconcileCollectionIds } = await import('../useFileCollectionStore');
+    const { reconcileCollectionIds } = await import('../lib/reconcileCollectionIds');
     const makeRequest = (itemId: string, requestId: string, headerId: string, name: string) => ({
       id: itemId,
       name,
@@ -513,7 +513,7 @@ describe('restoreFileCollectionWatchers', () => {
   });
 
   it('reconciles moved and renamed leftovers without positional id theft', async () => {
-    const { reconcileCollectionIds } = await import('../useFileCollectionStore');
+    const { reconcileCollectionIds } = await import('../lib/reconcileCollectionIds');
     const existing = {
       id: 'old-collection',
       name: 'Demo',
@@ -719,8 +719,6 @@ describe('file collection operations', () => {
       externalModified: 3,
     });
     store.removeConflict('c1', 'i1');
-    store.clearConflicts('missing');
-    store.setDefaultDirectory('/tmp/default');
     store.markAsSynced('missing');
     store.markAsSynced('c1');
 
@@ -728,7 +726,6 @@ describe('file collection operations', () => {
     expect(current.isFileCollection('c1')).toBe(true);
     expect(current.getFileInfo('c1')).toMatchObject({ syncState: 'synced', isWatching: true });
     expect(current.conflicts).toHaveLength(1);
-    expect(current.defaultDirectory).toBe('/tmp/default');
 
     current.removeConflict('c1');
     current.unregisterFileCollection('c1');
@@ -1095,7 +1092,7 @@ describe('file collection operations', () => {
 
     // 2. A failed save leaves unsaved local changes: an external change is a conflict.
     useFileCollectionStore.getState().markAsSynced('c1');
-    useFileCollectionStore.getState().clearConflicts('c1');
+    useFileCollectionStore.getState().removeConflict('c1');
     useCollectionStore.getState().updateCollection('c1', { name: 'Unsaved' });
     const collection = useCollectionStore.getState().getCollectionById('c1');
     await saveCollectionToDirectory(collection!, '/tmp/demo');

@@ -48,7 +48,6 @@ export const buttonVariants = cva(
 export interface ButtonProps extends ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   loading?: boolean;
-  loadingText?: string;
 }
 
 export const Button = ({
@@ -57,18 +56,11 @@ export const Button = ({
   size,
   asChild = false,
   loading,
-  loadingText,
   disabled,
   children,
   ...props
 }: ButtonProps) => {
   const Comp = asChild ? Slot : 'button';
-
-  const getLoadingContent = () => {
-    if (loadingText) return loadingText;
-    if (typeof children === 'string') return children;
-    return 'Loading...';
-  };
 
   return (
     <Comp
@@ -100,7 +92,7 @@ export const Button = ({
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             />
           </svg>
-          <span>{getLoadingContent()}</span>
+          <span>{typeof children === 'string' ? children : 'Loading...'}</span>
         </>
       ) : (
         children

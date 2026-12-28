@@ -4,15 +4,6 @@ import { AgentSuiteSchema } from '@shared/agent-lab/schema';
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import { McpServerSettingsCatchSchema } from '@shared/mcp-server/settings';
 import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
-import { PROXY_AUTH_SCHEMES } from '@shared/types/security';
-import { z } from 'zod';
-import {
-  AiLabReportEnvelopeSchema,
-  ArenaRunReportSchema,
-} from '@/features/ai-lab/run-engine/reportEnvelope';
-import type { Collection, Environment, Request } from '@/types';
-import { SPATIAL_ACCENT_PRESETS, UI_DENSITIES } from '@/types';
-import { StopReasonSchema } from './ai-chat-store-schemas';
 import {
   collectionSchema,
   environmentSchema,
@@ -22,14 +13,23 @@ import {
   minTlsVersionSchema,
   proxyTypeSchema,
   sseRequestSchema,
-} from './validations';
+} from '@shared/schemas/app';
+import { PROXY_AUTH_SCHEMES } from '@shared/types/security';
+import { z } from 'zod';
+import {
+  AiLabReportEnvelopeSchema,
+  ArenaRunReportSchema,
+} from '@/features/ai-lab/run-engine/reportEnvelope';
+import type { Collection, Environment, Request } from '@/types';
+import { SPATIAL_ACCENT_PRESETS, UI_DENSITIES } from '@/types';
+import { StopReasonSchema } from './ai-chat-store-schemas';
 
 export {
   AiChatStateSchema,
   ConversationSchema,
   type PersistedAiChatState,
 } from './ai-chat-store-schemas';
-export { ConsoleEntrySchema, ConsoleFrameSchema } from './console-store-schemas';
+export { ConsoleEntrySchema } from './console-store-schemas';
 
 /**
  * Validates a request object and returns validated data or throws
@@ -164,31 +164,6 @@ export function validateCollection(collection: unknown): Collection {
   throw new Error(
     `Collection validation failed: ${result.error?.issues.map((e) => e.message).join(', ')}`
   );
-}
-
-/**
- * Safe JSON parse with validation
- */
-export function safeParseJSON<T>(
-  json: string,
-  schema: z.ZodType<T>
-): { success: true; data: T } | { success: false; error: string } {
-  try {
-    const parsed = JSON.parse(json);
-    const result = schema.safeParse(parsed);
-    if (result.success) {
-      return { success: true, data: result.data };
-    }
-    return {
-      success: false,
-      error: result.error.issues.map((e) => e.message).join(', '),
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Invalid JSON',
-    };
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -432,8 +407,6 @@ export const AiLabStateSchema = z.object({
   agentUnredactedSuites: z.record(z.string(), z.boolean()).optional(),
 });
 
-export type PersistedAiLabState = z.infer<typeof AiLabStateSchema>;
-
 const ScoreResultSchema = z.object({
   scorerId: z.string(),
   kind: z.string(),
@@ -505,13 +478,9 @@ export const EvalRunStateSchema = z.object({
   runs: z.record(z.string(), EvalRunSchema),
 });
 
-export type PersistedEvalRunState = z.infer<typeof EvalRunStateSchema>;
-
 export const ArenaStateSchema = z.object({
   runs: z.record(z.string(), ArenaRunReportSchema),
 });
-
-export type PersistedArenaRunState = z.infer<typeof ArenaStateSchema>;
 
 // ---------------------------------------------------------------------------
 // App settings (useSettingsStore) — validated on rehydrate so a corrupt or
@@ -664,24 +633,4 @@ export function validatePersistedSettings<T extends object>(raw: unknown, defaul
     Object.entries(result.data).filter(([key, value]) => key !== 'corsProxy' && value !== undefined)
   );
   return { ...defaults, ...(cleaned as Partial<T>) };
-}
-
-/**
- * Validates URL format
- */
-export function isValidUrl(url: string): boolean {
-  if (!url) return false;
-
-  // Allow environment variable placeholders
-  if (url.includes('{{') && url.includes('}}')) {
-    // Basic check - has protocol-like start
-    return /^(https?:\/\/|{{)/.test(url);
-  }
-
-  try {
-    new URL(url);
-    return true;
-  } catch {
-    return false;
-  }
 }

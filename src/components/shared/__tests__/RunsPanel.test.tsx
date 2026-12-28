@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionRunResult } from '@/features/collections/lib/collectionRunner';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { RunsPanel } from '../RunsPanel';
+import RunsPanel from '../RunsPanel';
 
 // Stub the lazily-loaded runner so we can observe the rerun hand-off.
 vi.mock('@/features/collections/components/sidebarLazyDialogs', () => ({

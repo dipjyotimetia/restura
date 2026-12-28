@@ -190,5 +190,3 @@ export const kafkaCodeGenerators = {
   python: { name: 'Python (confluent-kafka)', generate: generateKafkaPython },
   kcat: { name: 'kcat', generate: generateKafkaKcat },
 };
-
-export type KafkaCodeGeneratorType = keyof typeof kafkaCodeGenerators;

@@ -8,7 +8,7 @@ vi.mock('@/features/registry/useRequestRunner', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => h.toastError(...a) } }));
 
-import { SseScriptsBar } from '@/features/sse/components/SseScriptsBar';
+import SseScriptsBar from '@/features/sse/components/SseScriptsBar';
 import { useRequestStore } from '@/store/useRequestStore';
 
 const request: SseRequest = {

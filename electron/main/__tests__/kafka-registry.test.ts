@@ -16,11 +16,11 @@ vi.mock('../security/external-secret-providers', () => ({
   desktopExternalSecretResolver: { resolve: mockExternalResolve },
 }));
 
+import { coerceAvroPayload } from '../handlers/kafka/avro-codec';
 import {
   type AddressResolver,
   assertCredentialsTransportAllowed,
   buildRegistryAgentOptions,
-  coerceAvroPayload,
   createGuardedLookup,
   createKafkaRegistryClient,
   KAFKA_SECRET_SCOPE,

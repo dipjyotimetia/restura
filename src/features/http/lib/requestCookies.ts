@@ -1,5 +1,6 @@
 /** Which stored cookies a request sends, and why the others of its site stay behind. */
 
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { collectEnabledHeaders, mergeAuthHeaders } from '@shared/protocol/request-spec';
 import {
   type CookieMismatch,
@@ -8,7 +9,6 @@ import {
   jarCookiesToAdd,
 } from '@shared/protocol/set-cookie';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   type CookieItem,
   cookieSite,

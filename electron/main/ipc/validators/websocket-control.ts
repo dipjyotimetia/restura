@@ -20,8 +20,6 @@ export const WsSendSchema = z.object({
   json: z.boolean().optional(),
 });
 
-export type WsSendConfig = z.infer<typeof WsSendSchema>;
-
 // WebSocket control-frame schemas (#915 close code/reason, #919 ping)
 
 /**
@@ -58,6 +56,3 @@ export const WsPingSchema = z.object({
     })
     .optional(),
 });
-
-export type WsDisconnectConfig = z.infer<typeof WsDisconnectSchema>;
-export type WsPingConfig = z.infer<typeof WsPingSchema>;

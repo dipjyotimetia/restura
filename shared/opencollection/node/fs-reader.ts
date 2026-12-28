@@ -15,7 +15,7 @@ import {
   openCollectionSchema,
   websocketRequestSchema,
 } from '../schemas';
-import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
+import { parseOpenCollectionYAML } from '../serializer';
 import { compareSiblings } from '../sibling-order';
 import {
   CONFLICT_MARKER,
@@ -353,6 +353,3 @@ function requestProblem(value: unknown): string | undefined {
   const schema = REQUEST_SCHEMAS[requestKind(value) ?? ''];
   return schema ? problemWith(schema, value) : 'info.type: it is not a request';
 }
-
-// Re-export for callers that need to write back later
-export { serializeOpenCollectionYAML };

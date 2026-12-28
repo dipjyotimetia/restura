@@ -1,13 +1,14 @@
+import { mqttRequestSchema } from '@shared/schemas/broker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
 import {
   applyMqttPreset,
+  applyMqttPresetSecrets,
   copyMqttPresetSecrets,
   mqttPresetFromConnection,
   mqttPresetSecretScope,
   readMqttPresetSecrets,
   reapMqttPresetSecrets,
-  restoreMqttPresetSecrets,
   storeMqttPresetSecrets,
 } from '@/features/mqtt/lib/mqttPreset';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
@@ -16,7 +17,6 @@ import {
   setMqttComposerDraft,
   setPendingSecret,
 } from '@/lib/shared/streaming/composerDrafts';
-import { mqttRequestSchema } from '@/lib/shared/validations';
 import {
   type FakeSecretHandles,
   installFakeSecretHandles,
@@ -139,7 +139,7 @@ describe('mqtt collection presets (#984)', () => {
     expect(new Set(opened.templates.map((t) => t.id)).size).toBe(2);
     expect(getMqttComposerDraft(target)).toMatchObject({ pubTopic: '', subTopic: '' });
 
-    await restoreMqttPresetSecrets(preset.id, target);
+    await applyMqttPresetSecrets(target, preset.id, await readMqttPresetSecrets(preset.id));
     opened = useMqttStore.getState().connections[target]!;
     expect(opened.password).toBe(MQTT_SECRET_SENTINEL);
     expect(opened.tls?.passphrase).toBe(MQTT_SECRET_SENTINEL);
@@ -151,7 +151,7 @@ describe('mqtt collection presets (#984)', () => {
     secrets.seed(mqttSecretKey(mqttPresetSecretScope('r'), 'password'), 'stale');
     await storeMqttPresetSecrets(useMqttStore.getState().connections[id]!, 'r');
     expect(secrets.valueFor(mqttSecretKey(mqttPresetSecretScope('r'), 'password'))).toBeUndefined();
-    await restoreMqttPresetSecrets('r', 'missing-connection');
+    await applyMqttPresetSecrets('missing-connection', 'r', await readMqttPresetSecrets('r'));
     expect(useMqttStore.getState().connections['missing-connection']).toBeUndefined();
   });
 });

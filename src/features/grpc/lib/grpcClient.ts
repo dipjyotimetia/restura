@@ -1,9 +1,6 @@
 import type { DescMessage } from '@bufbuild/protobuf';
-import { FieldDescriptorProto_Type } from '@bufbuild/protobuf/wkt';
 import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
-import { normalizeProtoPath } from '@shared/protocol/grpc-proto-compiler';
 import {
-  listServices,
   registryFromDescriptors,
   registryFromProtoText,
   resolveMethod,
@@ -19,7 +16,6 @@ import {
   type GrpcStatusDetail,
   redecodeRawStatusDetails,
 } from '@shared/protocol/grpc-status-details';
-import { MAX_GRPC_METADATA_BYTES } from '@shared/protocol/header-policy';
 import { v4 as uuidv4 } from 'uuid';
 import {
   getElectronAPI,
@@ -28,14 +24,7 @@ import {
   workerBaseUrl,
 } from '@/lib/shared/platform';
 import { generateTraceparent } from '@/lib/shared/utils';
-import type {
-  GrpcRequest,
-  GrpcResponse,
-  GrpcWireProtocol,
-  ProtoFileInfo,
-  ProtoMessageDefinition,
-  ProtoServiceDefinition,
-} from '@/types';
+import type { GrpcRequest, GrpcResponse, GrpcWireProtocol } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
 import {
   buildAuthMetadata,
@@ -46,8 +35,6 @@ import {
 } from './grpcAuth';
 import { substituteJsonMessage } from './grpcMessageVars';
 import { resolveGrpcTls } from './grpcTls';
-
-export { MAX_GRPC_METADATA_BYTES };
 
 // gRPC Client Error
 export class GrpcClientError extends Error {
@@ -107,43 +94,6 @@ export function webWireProtocolError(wire: GrpcWireProtocol | undefined): GrpcCl
     'Native gRPC (HTTP/2 trailers) needs the Restura desktop app. On the web, choose gRPC-Web or Connect.',
     GrpcStatusCode.UNIMPLEMENTED
   );
-}
-
-// Proto file → service/method/message summary (#905). Read off the real
-// descriptors (shared registry, same compiler the call path uses) rather than a
-// regex over the text, so package-qualified (`google.protobuf.Empty`), nested
-// (`Outer.Inner`) and leading-dot (`.pkg.Type`) references are all listed and
-// type names come back fully qualified. A schema that can't be compiled (e.g.
-// an import that wasn't uploaded) throws instead of silently dropping RPCs.
-export function parseProtoFile(content: string, fileName = 'schema.proto'): ProtoFileInfo {
-  const registry = registryFromProtoText(content, fileName);
-  // bufbuild's DescFile.name is the normalized path without `.proto`.
-  const fileStem = (normalizeProtoPath(fileName) || 'schema.proto').replace(/\.proto$/, '');
-  const messages: Record<string, ProtoMessageDefinition> = {};
-  let pkg = '';
-  for (const desc of registry) {
-    if (desc.kind !== 'message' || desc.file.name !== fileStem || desc.parent) continue;
-    pkg = desc.file.proto.package;
-    messages[desc.name] = {
-      name: desc.name,
-      fields: desc.fields.map((f) => ({
-        name: f.name,
-        type:
-          f.message?.typeName ??
-          f.enum?.typeName ??
-          FieldDescriptorProto_Type[f.proto.type].replace(/^TYPE_/, '').toLowerCase(),
-        number: f.number,
-        repeated: f.fieldKind === 'list',
-        optional: f.proto.proto3Optional,
-      })),
-    };
-  }
-  const services: ProtoServiceDefinition[] = listServices(registry);
-  const firstService = services[0];
-  if (!pkg && firstService) {
-    pkg = firstService.fullName.slice(0, Math.max(0, firstService.fullName.lastIndexOf('.')));
-  }
-  return { fileName, package: pkg, services, messages };
 }
 
 /**
@@ -514,84 +464,6 @@ export function createErrorResponse(
     grpcStatusText: 'UNKNOWN',
     trailers: {},
   };
-}
-
-export function createSuccessResponse(
-  requestId: string,
-  responseData: unknown,
-  metadata: Record<string, string>,
-  trailers: Record<string, string>,
-  startTime: number,
-  messages?: string[]
-): GrpcResponse {
-  const endTime = Date.now();
-  const bodyString = JSON.stringify(responseData, null, 2);
-
-  return {
-    id: uuidv4(),
-    requestId,
-    status: GrpcStatusCode.OK,
-    statusText: 'OK',
-    headers: metadata,
-    body: bodyString,
-    size: new Blob([bodyString]).size,
-    time: endTime - startTime,
-    timestamp: Date.now(),
-    grpcStatus: GrpcStatusCode.OK,
-    grpcStatusText: 'OK',
-    trailers,
-    messages,
-    isStreaming: !!messages && messages.length > 1,
-  };
-}
-
-export function getMethodTypeDescription(methodType: string): string {
-  switch (methodType) {
-    case 'unary':
-      return 'Unary RPC - Single request, single response';
-    case 'server-streaming':
-      return 'Server Streaming RPC - Single request, stream of responses';
-    case 'client-streaming':
-      return 'Client Streaming RPC - Stream of requests, single response';
-    case 'bidirectional-streaming':
-      return 'Bidirectional Streaming RPC - Stream of requests, stream of responses';
-    default:
-      return 'Unknown method type';
-  }
-}
-
-export function formatGrpcStatus(statusCode: GrpcStatusCode): string {
-  const statusName = GrpcStatusCodeName[statusCode] || 'UNKNOWN';
-  return `${statusCode} ${statusName}`;
-}
-
-export function isGrpcError(statusCode: GrpcStatusCode): boolean {
-  return statusCode !== GrpcStatusCode.OK;
-}
-
-export function getSuggestedAction(statusCode: GrpcStatusCode): string {
-  switch (statusCode) {
-    case GrpcStatusCode.UNAUTHENTICATED:
-      return 'Check your authentication credentials';
-    case GrpcStatusCode.PERMISSION_DENIED:
-      return 'Verify you have the required permissions';
-    case GrpcStatusCode.NOT_FOUND:
-      return 'Verify the service and method names are correct';
-    case GrpcStatusCode.INVALID_ARGUMENT:
-      return 'Check the request message format and field types';
-    case GrpcStatusCode.DEADLINE_EXCEEDED:
-      return 'Increase the timeout or check server performance';
-    case GrpcStatusCode.UNAVAILABLE:
-      return 'Check if the server is running and accessible';
-    case GrpcStatusCode.UNIMPLEMENTED:
-      return 'This method may not be supported by the server';
-    case GrpcStatusCode.INTERNAL:
-      return 'Server internal error - check server logs';
-    case GrpcStatusCode.RESOURCE_EXHAUSTED:
-      return 'Rate limit exceeded - wait before retrying';
-    default:
-      return 'Check the error details for more information';
-  }
 }
 
 // Make gRPC request via server proxy

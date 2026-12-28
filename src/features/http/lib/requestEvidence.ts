@@ -11,9 +11,9 @@ import {
   isSendableRow,
   type QueryPair,
 } from '@shared/protocol/request-spec';
+import { escapeRegExp } from '@shared/text/escape-reg-exp';
 import { scanVariableTokens } from '@shared/variables/tokens';
 import { CONSOLE_REDACTED } from '@/lib/shared/console-sanitization';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import type { AuthConfig, KeyValue } from '@/types';
 
 export interface RequestEvidence {

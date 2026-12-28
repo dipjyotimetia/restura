@@ -2,7 +2,7 @@ import { ipcRenderer } from 'electron';
 import { EVENT, IPC, VALID_EVENT_CHANNELS } from '../../shared/channels';
 import type { ElectronAPI, QuitRequest, UpdaterStatus } from '../../types/electron-api';
 import { addWrappedListener } from '../handlers/channel-event-bridge';
-import { invoke, send } from './invoke';
+import { invoke } from './invoke';
 
 type PlatformApi = Pick<
   ElectronAPI,
@@ -16,7 +16,6 @@ type PlatformApi = Pick<
   | 'window'
   | 'quit'
   | 'savedData'
-  | 'notification'
   | 'store'
   | 'log'
   | 'keychain'
@@ -43,7 +42,6 @@ export const platformApi: PlatformApi = {
   app: {
     getPath: invoke<ElectronAPI['app']['getPath']>(IPC.app.getPath),
     getVersion: invoke<ElectronAPI['app']['getVersion']>(IPC.app.getVersion),
-    checkForUpdates: invoke<ElectronAPI['app']['checkForUpdates']>(IPC.app.checkForUpdates),
   },
   updater: {
     check: invoke<ElectronAPI['updater']['check']>(IPC.updater.check),
@@ -66,9 +64,6 @@ export const platformApi: PlatformApi = {
     openExternal: invoke<ElectronAPI['shell']['openExternal']>(IPC.shell.openExternal),
   },
   window: {
-    minimize: send<ElectronAPI['window']['minimize']>(IPC.window.minimize),
-    maximize: send<ElectronAPI['window']['maximize']>(IPC.window.maximize),
-    close: send<ElectronAPI['window']['close']>(IPC.window.close),
     openNew: invoke<ElectronAPI['window']['openNew']>(IPC.window.new),
   },
   quit: {
@@ -96,17 +91,6 @@ export const platformApi: PlatformApi = {
       ipcRenderer.on(EVENT.savedDataFileReset, listener);
       return () => ipcRenderer.removeListener(EVENT.savedDataFileReset, listener);
     },
-  },
-  notification: {
-    isSupported: invoke<ElectronAPI['notification']['isSupported']>(IPC.notification.isSupported),
-    show: invoke<ElectronAPI['notification']['show']>(IPC.notification.show),
-    requestComplete: invoke<ElectronAPI['notification']['requestComplete']>(
-      IPC.notification.requestComplete
-    ),
-    updateAvailable: invoke<ElectronAPI['notification']['updateAvailable']>(
-      IPC.notification.updateAvailable
-    ),
-    error: invoke<ElectronAPI['notification']['error']>(IPC.notification.error),
   },
   store: {
     get: invoke<ElectronAPI['store']['get']>(IPC.store.get),

@@ -7,7 +7,6 @@
 
 import Dexie, { type Table } from 'dexie';
 import { signalDatabaseCreated, signalDbClosed } from '@/lib/shared/persistence/storageEvents';
-import type { AppSettings, Collection, Environment, Request, Response } from '@/types';
 
 // Database record types with encryption support
 export interface CollectionRecord {
@@ -189,7 +188,7 @@ export class ResturaDB extends Dexie {
     });
 
     this.version(7).stores({
-      // Gap #6 migration: hoist useGraphQLSchemaStore + useProtoRegistryStore
+      // Gap #6 migration: hoist useGraphQLSchemaStore + useProtoRegistryStore (since removed)
       // off raw localStorage onto the encrypted Dexie pipeline. Same shape as
       // every other NamedEncryptedRecord table.
       graphqlSchemas: 'id, name, updatedAt',
@@ -370,6 +369,3 @@ export class ResturaDB extends Dexie {
 }
 
 export const db = new ResturaDB();
-
-// Re-export types for convenience
-export type { AppSettings, Collection, Environment, Request, Response };

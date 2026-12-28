@@ -29,16 +29,3 @@ export function holdNewerRow(
   );
   return true;
 }
-
-/** Wrap a hand-written `migrate` with {@link holdNewerRow}. */
-export function guardNewerRows<S>(
-  table: string,
-  name: string,
-  currentVersion: number,
-  migrate: (persistedState: unknown, version: number) => S | Promise<S>
-): (persistedState: unknown, version: number) => S | Promise<S> {
-  return (persistedState, version) =>
-    holdNewerRow(table, name, version, currentVersion)
-      ? (persistedState as S)
-      : migrate(persistedState, version);
-}

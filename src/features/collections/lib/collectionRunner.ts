@@ -1,3 +1,4 @@
+import { withEffectiveAuth } from '@shared/auth/inheritance';
 import { rowText } from '@shared/collection-run/data-rows';
 import {
   buildResponseEvidence,
@@ -17,7 +18,6 @@ import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
 import { requestChipProps } from '@/components/ui/spatial/RequestChip';
-import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';

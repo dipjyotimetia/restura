@@ -1,5 +1,6 @@
 import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
+import { selfJudgingScorer } from '@shared/ai-lab/judgePolicy';
 import { blankScorerField } from '@shared/ai-lab/scorers';
 import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
@@ -14,7 +15,6 @@ import { useModelSelection } from '../hooks/useModelSelection';
 import { estimateEvalCost } from '../lib/costEstimate';
 import { sweepEffortsFor } from '../lib/effortSweep';
 import { draftFromConfig, evalConfigFromDraft } from '../lib/evalDraft';
-import { selfJudgingScorer } from '../lib/judgePolicy';
 import { modelKey } from '../lib/modelOptions';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';

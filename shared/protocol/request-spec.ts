@@ -27,35 +27,6 @@ export function isSendableRow(row: { enabled?: boolean; key?: string }): boolean
 }
 
 /**
- * Sendable key/value rows as a map; the host supplies each row's final value.
- * A repeated key keeps only its last value — use {@link collectEnabledRowPairs}
- * for query params and {@link collectEnabledHeaders} for headers, which keep
- * every row.
- */
-export function collectEnabledRows<T extends { enabled?: boolean; key: string }>(
-  rows: readonly T[],
-  getValue: (row: T) => string
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of rows) {
-    if (isSendableRow(row)) out[row.key] = getValue(row);
-  }
-  return out;
-}
-
-/** Sendable rows as ordered `[key, value]` pairs: repeated keys all survive, in order. */
-export function collectEnabledRowPairs<T extends { enabled?: boolean; key: string }>(
-  rows: readonly T[],
-  getValue: (row: T) => string
-): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  for (const row of rows) {
-    if (isSendableRow(row)) out.push([row.key, getValue(row)]);
-  }
-  return out;
-}
-
-/**
  * Merge auth-produced headers into `headers` IN PLACE: each one replaces every
  * existing header of the same name in any casing, so the wire carries exactly
  * one (a user `authorization` row next to the auth tab's `Authorization` would

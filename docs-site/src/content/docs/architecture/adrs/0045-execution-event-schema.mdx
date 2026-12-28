@@ -27,7 +27,7 @@ Every kind of Execution reports what happened in its own shape:
 | Load runner | `LoadProgress` / `LoadStats` | cumulative snapshot | signal only |
 
 There is no shared envelope, no stable Step identity and no correlation between producers. Three things touch OpenTelemetry, and only for Agent runs:
-- the JSON mapper `telemetryTraceToOtlp` (`shared/agent-lab/telemetry.ts:212`);
+- the JSON mapper `telemetryTraceToOtlp` (removed 2026-12-28, nothing called it);
 - an OTel SDK + Langfuse emitter in Electron (`electron/main/lifecycle/agent-telemetry.ts`);
 - an OTel SDK emitter in the CLI (`cli/src/runner/agentTelemetry.ts`), which has already drifted (it sets no `error.type`).
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ConsoleEntrySchema } from '@/lib/shared/store-validators';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
+import { CONSOLE_PROTOCOL_ACTIONS } from '../consoleDrafts';
 import {
-  CONSOLE_PROTOCOL_ACTIONS,
   createConsoleEntry,
   createProtocolConsoleEntry,
   entryToCurl,

@@ -1,12 +1,12 @@
-import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
-import { ShieldAlert } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
 import {
   type AuthPlacement,
   findAuthPlacement,
   type InheritedAuth,
   isConfiguredAuth,
-} from '@/features/auth/lib/authInheritance';
+} from '@shared/auth/inheritance';
+import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
+import { ShieldAlert } from 'lucide-react';
+import { type ReactNode, useMemo } from 'react';
 import { authTypeLabel } from '@/features/auth/lib/authTypeLabel';
 import { authScopeRequestId } from '@/features/auth/lib/savedItemRequestId';
 import { type UnsetAuthChoice, unsetAuthChoiceFor } from '@/features/auth/lib/unsetAuthChoice';

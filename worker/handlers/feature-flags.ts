@@ -12,8 +12,6 @@ import { COLLECTION_SYNC_FLAG, type FeatureFlags } from '@shared/feature-flags-t
 import type { Context } from 'hono';
 import type { Env } from '../env';
 
-export type { FeatureFlags };
-
 const FLAGS: FeatureFlags = {
   version: 1,
   asOf: '2026-05-20T00:00:00Z',

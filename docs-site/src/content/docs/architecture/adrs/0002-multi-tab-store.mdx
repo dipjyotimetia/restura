@@ -44,7 +44,7 @@ Persist tabs (including their last response and dirty state) to a new Dexie tabl
 
 Editor state preserves per-tab via Monaco's `path` prop — each editor uses `path="tab-<id>-<role>"`, and `@monaco-editor/react` automatically maintains a separate `ITextModel` per path.
 
-Built-in dynamic variables (`{{$timestamp}}`, `{{$randomUUID}}`, `{{$randomEmail}}`, etc.) are extracted into `src/lib/shared/dynamicVariables.ts` with Postman-name parity.
+Built-in dynamic variables (`{{$timestamp}}`, `{{$randomUUID}}`, `{{$randomEmail}}`, etc.) are extracted into `shared/variables/dynamic.ts` with Postman-name parity.
 
 Legacy `src/lib/shared/storage.ts` (localStorage adapter) is removed — all stores now persist through Dexie (web) or electron-store (desktop), unified.
 

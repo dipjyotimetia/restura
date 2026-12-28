@@ -90,30 +90,3 @@ export function isLikelyPrivateHost(hostname: string): boolean {
 
   return false;
 }
-
-/**
- * Extracts and validates URL from user input with environment variable substitution
- */
-export function validateURLWithVariables(
-  urlString: string,
-  variables: Record<string, string>,
-  options: URLValidationOptions = {}
-): URLValidationResult {
-  // First, resolve any environment variables
-  let resolvedUrl = urlString;
-  const variablePattern = /\{\{([^}]+)\}\}/g;
-
-  for (const match of urlString.matchAll(variablePattern)) {
-    const varName = match[1]?.trim();
-    const varValue = varName ? variables[varName] : undefined;
-
-    if (varValue !== undefined) {
-      resolvedUrl = resolvedUrl.replace(match[0], varValue);
-    }
-  }
-
-  // Then validate the resolved URL
-  return validateURL(resolvedUrl, options);
-}
-
-export default validateURL;

@@ -167,6 +167,3 @@ export function registerDeepLinkHandler(
   );
   return controller;
 }
-
-// Test seam: tests exercise the same parser and acknowledgement queue as OS events.
-export const __test_parseDeepLink = parseDeepLink;

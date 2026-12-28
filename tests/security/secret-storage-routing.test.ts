@@ -7,8 +7,9 @@ vi.mock('@/lib/shared/platform', () => ({
   getElectronAPI: () => null,
 }));
 
+import type { MqttSecretField } from '@shared/protocol/broker-secret-id';
 import { type KafkaSecretField, kafkaSecretKey } from '@/features/kafka/lib/kafkaManager';
-import { type MqttSecretField, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
+import { mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
 import { secureStorage } from '@/lib/shared/secure-storage';
 
 /**

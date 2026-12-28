@@ -21,16 +21,6 @@ export type StreamDirection = 'in' | 'out' | 'system';
 export type StreamEventKind = 'message' | 'system' | 'ack' | 'error';
 export type StreamMetaValue = string | number | boolean;
 
-export const STREAM_PROTOCOLS: readonly StreamProtocol[] = [
-  'websocket',
-  'socketio',
-  'sse',
-  'kafka',
-  'mqtt',
-  'grpc',
-  'graphql',
-];
-
 /** What a protocol store hands to `emitStreamEvent` — one call, no ids. */
 export interface StreamEventInput {
   ts?: number;

@@ -6,7 +6,7 @@ import {
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { describe, expect, it } from 'vitest';
 import type { Collection, KafkaRequest, MqttRequest } from '@/types';
-import { reconcileCollectionIds } from '../useFileCollectionStore';
+import { reconcileCollectionIds } from '../lib/reconcileCollectionIds';
 
 /**
  * A preset's request id is its secure-storage credential scope (#984), so a

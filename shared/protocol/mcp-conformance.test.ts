@@ -4,9 +4,9 @@ import {
   type McpEra,
   redactConformanceTarget,
   runMcpConformance,
-  synthesizeSample,
 } from './mcp-conformance';
 import { conformanceReportToJson, conformanceReportToMarkdown } from './mcp-conformance-report';
+import { synthesizeSample } from './mcp-conformance-samples';
 
 class RpcError extends Error {
   readonly code: number;

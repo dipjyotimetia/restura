@@ -9,7 +9,6 @@ export const APP_IPC = {
     fetchShare: 'deep-link:fetch-share',
   },
   app: {
-    checkForUpdates: 'app:checkForUpdates',
     getPath: 'app:getPath',
     getVersion: 'app:getVersion',
   },
@@ -34,17 +33,7 @@ export const APP_IPC = {
     openExternal: 'shell:openExternal',
   },
   window: {
-    minimize: 'window:minimize',
-    maximize: 'window:maximize',
-    close: 'window:close',
     new: 'window:new',
-  },
-  notification: {
-    isSupported: 'notification:isSupported',
-    show: 'notification:show',
-    requestComplete: 'notification:requestComplete',
-    updateAvailable: 'notification:updateAvailable',
-    error: 'notification:error',
   },
   log: {
     getHistory: 'log:getHistory',

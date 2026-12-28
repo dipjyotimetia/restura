@@ -34,6 +34,8 @@ import {
   grpcMetadataForScript,
 } from '@shared/scripts/grpc-script-metadata';
 import { runScriptPhase } from '@shared/scripts/script-phase';
+import { escapeRegExp } from '@shared/text/escape-reg-exp';
+import { applyDynamicVariables } from '@shared/variables/dynamic';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
 import {
   absorbMutations,
@@ -49,8 +51,6 @@ import {
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.renderer';
 import { refreshStreamAuth } from '@/lib/shared/connectLogin';
-import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
 import type { Response as ApiResponse, GrpcRequest, GrpcResponse, Request } from '@/types';

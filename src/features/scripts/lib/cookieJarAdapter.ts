@@ -3,9 +3,9 @@
  * the same code over its copy of the jar.
  */
 import { cookieHost, defaultCookiePath } from '@shared/protocol/set-cookie';
+import type { PmCookieAdapter, PmCookieRecord } from '@shared/scripts/cookie-adapter';
 import { v4 as uuidv4 } from 'uuid';
 import { type CookieItem, sameIdentity } from '@/features/http/lib/cookieJar';
-import type { PmCookieAdapter, PmCookieRecord } from './pmCookieAdapter';
 
 /** The part of `useCookieStore` that scripts need. */
 export interface ScriptCookieJar {

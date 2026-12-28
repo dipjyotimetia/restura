@@ -3,7 +3,6 @@ import type { SubscriptionMessage } from '../subscriptionClient';
 import {
   appendSubscriptionLog,
   appendSubscriptionMessage,
-  countSubscriptionData,
   emptySubscriptionLog,
   MAX_SUBSCRIPTION_MESSAGES,
 } from '../subscriptionLog';
@@ -26,14 +25,13 @@ describe('subscriptionLog', () => {
     expect(log.at(-1)?.id).toBe(String(MAX_SUBSCRIPTION_MESSAGES));
   });
 
-  it('serializes payloads once and counts data messages without rescanning during render', () => {
+  it('serializes payloads once when a message is appended', () => {
     const log = [
       appendSubscriptionMessage([], message(1))[0]!,
       appendSubscriptionMessage([], message(2, 'connected'))[0]!,
     ];
 
     expect(log[0]?.payloadText).toBe('{\n  "id": 1\n}');
-    expect(countSubscriptionData(log)).toBe(1);
   });
 
   it('does not create serialized payload text when a message has no payload', () => {

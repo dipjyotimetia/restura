@@ -140,12 +140,3 @@ export function registerStoreHandlerIPC(): void {
     })
   );
 }
-
-/**
- * Get the store instance for direct access in main process.
- * Lazily initialized so the encryption key is derived after the app is ready
- * (when safeStorage / the OS keychain is available).
- */
-export function getStore(): ElectronStoreInstance {
-  return getStoreInstance();
-}

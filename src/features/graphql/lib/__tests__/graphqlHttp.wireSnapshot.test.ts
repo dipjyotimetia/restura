@@ -3,13 +3,10 @@
  * `shared/graphql/wire.ts`: the snapshot was recorded against the renderer
  * implementation before the move, so the renderer output must not change.
  */
+import { GRAPHQL_ACCEPT, GRAPHQL_INCREMENTAL_ACCEPT } from '@shared/graphql/wire';
 import { describe, expect, it } from 'vitest';
 import type { HttpRequest } from '@/types';
-import {
-  buildGraphQLWireRequest,
-  GRAPHQL_ACCEPT,
-  GRAPHQL_INCREMENTAL_ACCEPT,
-} from '../graphqlHttp';
+import { buildGraphQLWireRequest } from '../graphqlHttp';
 
 function req(overrides: Partial<HttpRequest> = {}): HttpRequest {
   return {

@@ -133,10 +133,6 @@ export const CHAT_WIRE_PROVIDERS = {
 
 export type ChatWireProviderId = keyof typeof CHAT_WIRE_PROVIDERS;
 
-export function isChatWireProviderId(id: string): id is ChatWireProviderId {
-  return Object.hasOwn(CHAT_WIRE_PROVIDERS, id);
-}
-
 export interface ChatWireProviderAdapterOptions {
   id: ChatWireProviderId;
   fetcher: Fetcher;

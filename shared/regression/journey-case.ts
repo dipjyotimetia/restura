@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { sha256Hex } from '../protocol/crypto-utils';
 
 export const JOURNEY_SOURCE_KINDS = ['http', 'kafka', 'sse'] as const;
-export type JourneySourceKind = (typeof JOURNEY_SOURCE_KINDS)[number];
 
 const MAX_SOURCES = 8;
 const MAX_OBSERVATIONS = 1_000;

@@ -1,3 +1,4 @@
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
 import {
   buildClientSchema,
   type GraphQLSchema as GQLSchema,
@@ -5,7 +6,6 @@ import {
   type IntrospectionQuery,
   printSchema,
 } from 'graphql';
-import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { executeRequest, resolveEffectiveSettings } from '@/features/http/lib/requestExecutor';
 import {
@@ -301,16 +301,6 @@ export function getRootTypes(schema: GraphQLSchema) {
 export function getTypeFields(schema: GraphQLSchema, typeName: string) {
   const type = schema.types.find((t) => t.name === typeName);
   return type?.fields || [];
-}
-
-export function getInputTypeFields(schema: GraphQLSchema, typeName: string) {
-  const type = schema.types.find((t) => t.name === typeName);
-  return type?.inputFields || [];
-}
-
-export function getEnumValues(schema: GraphQLSchema, typeName: string) {
-  const type = schema.types.find((t) => t.name === typeName);
-  return type?.enumValues || [];
 }
 
 export function getTypeByName(schema: GraphQLSchema, name: string) {

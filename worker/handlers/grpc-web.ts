@@ -137,5 +137,3 @@ export function createGrpcWebHandler(nodeFetch?: NodeGuardedFetch) {
     });
   };
 }
-
-export const grpcWeb = createGrpcWebHandler();

@@ -1,5 +1,6 @@
 import { fromIni } from '@aws-sdk/credential-providers';
 import type * as KafkaLib from '@platformatic/kafka';
+import { createMskIamTokenProvider } from '@shared/protocol/kafka-sasl-token';
 import {
   isProtocolExternalSecret,
   isProtocolSecretHandle,
@@ -15,7 +16,6 @@ import {
 } from '../../security/secret-handle-store';
 import { awsSignInOptions } from '../../security/service-fetch';
 import { createGssapiAuthenticator, type KerberosModuleLike } from './sasl-gssapi';
-import { createMskIamTokenProvider } from './sasl-msk-iam';
 import { createClientCredentialsTokenProvider } from './sasl-oauth';
 
 /**

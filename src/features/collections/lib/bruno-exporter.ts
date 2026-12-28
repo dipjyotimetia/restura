@@ -112,20 +112,6 @@ function portableBrunoVariables(
   );
 }
 
-/**
- * Single-request convenience — exports just one HTTP request as a `.bru` text.
- */
-export async function exportBrunoRequest(request: HttpRequest): Promise<string> {
-  const lang = await loadBrunoLang();
-  const json = httpRequestToBruJson(
-    request,
-    request.name || 'request',
-    1,
-    authToBruno(request.auth, false)
-  );
-  return lang.jsonToBruV2(json);
-}
-
 /** Bruno's `.bru` has HTTP, GraphQL, gRPC and WebSocket requests — flag any other kind. */
 function nonHttpWarning(name: string, type: string, path: string): BrunoExportWarning {
   return {

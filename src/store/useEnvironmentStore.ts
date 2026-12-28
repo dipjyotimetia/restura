@@ -1,8 +1,8 @@
+import { applyDynamicVariables } from '@shared/variables/dynamic';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { saveRejectedSideRow } from '@/lib/shared/persistence/sideRows';
 import { passthroughStep } from '@/lib/shared/persistence/steps';

@@ -4,7 +4,7 @@ import type { AuthConfig } from '../types';
  * Secret-bearing fields per `AuthConfig` block — the single source of truth
  * for every redactor that strips credential material before it crosses a
  * leakage boundary. Imported by:
- *  - `src/lib/shared/collection-secret-redaction.ts` (renderer export flow)
+ *  - `shared/secrets/collection-redaction.ts` (renderer export flow)
  *  - `electron/main/security/collection-export-redactor.ts` (file-collection writes)
  *
  * When adding an auth method, add its secret fields HERE — both redactors

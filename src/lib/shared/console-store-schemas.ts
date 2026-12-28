@@ -61,18 +61,6 @@ const ConsoleTestSchema = z.object({
   error: z.string().optional(),
 });
 
-export const ConsoleFrameSchema = z.object({
-  id: z.string(),
-  timestamp: z.number(),
-  // Keep in sync with FrameProtocol in useConsoleStore.ts.
-  protocol: z.enum(['websocket', 'socketio', 'kafka', 'mqtt', 'sse', 'grpc', 'graphql']),
-  direction: z.enum(['in', 'out', 'system']),
-  connectionId: z.string().optional(),
-  label: z.string().optional(),
-  payload: z.string(),
-  bytes: z.number().optional(),
-});
-
 const ConsoleProtocolSchema = z.enum([
   'http',
   'grpc',

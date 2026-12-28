@@ -392,7 +392,7 @@ function InvokeToolForm({
           {useRaw ? (
             <div className="space-y-1.5">
               {forceRaw && <p className="sp-label">Arguments as a JSON object</p>}
-              <CodeEditorFrame gutter={false} className="min-h-[120px]">
+              <CodeEditorFrame className="min-h-[120px]">
                 <textarea
                   aria-label="Arguments (JSON)"
                   aria-invalid={rawError !== null}

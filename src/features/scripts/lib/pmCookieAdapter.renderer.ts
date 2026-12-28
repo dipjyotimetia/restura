@@ -10,9 +10,9 @@
  * supplies its own file-backed jar.
  */
 
+import type { PmCookieAdapter } from '@shared/scripts/cookie-adapter';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { cookieAdapterFor } from './cookieJarAdapter';
-import type { PmCookieAdapter } from './pmCookieAdapter';
 
 export function makeCookieAdapter(currentUrl: string | undefined): PmCookieAdapter {
   return cookieAdapterFor(

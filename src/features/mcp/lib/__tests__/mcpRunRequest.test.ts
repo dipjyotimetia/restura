@@ -7,11 +7,11 @@ vi.mock('@/lib/shared/transport', () => ({
 
 import type { McpRequest, Request } from '@/types';
 import type { McpClient } from '../mcpClient';
+import type { McpLiveCall } from '../mcpLiveCall';
 import {
   disposeMcpClientPool,
   injectMcpVariables,
   MCP_LIVE_CALL_OPTION,
-  type McpLiveCall,
   type McpRunJsonRpc,
   runMcpRequest,
 } from '../mcpRunRequest';
