@@ -41,7 +41,6 @@ import { grpcProtocol } from '../../src/features/grpc/protocol';
 import { executeRequest } from '../../src/features/http/lib/requestExecutor';
 import { httpProtocol } from '../../src/features/http/protocol';
 import { useCookieStore } from '../../src/features/http/store/useCookieStore';
-import { runLoadTest } from '../../src/features/load-testing/lib/loadTestRunner';
 import { injectMcpVariables } from '../../src/features/mcp/lib/mcpRunRequest';
 import { injectString } from '../../src/features/workflows/lib/variableHelpers';
 import { buildActiveRequestVariableResolution } from '../../src/lib/shared/activeRequestScopes';
@@ -1080,27 +1079,6 @@ describe('registry protocols', () => {
     expect(() => injectString('{{ next }}', { next: '{{ sec }}', sec: 'P' }, secretNames)).toThrow(
       /secret variable "sec"/
     );
-  });
-});
-
-describe('load test', () => {
-  it('sends nothing through a value and still sends a direct token', async () => {
-    useEnvironment([plainRow, alias]);
-    const signal = new AbortController().signal;
-    await runLoadTest(
-      request({ url: '{{next}}' }),
-      { iterations: 1, concurrency: 1 },
-      () => {},
-      signal
-    );
-    expect(proxied).not.toHaveBeenCalled();
-    await runLoadTest(
-      request({ headers: [header('{{sec}}')] }),
-      { iterations: 1, concurrency: 1 },
-      () => {},
-      signal
-    );
-    expect(proxied.mock.calls[0]?.[0].headers['X-Key']).toBe('PLAINTEXT');
   });
 });
 

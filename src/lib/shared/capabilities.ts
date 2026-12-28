@@ -21,7 +21,6 @@ import { AI_LAB_CAPABILITIES } from './capabilities/ai-lab';
 import { GRPC_CAPABILITIES } from './capabilities/grpc';
 import { HTTP_CAPABILITIES } from './capabilities/http';
 import { KAFKA_CAPABILITIES } from './capabilities/kafka';
-import { LOAD_TESTING_CAPABILITIES } from './capabilities/load-testing';
 import { MCP_CAPABILITIES } from './capabilities/mcp';
 import { MQTT_CAPABILITIES } from './capabilities/mqtt';
 import { PLATFORM_CAPABILITIES } from './capabilities/platform';
@@ -36,7 +35,6 @@ export type { CapabilityRow } from './capabilities/types';
 
 const ALL_CAPABILITIES = {
   ...HTTP_CAPABILITIES,
-  ...LOAD_TESTING_CAPABILITIES,
   ...WEBSOCKET_CAPABILITIES,
   ...SSE_CAPABILITIES,
   ...MCP_CAPABILITIES,

@@ -15,7 +15,7 @@ export const capabilities: Capability[] = data.rows;
 /** How the capability matrix page groups areas. Every area in the data must
  * appear in exactly one group (docs-site/tests/capabilities.test.ts). */
 export const capabilityGroups = [
-  { id: 'http', label: 'HTTP and load testing', areas: ['http', 'loadTesting'] },
+  { id: 'http', label: 'HTTP', areas: ['http'] },
   { id: 'graphql', label: 'GraphQL', areas: ['graphql'] },
   { id: 'grpc', label: 'gRPC', areas: ['grpc'] },
   { id: 'websocket', label: 'WebSocket', areas: ['websocket'] },
@@ -28,7 +28,7 @@ export const capabilityGroups = [
   {
     id: 'workspace',
     label: 'Collections, workflows and capture',
-    areas: ['collections', 'workflows', 'mock', 'capture'],
+    areas: ['collections', 'workflows', 'capture'],
   },
   {
     id: 'storage',

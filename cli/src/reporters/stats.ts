@@ -1,4 +1,4 @@
-import { computeLoadStats } from '@shared/load/stats';
+import { computeLatencyStats } from '@shared/latencyStats';
 import { stripControl } from '@shared/protocol/mcp-conformance-text';
 import type { Reporter, RunResult } from './types.js';
 
@@ -26,10 +26,10 @@ function sentRequests(result: RunResult): RunResult['requests'] {
  * Format a latency/throughput summary from a completed run. Pure (no I/O) so it
  * can be unit-tested; the reporter just prints it.
  */
-export function formatLoadStatsReport(result: RunResult): string {
+export function formatLatencyStatsReport(result: RunResult): string {
   const sent = sentRequests(result);
   const durations = sent.map((r) => r.durationMs);
-  const stats = computeLoadStats(durations, result.durationMs, errorCount(sent));
+  const stats = computeLatencyStats(durations, result.durationMs, errorCount(sent));
   const row = (k: string, v: string) => `  ${k.padEnd(8)} ${v}`;
   const lines = [
     '',
@@ -51,6 +51,6 @@ export function formatLoadStatsReport(result: RunResult): string {
 /** Prints latency percentiles + throughput at the end of a run. */
 export class StatsReporter implements Reporter {
   onEnd(result: RunResult): void {
-    console.log(formatLoadStatsReport(result));
+    console.log(formatLatencyStatsReport(result));
   }
 }

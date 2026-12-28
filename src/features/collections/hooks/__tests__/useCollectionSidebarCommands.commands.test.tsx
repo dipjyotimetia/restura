@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
-import { useHistoryStore } from '@/store/useHistoryStore';
-import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
 import type { Collection, HttpRequest } from '@/types';
@@ -22,7 +20,6 @@ const m = vi.hoisted(() => ({
   getCollectionExportWarnings: vi.fn(() => [] as string[]),
   exportToInsomnia: vi.fn(() => ({ insomnia: true })),
   exportToOpenCollection: vi.fn(() => 'yaml'),
-  loadContractSpec: vi.fn(),
   countSecrets: vi.fn(() => 0),
   downloadBlob: vi.fn(),
   getElectronAPI: vi.fn(() => null as unknown),
@@ -55,7 +52,6 @@ vi.mock('@/features/collections/lib/exporters', () => ({
   exportToOpenCollection: m.exportToOpenCollection,
   getCollectionExportWarnings: m.getCollectionExportWarnings,
 }));
-vi.mock('@/features/contracts/lib/specLoader', () => ({ loadContractSpec: m.loadContractSpec }));
 vi.mock('@/lib/shared/collection-secret-redaction', () => ({
   countCollectionInlineSecrets: m.countSecrets,
 }));
@@ -132,7 +128,6 @@ describe('useCollectionSidebarCommands', () => {
     useCollectionStore.setState({ collections: [] });
     useRequestStore.setState({ tabs: [], activeTabId: null });
     useWorkflowStore.setState({ workflows: [] });
-    useMockStore.setState({ status: { running: false }, routes: [] });
     useFileCollectionStore.setState({ fileCollections: {} });
   });
 
@@ -588,159 +583,6 @@ describe('useCollectionSidebarCommands', () => {
       const { result } = setup();
       act(() => result.current.handleDuplicateCollection('c1'));
       await vi.waitFor(() => expect(m.toast.error).toHaveBeenCalledWith('dup-failed'));
-    });
-  });
-
-  describe('mock server toggle', () => {
-    const mockApi = (overrides: Record<string, unknown> = {}) => ({
-      mock: {
-        start: vi.fn().mockResolvedValue({
-          ok: true,
-          status: { running: true, collectionId: 'c1', baseUrl: 'http://m', routeCount: 1 },
-        }),
-        stop: vi.fn().mockResolvedValue({ ok: true, status: { running: false } }),
-        ...overrides,
-      },
-    });
-    const withHistory = () =>
-      useHistoryStore.setState({
-        history: [
-          {
-            id: 'h1',
-            request,
-            response: { status: 200, statusText: 'OK', headers: {}, body: '{}', time: 1, size: 2 },
-            timestamp: 1,
-          },
-        ] as never,
-      });
-
-    afterEach(() => useHistoryStore.setState({ history: [] }));
-
-    it('refuses on web', async () => {
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.error).toHaveBeenCalledWith('The mock server needs the desktop app');
-    });
-
-    it('stops a running server for this collection', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      useMockStore.setState({ status: { running: true, collectionId: 'c1' } });
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(api.mock.stop).toHaveBeenCalled();
-      expect(m.toast.success).toHaveBeenCalledWith('Mock server stopped');
-      expect(useMockStore.getState().routes).toEqual([]);
-    });
-
-    it('reports a stop failure', async () => {
-      const api = mockApi({ stop: vi.fn().mockResolvedValue({ ok: false, error: 'busy' }) });
-      m.getElectronAPI.mockReturnValue(api);
-      useMockStore.setState({ status: { running: true, collectionId: 'c1' } });
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.error).toHaveBeenCalledWith('Failed to stop mock server: busy');
-    });
-
-    it('returns quietly when the collection is gone', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('ghost'));
-      expect(api.mock.start).not.toHaveBeenCalled();
-      expect(m.toast.warning).not.toHaveBeenCalled();
-    });
-
-    it('warns when there is nothing to mock', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      useCollectionStore.setState({ collections: [col({ items: [] })] });
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.warning).toHaveBeenCalledWith(
-        'No HTTP requests or OpenAPI spec to mock in this collection'
-      );
-      expect(api.mock.start).not.toHaveBeenCalled();
-    });
-
-    it('starts from history routes and describes the route count', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      withHistory();
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(api.mock.start).toHaveBeenCalledWith(
-        expect.objectContaining({ collectionId: 'c1', routes: expect.any(Array) })
-      );
-      expect(m.toast.success).toHaveBeenCalledWith(
-        'Mock server running at http://m',
-        expect.objectContaining({
-          description: '1 recorded, 2 without a recorded response, answering with a placeholder',
-        })
-      );
-    });
-
-    it('says how many routes have no recorded response', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.success).toHaveBeenCalledWith(
-        'Mock server running at http://m',
-        expect.objectContaining({
-          description: '3 without a recorded response, answering with a placeholder',
-        })
-      );
-      expect(useMockStore.getState().routes.map((route) => route.stub)).toEqual([true, true, true]);
-      // Only the renderer needs to know.
-      expect(api.mock.start.mock.calls[0]?.[0].routes[0]).not.toHaveProperty('stub');
-    });
-
-    it('reports a start failure', async () => {
-      const api = mockApi({ start: vi.fn().mockResolvedValue({ ok: false, error: 'EADDRINUSE' }) });
-      m.getElectronAPI.mockReturnValue(api);
-      withHistory();
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.error).toHaveBeenCalledWith('Failed to start mock server: EADDRINUSE');
-    });
-
-    it('merges spec routes and reports the history/spec split', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      useCollectionStore.setState({
-        collections: [col({ items: [], contractSpec: { source: 'inline' } as never })],
-      });
-      m.loadContractSpec.mockResolvedValue({
-        ok: true,
-        spec: {
-          openapi: '3.0.0',
-          info: { title: 't', version: '1' },
-          paths: { '/pets': { get: { responses: { '200': { description: 'ok' } } } } },
-        },
-      });
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.success).toHaveBeenCalledWith(
-        'Mock server running at http://m',
-        expect.objectContaining({ description: '1 from the spec' })
-      );
-    });
-
-    it('warns when the attached spec fails to load but continues with history', async () => {
-      const api = mockApi();
-      m.getElectronAPI.mockReturnValue(api);
-      useCollectionStore.setState({
-        collections: [col({ contractSpec: { source: 'inline' } as never })],
-      });
-      m.loadContractSpec.mockResolvedValue({ ok: false, error: 'bad yaml' });
-      withHistory();
-      const { result } = setup();
-      await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.warning).toHaveBeenCalledWith(
-        'Attached OpenAPI spec failed to load: bad yaml'
-      );
-      expect(api.mock.start).toHaveBeenCalled();
     });
   });
 

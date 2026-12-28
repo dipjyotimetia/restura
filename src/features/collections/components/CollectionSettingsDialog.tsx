@@ -83,7 +83,7 @@ const TAB_HELP: Record<SettingsTarget['scope'], Partial<Record<SettingsTab, stri
     scripts:
       'They run for every request in a collection run, before the scripts of its folder and the request itself.',
     contract:
-      'Each response is checked against the OpenAPI spec, with the result on its Contract tab and in collection runs. The mock server also uses the spec for its routes.',
+      'Each response is checked against the OpenAPI spec, with the result on its Contract tab and in collection runs.',
   },
   folder: {
     auth: 'Used by requests in this folder that have no auth of their own, in place of the collection auth. The nearest folder wins.',

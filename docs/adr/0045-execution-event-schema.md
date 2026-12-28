@@ -2,6 +2,8 @@
 
 **Status:** Proposed, 2026-12-04. Phase 1 (F1, RS-08) of the V2 improvement plan. Builds on the agent-lab trace model ([ADR 0037](0037-agent-lab-suites-runtime-telemetry.md)); policy events are shaped by [ADR 0046](0046-policy-decision-layer.md). Terms (Execution, Step, Execution event, Outcome, Actor) are defined in `CONTEXT.md`.
 
+**Amended 2026-12-28:** load testing was removed from the app, so the load runner and the `load` execution kind below no longer apply.
+
 ## Context
 
 Every kind of Execution reports what happened in its own shape:

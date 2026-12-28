@@ -138,7 +138,6 @@ export default defineConfig({
         'src/features/http/hooks/useHttpRequest.ts',
         'src/features/http/hooks/useHttpRequestPage.ts',
         'src/features/collections/hooks/useCollectionRun.ts',
-        'src/features/load-testing/hooks/useLoadTest.ts',
         'src/features/registry/useRequestRunner.ts',
         'src/features/kafka/components/useInspectorFetch.ts',
         'src/store/useFileCollectionStore.ts',

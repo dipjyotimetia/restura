@@ -9,7 +9,7 @@
   - The permission request/check handlers default-deny. Only `clipboard-sanitized-write` is allowed. A new permission needs an ADR update.
 - **Preload.** One `contextBridge.exposeInMainWorld` of the typed API. Every method is bound to a fixed `IPC.*` constant through the `invoke`/`send` factories (`preload/invoke.ts`), so the renderer never chooses a channel and there is no generic invoke.
   - Listeners go through `channelEventBridge(prefix)` with prefixes registered in `CHANNEL_PREFIXES`.
-- **Local listeners.** Every server main opens (capture bridge, mock server, MCP OAuth loopback, any future MCP HTTP transport) must:
+- **Local listeners.** Every server main opens (capture bridge, MCP OAuth loopback, any future MCP HTTP transport) must:
   - bind `127.0.0.1`, never `0.0.0.0`;
   - check a loopback `Host` header (anti-rebind);
   - require an unguessable per-start token (`randomBytes(32)`, constant-time compare, empty token always fails) returned only over trusted IPC, never HTTP;

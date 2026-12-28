@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeLoadStats, percentile } from '../loadStats';
+import { computeLatencyStats, percentile } from './latencyStats';
 
 describe('percentile', () => {
   it('returns 0 for empty input', () => {
@@ -20,14 +20,14 @@ describe('percentile', () => {
   });
 });
 
-describe('computeLoadStats', () => {
+describe('computeLatencyStats', () => {
   it('handles empty samples', () => {
-    const s = computeLoadStats([], 1000, 0);
+    const s = computeLatencyStats([], 1000, 0);
     expect(s).toMatchObject({ count: 0, rps: 0, p95: 0 });
   });
 
   it('computes min/max/mean and rps', () => {
-    const s = computeLoadStats([10, 20, 30, 40], 2000, 1);
+    const s = computeLatencyStats([10, 20, 30, 40], 2000, 1);
     expect(s.count).toBe(4);
     expect(s.errors).toBe(1);
     expect(s.min).toBe(10);

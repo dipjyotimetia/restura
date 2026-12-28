@@ -10,7 +10,7 @@ description: Trace collection identity, portability, workflows, tests, sync, and
 - [How to think about collections](#how-to-think-about-collections)
 - [How a request becomes a verdict](#how-a-request-becomes-a-verdict)
 - [Import and export are translations](#import-and-export-are-translations)
-- [Designing, mocking and measuring APIs](#designing-mocking-and-measuring-apis)
+- [Checking APIs against a contract](#checking-apis-against-a-contract)
 - [Choose a persistence and sharing model](#choose-a-persistence-and-sharing-model)
 - [Chrome and VS Code](#chrome-and-vs-code)
 - [Three practical labs](#three-practical-labs)
@@ -79,16 +79,14 @@ OpenCollection is a portable file format, not a byte-for-byte copy of IndexedDB 
 
 Sources: `shared/collections/postman/`, `shared/opencollection/`, `src/components/shared/ImportDialog.tsx`, `cli/src/runner/postmanImport.ts`; tests: `shared/collections/postman/complex-fixtures.test.ts`, `cli/src/runner/__tests__/postmanLoad.test.ts`, `src/components/shared/__tests__/ImportDialog.postman-v3.test.tsx`.
 
-## Designing, mocking and measuring APIs
+## Checking APIs against a contract
 
 | Tool | The question it answers | What it cannot prove |
 | --- | --- | --- |
 | Attached OpenAPI contract check | Does a particular observed HTTP exchange match a located operation and the supported response checks? | Whole-spec compatibility, actual consumer impact, or provider/broker verification. Source loaders differ by runtime; check the matrix for file, inline and URL behavior. |
-| Local Desktop mock | Can a developer exercise a route/configured response without a real dependency? | That a staging deployment responded correctly or that fixture fidelity matches the dependency. |
 | Collection/Workflow execution | Do the selected operations and assertions succeed under this runtime and environment? | Capacity at scale, coverage of skipped or unconfigured operations. |
-| Load tool | What behavior do configured traffic and the observed runtime produce? | SLO compliance independently of runner saturation, protocol limits or rate controls; unlike a distributed load engine, the UI is not a fleet scheduler. |
 
-Contract chain: `shared/contracts/spec.ts` reads bounded supported spec forms, `operationMatcher.ts` locates a method/path instead of indiscriminately using a schema, and `check.ts`/validator evaluate the exchange. Renderer source loading is in `src/features/contracts/lib/specLoader.ts`; CLI orchestration is in `cli/src/runner/contract.ts`. Desktop mocks begin in `electron/main/handlers/mock-server-handler.ts`; `src/store/useLoadTestStore.ts` and `src/features/load-testing/` are the load entry points. Benchmark a loopback test and watch driver saturation before attributing all latency to the service. Use the documented browser/Desktop limits and do not direct load at unapproved systems.
+Contract chain: `shared/contracts/spec.ts` reads bounded supported spec forms, `operationMatcher.ts` locates a method/path instead of indiscriminately using a schema, and `check.ts`/validator evaluate the exchange. Renderer source loading is in `src/features/contracts/lib/specLoader.ts`; CLI orchestration is in `cli/src/runner/contract.ts`.
 
 ## Choose a persistence and sharing model
 

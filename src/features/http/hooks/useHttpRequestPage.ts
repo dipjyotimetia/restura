@@ -242,7 +242,7 @@ export function useHttpRequestPage() {
   }, []);
 
   // The interactive Send delegates to the shared `executeRequest` — the same
-  // pipeline the collection runner / workflows / load-testing use. This is
+  // pipeline the collection runner / workflows use. This is
   // deliberate convergence: the page used to build its own spec (and on web,
   // send direct browser axios), which silently dropped sign-at-wire auth,
   // form-data/binary bodies, the cookie jar, OAuth2 refresh, redirect policy,

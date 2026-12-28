@@ -8,7 +8,7 @@ import { PullFromBucketButton } from '@/features/sync/BucketSyncMenu';
 import { S3SyncDialogHost } from '@/features/sync/S3SyncDialogHost';
 import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { cn } from '@/lib/shared/utils';
-import type { Collection, MockServerStatus } from '@/types';
+import type { Collection } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
 import { addSampleCollection } from '../lib/addSampleCollection';
 import { makeTabStop, setRovingRow } from '../lib/rovingRow';
@@ -41,7 +41,6 @@ interface SidebarCollectionsPanelProps {
   hasDraggedItem: () => boolean;
   isElectron: boolean;
   isFileCollection: (collectionId: string) => boolean;
-  mockStatus: MockServerStatus;
   renamingCollectionId: string | null;
   collectionRenameValue: string;
   collectionRenameRef: RefObject<HTMLInputElement | null>;
@@ -69,7 +68,6 @@ interface SidebarCollectionsPanelProps {
   onStartCollectionRename: (collectionId: string, name: string) => void;
   onSyncCollection: (collectionId: string) => void;
   onToggleCollectionCollapse: (collectionId: string) => void;
-  onToggleMock: (collectionId: string) => void;
   onNewCollection: () => void;
   /** Opens the Import dialog (Postman, Insomnia, OpenCollection, …). */
   onOpenImport?: (() => void) | undefined;
@@ -87,7 +85,6 @@ export function SidebarCollectionsPanel({
   hasDraggedItem,
   isElectron,
   isFileCollection,
-  mockStatus,
   renamingCollectionId,
   collectionRenameValue,
   collectionRenameRef,
@@ -115,7 +112,6 @@ export function SidebarCollectionsPanel({
   onStartCollectionRename,
   onSyncCollection,
   onToggleCollectionCollapse,
-  onToggleMock,
   onNewCollection,
   onOpenImport,
   onCancelCollectionRename,
@@ -304,9 +300,6 @@ export function SidebarCollectionsPanel({
                       collection={collection}
                       isElectron={isElectron}
                       isFileCollection={isFileCollection(collection.id)}
-                      isMockRunning={
-                        mockStatus.running && mockStatus.collectionId === collection.id
-                      }
                       onAddFolder={onAddFolder}
                       onAddRequest={onAddRequest}
                       onDelete={onDeleteCollection}
@@ -320,7 +313,6 @@ export function SidebarCollectionsPanel({
                       onSaveToFiles={onSaveToFiles}
                       onStartRename={onStartCollectionRename}
                       onSync={onSyncCollection}
-                      onToggleMock={onToggleMock}
                     />
                   </div>
                   <FolderNotices collectionId={collection.id} onGit={() => onGit(collection)} />

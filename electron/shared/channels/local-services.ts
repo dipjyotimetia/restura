@@ -1,13 +1,8 @@
-// IPC channels: Local mock server, browser-capture bridge and the MCP control
+// IPC channels: Browser-capture bridge and the MCP control
 // server (Restura-as-an-MCP-server, ADR 0041).
 // Composed into IPC / EVENT / EVENT_PREFIX by ../channels.ts.
 
 export const LOCAL_SERVICES_IPC = {
-  mock: {
-    start: 'mock:start',
-    stop: 'mock:stop',
-    status: 'mock:status',
-  },
   captureBridge: {
     start: 'capture-bridge:start',
     stop: 'capture-bridge:stop',

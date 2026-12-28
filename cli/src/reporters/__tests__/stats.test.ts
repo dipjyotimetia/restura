@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoadedRequest } from '../../runner/collectionLoader';
-import { formatLoadStatsReport } from '../stats';
+import { formatLatencyStatsReport } from '../stats';
 import type { RequestRunResult, RunResult } from '../types';
 
 const fakeReq = (): LoadedRequest => ({
@@ -39,9 +39,9 @@ function result(durations: number[], statuses: number[]): RunResult {
   };
 }
 
-describe('formatLoadStatsReport', () => {
+describe('formatLatencyStatsReport', () => {
   it('reports percentiles and request count', () => {
-    const out = formatLoadStatsReport(result([10, 20, 30, 40], [200, 200, 200, 200]));
+    const out = formatLatencyStatsReport(result([10, 20, 30, 40], [200, 200, 200, 200]));
     expect(out).toContain('Load stats — My');
     expect(out).toContain('requests 4');
     expect(out).toContain('p95');
@@ -49,7 +49,7 @@ describe('formatLoadStatsReport', () => {
   });
 
   it('counts 4xx/5xx and transport errors as errors', () => {
-    const out = formatLoadStatsReport(result([10, 20, 30], [200, 404, 0]));
+    const out = formatLatencyStatsReport(result([10, 20, 30], [200, 404, 0]));
     expect(out).toContain('errors   2');
   });
 
@@ -77,7 +77,7 @@ describe('formatLoadStatsReport', () => {
       ],
       summary: { total: 2, passed: 1, failed: 1, errored: 0 },
     };
-    const out = formatLoadStatsReport(grpcResult);
+    const out = formatLatencyStatsReport(grpcResult);
     expect(out).toContain('errors   1'); // only the code-14 one
   });
 
@@ -85,7 +85,7 @@ describe('formatLoadStatsReport', () => {
     const base = result([10, 20, 0, 0], [200, 200, 0, 0]);
     base.requests[2] = { ...base.requests[2]!, skipped: true };
     base.requests[3] = { ...base.requests[3]!, passed: false, notSent: true, errorMessage: 'x' };
-    const out = formatLoadStatsReport(base);
+    const out = formatLatencyStatsReport(base);
     expect(out).toContain('requests 2');
     expect(out).toContain('errors   0');
     expect(out).toContain('min      10.0 ms');

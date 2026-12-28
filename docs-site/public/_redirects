@@ -4,3 +4,8 @@
 # Release notes are published on GitHub Releases, not mirrored in the docs.
 /overview/release-notes https://github.com/dipjyotimetia/restura/releases 301
 /overview/release-notes/ https://github.com/dipjyotimetia/restura/releases 301
+# Load testing and the mock server were removed from the app.
+/guides/load-testing /guides/collections/ 301
+/guides/load-testing/ /guides/collections/ 301
+/guides/mock-server /guides/collections/ 301
+/guides/mock-server/ /guides/collections/ 301

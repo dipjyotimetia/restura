@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HttpRequest } from '@/types';
 import { importOpenAPICollection } from '../importers';
-import { generateExampleFromSchema } from '../importers/openapi';
+import { generateExampleFromSchema } from '../importers/openapiExamples';
 import type { ImportWarning } from '../importers/types';
 import { validateImportedCollection } from '../importers/validateImported';
 

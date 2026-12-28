@@ -17,7 +17,6 @@ import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/stor
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
-import { useMockStore } from '@/store/useMockStore';
 import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
 import type { CollectionItem } from '@/types';
 import { useCollectionSidebarCommands } from '../hooks/useCollectionSidebarCommands';
@@ -143,7 +142,6 @@ function Sidebar({ offerSample = true, onItemOpened, onOpenImport }: SidebarProp
   const commands = useCollectionSidebarCommands();
   // Desktop File > Export Collection… (CmdOrCtrl+E) runs the same export flow.
   useElectronMenuExport(commands.handleExportCollection);
-  const mockStatus = useMockStore((state) => state.status);
   const [searchQuery, setSearchQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useUrlChoice('method', HISTORY_FILTERS, 'all');
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
@@ -518,7 +516,6 @@ function Sidebar({ offerSample = true, onItemOpened, onOpenImport }: SidebarProp
             hasDraggedItem={() => dragItemRef.current !== null}
             isElectron={isElectronEnvironment()}
             isFileCollection={(collectionId) => fileCollectionIds.includes(collectionId)}
-            mockStatus={mockStatus}
             renamingCollectionId={commands.renamingCollectionId}
             collectionRenameValue={commands.collectionRenameValue}
             collectionRenameRef={commands.collectionRenameRef}
@@ -553,7 +550,6 @@ function Sidebar({ offerSample = true, onItemOpened, onOpenImport }: SidebarProp
             onStartCollectionRename={commands.startCollectionRename}
             onSyncCollection={commands.handleSyncCollection}
             onToggleCollectionCollapse={toggleCollapse}
-            onToggleMock={commands.handleToggleMock}
             onNewCollection={commands.handleNewCollection}
             onOpenImport={onOpenImport}
             onCancelCollectionRename={() => commands.setRenamingCollectionId(null)}

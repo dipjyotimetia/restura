@@ -62,14 +62,6 @@ Arazzo 1.0 / 1.1 workflows import, validate, run and export ([#1512](https://git
 
 `restura-cli` runs OpenCollection collections in CI with JUnit, HTML, and JSON reporters.
 
-### Load testing
-
-Collection-based load runner with configurable concurrency and duration.
-
-### Mock server
-
-Local mock server for stubbing responses without a real upstream (desktop).
-
 ### AI
 
 Chat panel with OpenAI, Anthropic, or OpenRouter. Sees the current request and response as context. Secrets and environment values are redacted before reaching the model; the request URL has userinfo, fragment, query values and secret-looking path segments masked, but the hostname and other path segments are still sent ([#977](https://github.com/dipjyotimetia/restura/issues/977)); response bodies and tool outputs are fenced as untrusted data. BYO API key, stored in OS keychain.
@@ -80,7 +72,7 @@ Restura as an MCP server (desktop) — Claude Code, Codex, Claude Desktop and ot
 
 ### Contract specs
 
-Attach an OpenAPI spec to a collection and generate mock-server routes from it. The same spec validates HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). The CLI reads inline and file specs only: it does not yet fetch URL-sourced specs or honour folder-level spec overrides.
+Attach an OpenAPI spec to a collection to validate HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). The CLI reads inline and file specs only: it does not yet fetch URL-sourced specs or honour folder-level spec overrides.
 
 ### Platforms
 

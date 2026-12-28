@@ -1,4 +1,4 @@
-// Capability rows: Collections, workflows, the local mock server and browser capture.
+// Capability rows: Collections, workflows and browser capture.
 // Order is significant: it is the row order of docs/CAPABILITY_MATRIX.md.
 import type { CapabilityRow } from './types';
 
@@ -93,12 +93,6 @@ export const WORKSPACE_CAPABILITIES = {
     desktop: true,
     notes:
       'Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply); Broker logins (Kafka SASL PLAIN / SCRAM, OAUTHBEARER with a static token, AWS MSK IAM with a named AWS profile read in main, or a client certificate only; MQTT user name and password; CA, client certificate and key files for kafka-secure / mqtts servers) keep the password, token and key passphrase in the main-process secret store and send only handles bound to the run connection. The CLI (restura workflow run) does the same with its own clients behind the broker guard (--allow-localhost / --allow-private-ips): --broker-auth reads passwords and tokens from environment variables, aws-msk-iam signs with the AWS default credential chain, --broker-tls names CA / certificate / key files read at dial time. On both, every Kafka broker connection, advertised brokers included, is checked at dial time. Web and self-host have no broker transport and fail these steps with an explicit error',
-  },
-  'mock.localServer': {
-    label: 'Local mock server',
-    web: false,
-    desktop: true,
-    notes: 'Binds a localhost HTTP listener; no browser TCP',
   },
   'capture.desktopBridge': {
     label: 'Browser capture desktop bridge',

@@ -92,23 +92,6 @@ test('Cancel ends a running script at once and nothing is sent', async ({ app: p
     .toEqual(['/echo?after=ok']);
 });
 
-test('Stop ends the scripts of a load test', async ({ app: page, servers }) => {
-  await openWithScript(page, `${servers.http.url}/echo?load=1`, ENDLESS);
-  await page.getByRole('button', { name: 'Open command palette' }).first().click();
-  await page.getByRole('combobox', { name: /Search requests/ }).fill('load test');
-  await page.getByText('Run load test on current request').click();
-  const dialog = page.getByRole('dialog', { name: 'Load test' });
-  await dialog.getByLabel('Total requests').fill('200');
-  await dialog.getByLabel('Concurrency', { exact: true }).fill('20');
-  await dialog.getByRole('button', { name: 'Run load test' }).click();
-  await dialog.getByRole('button', { name: 'Stop' }).click();
-  await expect(dialog.getByRole('button', { name: 'Run load test' })).toBeVisible({
-    timeout: 2_000,
-  });
-  await page.keyboard.press('Escape');
-  expect(servers.http.requests().filter((r) => r.path === '/echo?load=1')).toEqual([]);
-});
-
 test('Stop ends the script of a collection run', async ({ app: page, servers }) => {
   const name = 'Endless script spec';
   const collection = {

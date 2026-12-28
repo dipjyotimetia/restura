@@ -23,7 +23,6 @@ interface CollectionMenuProps {
   collection: Collection;
   isElectron: boolean;
   isFileCollection: boolean;
-  isMockRunning: boolean;
   onAddFolder: (collectionId: string) => void;
   onAddRequest: (collectionId: string) => void;
   onDelete: (collectionId: string) => void;
@@ -37,7 +36,6 @@ interface CollectionMenuProps {
   onSaveToFiles: (collectionId: string) => void;
   onStartRename: (collectionId: string, name: string) => void;
   onSync: (collectionId: string) => void;
-  onToggleMock: (collectionId: string) => void;
 }
 
 export function CollectionMenu({
@@ -46,7 +44,6 @@ export function CollectionMenu({
   collection,
   isElectron,
   isFileCollection,
-  isMockRunning,
   onAddFolder,
   onAddRequest,
   onDelete,
@@ -60,7 +57,6 @@ export function CollectionMenu({
   onSaveToFiles,
   onStartRename,
   onSync,
-  onToggleMock,
 }: CollectionMenuProps) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -113,33 +109,24 @@ export function CollectionMenu({
         </DropdownMenuSub>
         <ShareCollectionMenuItem collectionId={collection.id} />
         <BucketSyncMenuItem collectionId={collection.id} isFileCollection={isFileCollection} />
-        {isElectron && (
-          <>
-            <DropdownMenuItem onClick={() => onToggleMock(collection.id)} className="text-xs">
-              {isMockRunning ? 'Stop mock server' : 'Start mock server'}
-            </DropdownMenuItem>
-            {isFileCollection ? (
-              <>
-                <DropdownMenuItem onClick={() => onGit(collection)} className="text-xs">
-                  Git…
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onOpenInExplorer(collection.id)}
-                  className="text-xs"
-                >
-                  {revealInFileManagerLabel()}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
-                  Sync to disk
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
-                Save as files
+        {isElectron &&
+          (isFileCollection ? (
+            <>
+              <DropdownMenuItem onClick={() => onGit(collection)} className="text-xs">
+                Git…
               </DropdownMenuItem>
-            )}
-          </>
-        )}
+              <DropdownMenuItem onClick={() => onOpenInExplorer(collection.id)} className="text-xs">
+                {revealInFileManagerLabel()}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
+                Sync to disk
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
+              Save as files
+            </DropdownMenuItem>
+          ))}
         <DropdownMenuItem onClick={() => onOpenSettings(collection)} className="text-xs">
           Collection settings
         </DropdownMenuItem>

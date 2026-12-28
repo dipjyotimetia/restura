@@ -62,7 +62,7 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
    - `.strict()` schemas wherever an extra field could act as an approval flag.
    - Validation errors log issue paths, never the rejected payload.
    - Channels live in an area module under `electron/shared/channels/`, bound to constants; there are no raw-literal channels. A new method needs the schema + handler, a preload domain module and a type under `electron/types/api/`.
-   - Hand-rolled guards (`assertTrustedSender` + `safeParse` written by hand, as in git, mock-server and deepLink) regress easily. Check them line by line.
+   - Hand-rolled guards (`assertTrustedSender` + `safeParse` written by hand, as in git and deepLink) regress easily. Check them line by line.
 6. **Secret handles never reach the renderer (ADR-0007).** For `SecretRef { kind: 'handle' }`, the plaintext lives in `electron/main/security/secret-handle-store.ts` and resolves only at wire time in main.
    - No IPC may resolve a handle for the renderer, and `resolveSecretHandle` must never be exposed through preload.
    - `internal:` records (MCP OAuth tokens) must never resolve and must not be writable via `secret:store`.
@@ -119,7 +119,7 @@ Each entry says when it was last checked against the code. When a fix lands, del
 - `/api/proxy` passes no route-specific `maxBytes` and relies on `parseJsonBody`'s 64 MB default (`worker/shared/validate-body.ts`); `/api/mcp` has no hono `bodyLimit` (its streaming `maxBytes` is 1 MB). Checked 2026-12-08.
 - The cookie jar has no size or count cap (`useCookieStore.ts` `addCookie`, `cookieJar.ts` `applySetCookies`). Checked 2026-12-08.
 - In the OAuth2 editor, the fetched access and refresh tokens are stored inline (`OAuth2AuthEditor.tsx`), not as handles. The token fetches themselves go through the SSRF-guarded transport (`oauth2-transport.ts`). Checked 2026-12-08.
-- The mock-server (`mock:start/stop/status`) and `deepLink:fetchImport` IPC handlers aren't rate-limited (`mock-server-handler.ts`, `deep-link-import-handler.ts`). Checked 2026-12-08.
+- The `deepLink:fetchImport` IPC handler isn't rate-limited (`deep-link-import-handler.ts`). Checked 2026-12-08.
 
 ## General vulnerability pass
 

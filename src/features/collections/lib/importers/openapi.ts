@@ -30,8 +30,6 @@ import { ServerVariables } from './openapiServers';
 import { dereferenceOpenAPI } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
 
-export { generateExampleFromSchema };
-
 export interface OpenAPIImportOptions {
   /**
    * The URL the spec was fetched from, when imported from a URL. A relative

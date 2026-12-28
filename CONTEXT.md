@@ -42,12 +42,8 @@ _Avoid_: Batch, runner
 An authored flow (sequencing, branching, loops, typed data) that belongs to a Collection and calls its Requests.
 _Avoid_: Pipeline, chain
 
-**Load test**:
-Repeating a single HTTP Request at a set iteration count and concurrency to measure performance, not correctness.
-_Avoid_: Stress test, benchmark
-
 **Execution**:
-Any one thing Restura carries out and reports on as a whole: a single send, a Collection run, a Workflow run, an Agent run, an Eval run or a Load test. Each is one trace of Execution events (ADR 0045).
+Any one thing Restura carries out and reports on as a whole: a single send, a Collection run, a Workflow run, an Agent run or an Eval run. Each is one trace of Execution events (ADR 0045).
 _Avoid_: Run (unqualified), job
 
 **Step**:
@@ -174,11 +170,7 @@ _Avoid_: Tournament, battle
 A bounded, tool-using model loop executed against a versioned Agent suite, graded on its task and trace.
 _Avoid_: Agent eval, agent session
 
-### Mocks and contracts
-
-**Mock server**:
-A Desktop-only local server that replays responses recorded in History, or routes generated from a Collection's Contract, in place of a real upstream.
-_Avoid_: Stub, fake API
+### Contracts
 
 **Contract**:
 An OpenAPI or Swagger spec attached to a Collection or folder that describes what its Requests should send and receive.

@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-02-25
 
+**Amended 2026-12-28:** the mock server was removed; it stays below only as an example from the time of the decision.
+
 ## Context
 
 One React renderer ships to web, desktop, and self-hosted. Many capabilities exist only on desktop (Kafka, MQTT, mTLS, SOCKS/PAC, OS keychain, mock server, pre-flight DNS guard) because the browser sandbox can't do raw TCP, custom CAs, or subprocesses. If "what works where" lives in scattered `isElectron()` checks and prose docs, the UI, the docs, and reality drift apart — users hit a disabled field with no explanation, or the docs claim a feature the platform doesn't have.

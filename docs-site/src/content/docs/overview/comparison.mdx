@@ -5,7 +5,7 @@ description: How Restura compares with Postman, Hoppscotch, Bruno, Insomnia, Thu
 
 import { Aside, Badge, CardGrid, Card } from '@astrojs/starlight/components';
 
-Restura won't be the right API client for everyone. If your team needs shared real-time workspaces or hosted mocks, another tool will serve you better today. This page compares the free tiers feature by feature and says when to pick each one.
+Restura won't be the right API client for everyone. If your team needs shared real-time workspaces or mocks, another tool will serve you better today. This page compares the free tiers feature by feature and says when to pick each one.
 
 ## At a glance
 
@@ -38,7 +38,7 @@ Legend: ✅ supported · ⚠️ partial / paid / behind sign-in · ❌ not suppo
 | **Git-native collection layout** | ✅ OpenCollection dir | ❌ | ❌ | ✅ OpenCollection YAML or `.bru` | ❌ | ⚠️ | ✅ | ❌ |
 | **Postman import** | ✅ v2.x + v3 | — | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | **Real-time team collab** | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Mock servers** | ⚠️ desktop | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| **Mock servers** | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | **Scheduled monitoring** | ❌ | ✅ | ❌ | ❌ | ⚠️ | ❌ | ❌ | ❌ |
 
 <Aside type="note" title="Methodology">
@@ -67,7 +67,7 @@ The table covers the **free or open-source tier** of each tool as of late 2026. 
 If any of these is a deal-breaker, pick another tool. Some may be added later and some may never be.
 
 - **Team collaboration and shared workspaces.** There's no real-time sync, no shared cursors, and no comments. If your team needs to edit the same workspace together, **Postman or Hoppscotch Enterprise** are better.
-- **Hosted mock servers.** The desktop app can run a *local* mock while you test, but Restura doesn't host mocks. **Postman, Hoppscotch, and Insomnia** do.
+- **Mock servers.** Restura has none, local or hosted. **Postman, Hoppscotch, and Insomnia** do.
 - **Scheduled monitoring and synthetic uptime checks.** You can run the CLI from cron, but there's no scheduling UI and no alerting. **Postman Monitors** or a dedicated tool such as Checkly or Better Stack fits better.
 - **Writing OpenAPI specs.** Restura imports OpenAPI but isn't an editor for designing APIs. **Insomnia (with Inso) or Stoplight** suit that work better.
 - **A public collection gallery.** Postman has a large gallery of collections published by the community. Restura has none.

@@ -96,7 +96,7 @@ These limits are deliberate: collections are often shared, and a script in a dow
 
 A script may compute for 5 seconds, and take 30 seconds in all when it waits on `rs.sendRequest`, `rs.vault` or `rs.judge`; it may use 64 MB of memory. Over the limit it ends with `Script execution timed out after 5000ms` in the **Tests** tab. After a pre-request script fails this way the request is still sent.
 
-In the app, scripts run on a thread of their own, so the window stays usable while one works. **Cancel** on a request, and **Stop** on a collection run, load test or workflow, end a running script at once: nothing more is sent and its variable writes are dropped. The CLI has the same time limits; press Ctrl+C to stop it.
+In the app, scripts run on a thread of their own, so the window stays usable while one works. **Cancel** on a request, and **Stop** on a collection run or workflow, end a running script at once: nothing more is sent and its variable writes are dropped. The CLI has the same time limits; press Ctrl+C to stop it.
 
 ## Set-Cookie in scripts
 

@@ -11,7 +11,7 @@ import { recoverSwallowedCollection } from '../../commands/runFlags';
 import { formatSummaryLine } from '../../reporters/format';
 import { renderHtml } from '../../reporters/html';
 import { escapeXml, renderJUnitXml } from '../../reporters/junit';
-import { formatLoadStatsReport } from '../../reporters/stats';
+import { formatLatencyStatsReport } from '../../reporters/stats';
 import type { RunResult } from '../../reporters/types';
 import { writeReportFile } from '../../reporters/writeReportFile';
 
@@ -121,7 +121,7 @@ describe('reporters', () => {
   });
 
   it('strips control sequences from the collection name in stats', () => {
-    const out = formatLoadStatsReport(
+    const out = formatLatencyStatsReport(
       emptyResult({
         meta: { collectionName: 'C\u001b]0;pwn\u0007', collectionDir: '/x', startedAt: 1 },
       })

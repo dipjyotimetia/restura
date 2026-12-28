@@ -11,7 +11,6 @@ const captured = vi.hoisted(() => ({
   urlBar: [] as Props[],
   tabs: [] as Props[],
   codeGen: [] as Props[],
-  loadTest: [] as Props[],
 }));
 const page = vi.hoisted(() => ({
   current: null as null | {
@@ -62,18 +61,6 @@ vi.mock('@/features/http/components/CodeGeneratorDialog', () => ({
     );
   },
 }));
-vi.mock('@/features/load-testing/components/LoadTestDialog', () => ({
-  default: (props: Props) => {
-    captured.loadTest.push(props);
-    return (
-      <div data-testid="load-test">
-        <button type="button" onClick={props.onClose as () => void}>
-          close load
-        </button>
-      </div>
-    );
-  },
-}));
 
 import * as platform from '@/lib/shared/platform';
 import RequestBuilder from '../index';
@@ -113,7 +100,7 @@ function setPage(over: Partial<NonNullable<typeof page.current>> = {}) {
 }
 
 beforeEach(() => {
-  useUiStore.setState({ codeGenOpen: false, loadTestOpen: false });
+  useUiStore.setState({ codeGenOpen: false });
   useRequestStore.setState({ activeTabId: 'tab-1' });
 });
 
@@ -261,21 +248,11 @@ describe('RequestBuilder', () => {
     expect(screen.queryByTestId('code-gen')).not.toBeInTheDocument();
   });
 
-  it('shows the load-test dialog when opened from the store and closes it', async () => {
+  it('resets the dialog flag on unmount so it cannot reopen stale', () => {
     setPage();
-    useUiStore.setState({ loadTestOpen: true });
-    render(<RequestBuilder />);
-    expect(await screen.findByTestId('load-test')).toBeInTheDocument();
-    expect(last(captured.loadTest).request).toBe(request);
-    await userEvent.click(screen.getByRole('button', { name: 'close load' }));
-    expect(useUiStore.getState().loadTestOpen).toBe(false);
-  });
-
-  it('resets the dialog flags on unmount so they cannot reopen stale', () => {
-    setPage();
-    useUiStore.setState({ codeGenOpen: true, loadTestOpen: true });
+    useUiStore.setState({ codeGenOpen: true });
     const { unmount } = render(<RequestBuilder />);
     unmount();
-    expect(useUiStore.getState()).toMatchObject({ codeGenOpen: false, loadTestOpen: false });
+    expect(useUiStore.getState().codeGenOpen).toBe(false);
   });
 });

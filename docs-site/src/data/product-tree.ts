@@ -464,29 +464,18 @@ export const features: Feature[] = [
   ),
   entry(
     'automation',
-    'load-testing',
-    'Load testing',
-    'Run collections with configurable concurrency and duration.',
-    'shipped',
-    all,
-    '/guides/load-testing/',
-    ['collections']
-  ),
-  entry(
-    'automation',
     'contracts',
     'Contract testing',
-    'Attach an OpenAPI spec to a collection to generate mock routes and to validate responses on send, in app collection runs and in the CLI.',
+    'Attach an OpenAPI spec to a collection to validate responses on send, in app collection runs and in the CLI.',
     'in-progress',
     all,
     '/guides/collections/',
     ['http'],
     {
       today:
-        'An attached OpenAPI spec generates mock-server routes and validates HTTP responses: a Contract tab in the response pane, a failed Contract assertion in app collection runs, and a contract result in CLI reports (turn off with --no-contract). Gaps: the CLI does not fetch url-sourced specs or read folder-level specs, other protocols are not validated, and file-sourced specs do not load in the app yet.',
+        'An attached OpenAPI spec validates HTTP responses: a Contract tab in the response pane, a failed Contract assertion in app collection runs, and a contract result in CLI reports (turn off with --no-contract). Gaps: the CLI does not fetch url-sourced specs or read folder-level specs, other protocols are not validated, and file-sourced specs do not load in the app yet.',
       milestones: [
         done('Attach and validate an OpenAPI spec per collection'),
-        done('Generate mock-server routes from the spec'),
         done('Response validator library with tests'),
         done('Validate responses on send and show violations in the response panel'),
         done('Report contract results in collection runs and CLI reports'),
@@ -496,15 +485,6 @@ export const features: Feature[] = [
         todo('App: load file-sourced specs (the file reader is not implemented)'),
       ],
     }
-  ),
-  entry(
-    'automation',
-    'mock-server',
-    'Local mock server',
-    'Stub responses on desktop when the real upstream is unavailable.',
-    'shipped',
-    desktop,
-    '/guides/mock-server/'
   ),
   entry(
     'automation',
@@ -1199,24 +1179,6 @@ export const features: Feature[] = [
   ),
   entry(
     'automation',
-    'mock-from-traffic',
-    'Mocks from recordings',
-    'Generate mock routes from recorded traffic and request history, with replay matching rules.',
-    'exploring',
-    desktop,
-    undefined,
-    [],
-    {
-      today: 'The mock server serves hand-written and OpenAPI-generated routes only.',
-      milestones: [
-        todo('Recordings to routes'),
-        todo('Matching rules'),
-        todo('Record and replay mode'),
-      ],
-    }
-  ),
-  entry(
-    'automation',
     'api-monitors',
     'Uptime monitors',
     'Run collections on a schedule from a self-hosted server and alert on failures.',
@@ -1702,7 +1664,7 @@ const parents: Record<string, string> = {
   environments: 'collections',
   'import-export': 'collections',
   'environment-export': 'environments',
-  contracts: 'mock-server',
+  contracts: 'collection-runner',
   'natural-language': 'ai-assistant',
   'agent-suites': 'ai-lab',
   'self-hosting': 'web-app',
@@ -1719,7 +1681,6 @@ const parents: Record<string, string> = {
   'asyncapi-import': 'import-export',
   'team-sync': 'git-collections',
   'visual-assertions': 'scripts',
-  'mock-from-traffic': 'mock-server',
   'api-monitors': 'scheduled-runs',
   'ai-arena': 'ai-lab',
   'eval-generation': 'ai-lab',
@@ -1765,7 +1726,6 @@ export const featureTracking: Readonly<Record<string, Tracking>> = {
   collections: { epic: 852, issues: [873, 886] },
   'tabs-history': { epic: 852, issues: [904, 924] },
   cli: { epic: 852, issues: [877, 881, 932] },
-  'mock-server': { epic: 852, issues: [913] },
   'secret-handles': { issues: [928, 896, 976] },
   'ai-assistant': { issues: [977] },
   'mcp-server': { issues: [979] },

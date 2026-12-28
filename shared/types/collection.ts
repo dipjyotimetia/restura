@@ -79,8 +79,8 @@ export interface Collection {
   auth?: AuthConfig;
   variables?: ScopedVariable[];
   /**
-   * Optional OpenAPI spec attached at collection scope. Consumed by mock-route
-   * generation and by contract validation: HTTP responses are checked against
+   * Optional OpenAPI spec attached at collection scope. Consumed by contract
+   * validation: HTTP responses are checked against
    * it on send, in app collection runs and in the CLI (`--no-contract` opts
    * out). A `contractRef` on a request pins its operation. Folders can
    * override via their own `contractSpec` on `CollectionItem` (app only: the
@@ -96,11 +96,3 @@ export interface Collection {
   preRequestScript?: string;
   testScript?: string;
 }
-
-/**
- * A single route served by the desktop mock server (record-and-replay). Built
- * from a collection + history by `buildMockRoutes`, then sent over IPC to
- * `electron/main/handlers/mock-server-handler.ts`. Mock is desktop-only (see
- * capabilities `mock.localServer`) — web can't bind a local listener.
- */
-export type { MockRoute, MockServerStatus } from '@shared/mock-types';

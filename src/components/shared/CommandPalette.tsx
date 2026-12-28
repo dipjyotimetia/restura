@@ -122,8 +122,8 @@ export default function CommandPalette({
   const currentResponse = useActiveResponse();
   const activeTab = useActiveTab();
   // A WS/Socket.IO/Kafka/GraphQL tab is a placeholder type:'http' tab with a
-  // modeOverride; in those modes RequestBuilder (which hosts the code-gen /
-  // load-test dialogs) isn't mounted, so gate on the effective mode.
+  // modeOverride; in those modes RequestBuilder (which hosts the code-gen
+  // dialog) isn't mounted, so gate on the effective mode.
   const activeIsHttp = !activeTab?.modeOverride && activeTab?.request?.type === 'http';
   const variables = useVariableDetails('request', open);
   // On a narrow window the workspace forces a stacked layout; toggling the setting
@@ -224,13 +224,6 @@ export default function CommandPalette({
           });
           void navigator.clipboard.writeText(code).then(() => toast.success('Copied as cURL'));
         },
-      });
-      items.push({
-        id: 'load-test',
-        kind: 'action',
-        group: 'Actions',
-        name: 'Run load test on current request',
-        onSelect: () => useUiStore.getState().setLoadTestOpen(true),
       });
     }
     if (onOpenImport) {
