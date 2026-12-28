@@ -23,7 +23,6 @@ describe('pull_request_target workflows', () => {
     expect(workflows.map(({ name }) => name).sort()).toEqual([
       'claude-code-review.yml',
       'merge-lane.yml',
-      'renovate-auto-approve.yml',
     ]);
   });
 
