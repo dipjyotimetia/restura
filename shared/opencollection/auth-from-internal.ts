@@ -3,7 +3,8 @@ import { SECRET_FIELDS_BY_AUTH_BLOCK } from '../secrets/auth-fields';
 import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig } from '../types';
 import { stripAuthExtras } from './auth-extension';
-import { isSuppliedToken, oauth2ToInternalBefore134 } from './oauth2-to-internal';
+import { oauth2ToOC } from './oauth2-from-internal';
+import { oauth2ToInternalBefore134 } from './oauth2-to-internal';
 
 /**
  * Internal `AuthConfig` → OpenCollection auth block (export side). Inverse of
@@ -66,16 +67,17 @@ export function authFromInternal(a?: AuthConfig): unknown {
         username: a.digest?.username ?? '',
         password: secretToString(a.digest?.password),
       };
-    case 'oauth2': {
-      const out: Record<string, unknown> = { type: 'oauth2' };
-      const o = a.oauth2 ?? {};
-      for (const [k, v] of Object.entries(o)) {
-        if (v === undefined) continue;
-        out[k] = OAUTH2_SECRET_FIELDS.has(k) ? secretToString(v as SecretValue) : v;
-      }
-      if (isSuppliedToken(out)) delete out.expiresAt;
-      return out;
-    }
+    case 'oauth2':
+      return oauth2ToOC(
+        Object.fromEntries(
+          Object.entries(a.oauth2 ?? {}).map(([key, value]) => [
+            key,
+            OAUTH2_SECRET_FIELDS.has(key) && value !== undefined
+              ? secretToString(value as SecretValue)
+              : value,
+          ])
+        )
+      );
     // OAuth1 / NTLM / WSSE use the spec's field names (#869). The schema's
     // auth objects are `additionalProperties: false`, so the Restura-only
     // knobs it lacks (`addParamsToBody`, `workstation`, `passwordType`) are

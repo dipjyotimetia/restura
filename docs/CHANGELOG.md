@@ -123,6 +123,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **OpenCollection files hold OAuth 2.0 settings under the standard names** (`flow`,
+  `accessTokenUrl`, `callbackUrl`, `credentials`, `resourceOwner`), so other tools
+  can read them. Files that Restura exported before still import, and a folder
+  collection's request file changes only when its auth is edited, or when a save
+  takes a plain-text secret out of it. Restura and `restura-cli`
+  1.33 and earlier don't read these names: update them before they open a new file.
 - **The public echo server has firmer limits**, which make it harder
   for one visitor to use it up: on body and reply size, WebSocket and Socket.IO messages, and how long a
   connection stays open (`echo/README.md` lists them). It no longer logs requests.

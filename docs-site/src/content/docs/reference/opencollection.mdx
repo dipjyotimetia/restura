@@ -50,11 +50,12 @@ Restura exports the bundled YAML everywhere and the directory layout on desktop 
 
 Exporting a collection and importing it back into Restura preserves HTTP, GraphQL, gRPC, SSE, and MCP requests with their auth, scripts, and folder placement. It also preserves Kafka and MQTT connection presets (everything except credentials, which never leave the machine), WebSocket and Socket.IO connections, and collection- and folder-level auth, scripts, and variables. A round-trip test exports a fully-populated request of each type and checks every field comes back; a new request field can't be added without either carrying it or listing it as a known gap.
 
-These are **not** preserved yet:
+These are **not** preserved yet, or need care:
 
 - HTTP per-request **settings** (timeout, redirects, TLS verification) and the **contract link** (`contractRef`). The HTTP version preference is the exception: it round-trips through `x-restura-http`.
 - The **secret** marker on individual headers (the header value itself is exported).
 - OAuth 1.0a signature methods Restura can't sign with (`RSA-*`, `HMAC-SHA512`) import as the signer default; the original value survives only while the imported item is unedited.
+- OAuth 2.0 settings are written under the schema's names, so other tools can read them. Restura 1.33 and earlier can't: it opens such a request without its client ID, client secret and token URL, so update every Restura and `restura-cli` that opens the collection. A stored token, the device grant and the MCP issuer have no place in the schema and are written with Restura's own names.
 - OAuth 2.0 fields Restura has no setting for (`tokenConfig`, `pkce`, `state`, `refreshTokenUrl`, `additionalParameters`, `settings`) survive only while the imported item is unedited, or in a folder collection. The implicit flow imports without a grant type.
 - An `xml` WebSocket message imports as text.
 
