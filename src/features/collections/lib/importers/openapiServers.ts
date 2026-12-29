@@ -41,7 +41,7 @@ function resolveBaseUrl(
   isSwagger2: boolean,
   sourceUrl: string | undefined,
   warnings: ImportWarning[] | undefined
-): string {
+): { value: string; isPlaceholder: boolean } {
   let candidate: string;
   if (isSwagger2) {
     const path = api.basePath || '';
@@ -51,7 +51,7 @@ function resolveBaseUrl(
     candidate = server ? applyServerVariables(server) : '/';
   }
   const resolved = resolveAgainst(candidate, sourceUrl);
-  if (resolved !== undefined) return resolved;
+  if (resolved !== undefined) return { value: resolved, isPlaceholder: false };
   warnings?.push({
     kind: 'unmodelled-construct',
     construct: 'openapi-relative-server',
@@ -59,7 +59,8 @@ function resolveBaseUrl(
     detail: `The spec has no absolute server URL ("${candidate}"); set the collection variable baseUrl (defaulted to ${PLACEHOLDER_ORIGIN})`,
   });
   const base = new URL(candidate, PLACEHOLDER_ORIGIN);
-  return withoutTrailingSlash(`${base.origin}${base.pathname}`);
+  const value = withoutTrailingSlash(`${base.origin}${base.pathname}`);
+  return { value, isPlaceholder: true };
 }
 
 /**
@@ -69,6 +70,8 @@ function resolveBaseUrl(
  */
 export class ServerVariables {
   readonly variables: KeyValue[];
+  /** The spec does not say where the server is. */
+  readonly isPlaceholder: boolean;
   readonly #names: Map<string, string>;
   readonly #relativeTo: string;
 
@@ -78,7 +81,8 @@ export class ServerVariables {
     sourceUrl: string | undefined,
     warnings: ImportWarning[] | undefined
   ) {
-    const value = resolveBaseUrl(api, isSwagger2, sourceUrl, warnings);
+    const { value, isPlaceholder } = resolveBaseUrl(api, isSwagger2, sourceUrl, warnings);
+    this.isPlaceholder = isPlaceholder;
     this.variables = [{ id: uuidv4(), key: 'baseUrl', value, enabled: true }];
     this.#names = new Map([[value, 'baseUrl']]);
     this.#relativeTo = sourceUrl ?? value;

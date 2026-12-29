@@ -2,6 +2,7 @@ import { carryGuardMarkers, stripForDuplicate } from '@shared/collections/tree-e
 import { v4 as uuidv4 } from 'uuid';
 import type { Collection, CollectionItem, HttpRequest, Request } from '@/types';
 import { uniqueName } from './names';
+import { readOpenApiImport } from './openapiUpdate/importedRequest';
 
 /**
  * Factories for new collection-tree nodes created from the Sidebar UI.
@@ -80,10 +81,13 @@ export function duplicateCollection(collection: Collection, existingNames: strin
   const dup = stripForDuplicate(structuredClone(collection));
   dup.id = uuidv4();
   dup.name = uniqueName(`${collection.name} copy`, existingNames);
+  const newIds = new Map<string, string>();
   const reId = (items: CollectionItem[]) => {
     for (const item of items) {
       stripForDuplicate(item);
-      item.id = uuidv4();
+      const id = uuidv4();
+      newIds.set(item.id, id);
+      item.id = id;
       if (item.request) item.request.id = uuidv4();
       item.variables?.forEach((v) => (v.id = uuidv4()));
       if (item.items) reId(item.items);
@@ -91,5 +95,8 @@ export function duplicateCollection(collection: Collection, existingNames: strin
   };
   reId(dup.items);
   dup.variables?.forEach((v) => (v.id = uuidv4()));
+  for (const operation of readOpenApiImport(dup)?.operations ?? []) {
+    operation.itemId = newIds.get(operation.itemId) ?? operation.itemId;
+  }
   return dup;
 }

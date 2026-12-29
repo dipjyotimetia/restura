@@ -6,6 +6,7 @@ import type {
   FormDataItem,
   HttpMethod,
   HttpRequest,
+  ImportedOperation,
   KeyValue,
   OpenAPIDocument,
   OpenAPIMediaType,
@@ -14,6 +15,7 @@ import type {
   OpenAPISchema,
   OpenAPISecurityScheme,
 } from '@/types';
+import { importedRequest, withoutIds } from '../openapiUpdate/importedRequest';
 import {
   generateExampleFromSchema,
   generateFormDataFromSchema,
@@ -101,6 +103,7 @@ export async function importOpenAPICollection(
   const pathVariables = new Map<string, KeyValue>();
   const reportedSchemes = new Set<string>();
 
+  const operations: ImportedOperation[] = [];
   const taggedOperations = new Map<string, CollectionItem[]>();
   const untaggedOperations: CollectionItem[] = [];
 
@@ -159,6 +162,13 @@ export async function importOpenAPICollection(
         type: 'request',
         request,
       };
+      operations.push({
+        itemId: item.id,
+        method,
+        path,
+        ...(typeof operation.operationId === 'string' && { operationId: operation.operationId }),
+        request: importedRequest(request),
+      });
 
       const tag = operation.tags?.[0];
       if (tag) {
@@ -179,6 +189,13 @@ export async function importOpenAPICollection(
     ...servers.variables,
     ...[...pathVariables.values()].filter((variable) => !serverNames.has(variable.key)),
   ];
+  collection.openapiImport = {
+    title: api.info.title,
+    ...(api.info.description && { description: api.info.description }),
+    variables: withoutIds(collection.variables),
+    ...(servers.isPlaceholder && { placeholderServer: true }),
+    operations,
+  };
 
   return collection;
 }
