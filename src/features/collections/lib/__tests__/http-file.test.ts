@@ -299,6 +299,11 @@ GET https://api.example.com/unnamed
     });
   });
 
+  it('warns about credentials that the CLI would not send', () => {
+    const { warnings } = importHttpFile('GET https://a.test\nAuthorization: AWS id key');
+    expect(warnings).toMatchObject([{ construct: 'authorization' }]);
+  });
+
   describe('response links after the body', () => {
     const bodyOf = (tail: string) =>
       asHttpRequest(

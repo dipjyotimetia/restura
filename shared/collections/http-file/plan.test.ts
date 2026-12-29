@@ -24,7 +24,9 @@ describe('@variables', () => {
     const source = '@base = {{host}}/v1\n@host = https://a.test\nGET {{base}}/x';
     expect(send(source).vars.base).toBe('https://a.test/v1');
     expect(send(source, { known: { host: 'http://b' } }).vars.base).toBe('http://b/v1');
-    expect(send(source, { fallback: { host: 'http://c' } }).vars.host).toBe('https://a.test');
+    expect(send(source, { fallback: { host: 'http://c' }, forScript: true }).vars.host).toBe(
+      'https://a.test'
+    );
     expect(send('GET {{host}}', { fallback: { host: 'http://c' } }).vars.host).toBe('http://c');
   });
 

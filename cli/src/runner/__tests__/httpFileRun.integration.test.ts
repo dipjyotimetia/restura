@@ -346,6 +346,8 @@ describe('--strict-import before the run', () => {
     ['GET HOST/x\nAuthorization: AWS id key', 'has to be signed'],
     ['GET HOST/x\nAuthorization: Basic {{creds}}', 'name and password'],
     ['GET HOST/{{typo}}', '{{typo}} has no value'],
+    ["GET HOST/{{typo}}\n\n> {% rs.test('ok', () => {}) %}", '{{typo}} has no value'],
+    ['GET http://{{typo}}/', 'blocked: line 3: {{typo}} has no value'],
   ])('stops for %s', async (source, reason) => {
     const environmentVars = { creds: 'me pw' };
     await expect(strict(source, { environmentVars })).rejects.toThrow('1 thing');
@@ -356,6 +358,10 @@ describe('--strict-import before the run', () => {
   it('leaves open what an earlier response or a script gives', async () => {
     const login = '# @name login\nPOST HOST/login\n###\n';
     await strict(`${login}GET HOST/{{login.response.body.$.token}}`);
+    await strict(
+      '@creds = me pw\n< {% rs.variables.set("creds", "bWU6cHc=") %}\nGET HOST/\nAuthorization: Basic {{creds}}'
+    );
+    expect(received.at(-1)?.headers.authorization).toBe('Basic bWU6cHc=');
     await strict('< {% rs.variables.set("id", "7") %}\nGET HOST/{{id}}');
     expect(urls()).toContain('/tok1');
     expect(urls()).toContain('/7');
@@ -363,6 +369,15 @@ describe('--strict-import before the run', () => {
 });
 
 it('does not say that a request went out when its host has no value', async () => {
-  const { report } = await run('GET http://{{nope}}/x');
+  const { report, errors } = await run('GET http://{{nope}}/x');
+  expect(errors[0]).toContain('{{nope}} has no value, and the address needs it');
   expect(JSON.stringify(report.httpFileReport.entries)).not.toContain('goes out');
+});
+
+it('looks ahead at a large file quickly', async () => {
+  const many = (line: (i: number) => string) => Array.from({ length: 5000 }, (_, i) => line(i));
+  const source = [...many((i) => `@v${i} = 1`), ...many(() => '###\nGET HOST/{{typo}}')].join('\n');
+  const start = performance.now();
+  await expect(run(source, { strictImport: true })).rejects.toThrow('5000 things');
+  expect(performance.now() - start).toBeLessThan(8000);
 });

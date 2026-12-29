@@ -25,4 +25,4 @@ export function authorizationProblem(header: string): string | undefined {
 }
 
 const readable = (scheme: string) =>
-  `the Authorization header would show a name and password. Write "${scheme} {{user}} {{password}}", both not empty`;
+  `the Authorization header would show a name and password. Write "${scheme} {{user}} {{password}}"`;

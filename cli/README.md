@@ -162,7 +162,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 | `{{login.response.body.$.token}}`, `{{login.response.headers.X-Id}}` | Supported. `$`, `.name`, `['name']`, `[0]`, and `*` for the whole body |
 | `Authorization: Basic user password` and `Digest user password` | Supported |
 | `# @no-auto-encoding` | Supported |
-| `Authorization: Basic {{x}}` or `Digest {{x}}` where `x` is `user:password`, an empty name or password, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
+| `Authorization: Basic {{x}}` or `Digest {{x}}` where `x` is `user:password`, `Basic key:` in one word, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
 | Variables in the `filename` or type of an upload | That request is not sent |
 | `# @no-redirect` | Supported. A 3xx answer then counts as a pass |
 | `# @no-cookie-jar` | Nothing to do: the CLI keeps no cookies. A note says so when a later request would have sent one |
@@ -184,7 +184,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 
 **Hidden values.** Values from a private environment file or read with `--allow-env` are replaced by `[redacted]` in every report and message, also where they are URL- or Base64-encoded. Values of fewer than 4 characters are not, and a script that changes a value before it logs it can still show it.
 
-The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. It can't tell before the run what depends on an earlier response, a script or a later data row. A file over 1 MB is not read.
+The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. It can't tell before the run what depends on an earlier response, on a script that runs before the request, or on a later data row. A file over 1 MB is not read.
 
 ## Supported protocols
 

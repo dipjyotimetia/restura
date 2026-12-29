@@ -6,6 +6,7 @@ import {
   hasVariableToken,
   replaceVariableTokens,
   scanVariableTokens,
+  unresolvedHostVariable,
 } from '../../variables/tokens';
 import { authorizationProblem } from './authorization';
 import {
@@ -37,6 +38,8 @@ export interface HttpFilePlan {
   lines: HttpFileRequest['lines'];
   /** The file's; `lines.request` says which definition of a name this request sees. */
   variables: HttpFileVariables;
+  /** As written, for its host. */
+  url: string;
   /** The `{{tokens}}` written in the request. */
   tokens: ReadonlySet<string>;
   /** What it reads from earlier responses and from the machine, its `@variables` followed. */
@@ -71,7 +74,7 @@ const MAX_VARIABLES_OF_REQUEST = 1000;
 /** The `@variables` of one send together: `@b = {{a}}{{a}}` doubles with each line. */
 const MAX_EXPANDED_LENGTH = 20 * 1024 * 1024;
 
-/** `sent` is every text of the request that goes out. `earlier` holds the nearest plan above for each name. */
+/** `sent` is every text of the request that goes out, the address first. `earlier` holds the nearest plan above for each name. */
 export function planHttpFileRequest(
   id: string,
   request: HttpFileRequest,
@@ -85,6 +88,7 @@ export function planHttpFileRequest(
     id,
     name: request.name,
     lines: request.lines,
+    url: sent[0] ?? '',
     variables,
     tokens: new Set(sent.flatMap(names)),
     needs: [],
@@ -216,8 +220,10 @@ export interface HttpFileSendInput {
    * a script may have used them.
    */
   made?: Map<string, string>;
-  /** A script may still set what has no value: say nothing about it. */
+  /** A script may still set variables: say nothing about what depends on them. */
   mayBeSet?: boolean;
+  /** Give `vars` every `@variable` of the file: a script reads them by name. */
+  forScript?: boolean;
 }
 
 export interface HttpFileWarning {
@@ -247,6 +253,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     readEnvironment,
     made = new Map(),
     mayBeSet = false,
+    forScript = false,
   } = input;
   const unset = new Set<string>();
   const literal = new Set<string>();
@@ -269,7 +276,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     if (name.startsWith('$')) return helper(name);
     if (Object.hasOwn(known, name)) return outside(name, known[name]);
     if (Object.hasOwn(unusable, name)) {
-      refusals.set(name, unusable[name] ?? name);
+      if (!mayBeSet) refusals.set(name, unusable[name] ?? name);
       return undefined;
     }
     if (path.includes(name)) {
@@ -290,7 +297,9 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
         place += 1;
         const key = `${place} ${name}`;
         const found = made.get(key) ?? lookup(inner, [...path, name]);
-        if (found !== undefined && plain(inner).startsWith('$')) made.set(key, found);
+        const own = plain(inner);
+        const isMade = own.startsWith('$') && httpFileHelper(own).kind === 'value';
+        if (found !== undefined && isMade) made.set(key, found);
         const text = found ?? raw;
         expanded += text.length;
         if (expanded <= MAX_EXPANDED_LENGTH) return text;
@@ -353,11 +362,9 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     if (token.startsWith('$')) continue;
     if (value !== undefined) vars[token] = value;
   }
-  const authorization = replaceVariableTokens(
-    plan.authorization ?? '',
-    (token, raw) => lookup(token, []) ?? raw
-  );
-  const problem = authorizationProblem(authorization);
+  const filled = (text: string) =>
+    replaceVariableTokens(text, (token, raw) => lookup(token, []) ?? raw);
+  const problem = mayBeSet ? undefined : authorizationProblem(filled(plan.authorization ?? ''));
   if (problem) refusals.set('Authorization', problem);
   if (mayBeSet) unset.clear();
   const [missing] = unset;
@@ -365,11 +372,18 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     const from = `the file that line ${plan.importLine} names, which is not read`;
     refusals.set(missing, `{{${missing}}} has no value, and may come from ${from}`);
   }
+  const host = mayBeSet ? undefined : unresolvedHostVariable(filled(plan.url));
+  if (host !== undefined && !needs.has(host) && !refusals.has(host)) {
+    const how = `Set it with @${host} = … or choose an environment that has it`;
+    refusals.set(host, `{{${host}}} has no value, and the address needs it. ${how}`);
+  }
   const warnings: HttpFileWarning[] = [
-    ...[...unset].map((name) => ({
-      kind: 'unset-variable' as const,
-      message: `{{${name}}} has no value and goes out as written`,
-    })),
+    ...[...unset]
+      .filter((name) => !refusals.has(name))
+      .map((name) => ({
+        kind: 'unset-variable' as const,
+        message: `{{${name}}} has no value and goes out as written`,
+      })),
     ...[...literal].map((name) => ({
       kind: 'literal-value' as const,
       message: `the value of {{${name}}} holds {{…}}, which goes out as written`,
@@ -377,7 +391,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
   ];
   // A script reads the rest by name. What they lack is no reason to stop this send.
   const needed = [...refusals.values()];
-  for (const name of variables.names()) {
+  for (const name of forScript ? variables.names() : []) {
     const value = lookup(name, []);
     if (value !== undefined) vars[name] = value;
   }

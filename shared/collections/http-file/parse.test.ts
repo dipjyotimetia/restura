@@ -277,5 +277,6 @@ it('blocks variables in the file name or type of an upload', () => {
   expect(kinds('name="f"; filename="{{n}}.txt"')).toEqual(['form-file-variable']);
   expect(kinds('name="{{login.response.body.a}}"; filename="a.txt"')).toEqual(['reference']);
   expect(kinds('name="f"; filename="a.txt"')).toEqual([]);
-  expect(kinds('name=f; filename={{n}}.txt')).toEqual(['form-file-variable']);
+  expect(kinds('name=f; filename={{ n }}.txt')).toEqual(['form-file-variable']);
+  expect(kinds('filename="a; name=b"; name="{{login.response.body.a}}"')).toEqual(['reference']);
 });

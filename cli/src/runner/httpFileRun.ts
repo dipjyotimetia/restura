@@ -60,7 +60,11 @@ export function refuseHttpFileOptions(options: HttpFileRunOptions = {}): void {
 export class HttpFileRun {
   readonly entries: HttpFileReportEntry[] = [];
   /** What `select` chose, and the values known before the run. */
-  private selection: { plans: HttpFilePlan[]; known: Values; scripted: boolean } | undefined;
+  private selection: {
+    known: Values;
+    /** `mayBeSet`: a script runs before it is sent, and can set its variables. */
+    plans: { plan: HttpFilePlan; mayBeSet: boolean }[];
+  } = { known: {}, plans: [] };
   private readonly plans: ReadonlyMap<string, HttpFilePlan>;
   private readonly responses = new Map<string, HttpFileResponse>();
   /** Hosts that set a cookie in this iteration. */
@@ -121,15 +125,17 @@ export class HttpFileRun {
       }
     }
     const selected = requests.filter((item) => chosen.has(item));
-    this.selection = {
-      known,
-      plans: selected.flatMap((item) =>
-        item.blocked || blocked.has(item) ? [] : (planOf(item) ?? [])
-      ),
-      scripted: selected.some(
-        ({ request }) => Boolean(request.preRequestScript) || Boolean(request.testScript)
-      ),
-    };
+    let scripted = false;
+    this.selection = { known, plans: [] };
+    for (const item of selected) {
+      const { preRequestScript, testScript } = item.request;
+      const plan = item.blocked || blocked.has(item) ? undefined : planOf(item);
+      if (!plan) continue;
+      // Its own test script runs too late to set anything for it.
+      scripted ||= Boolean(preRequestScript);
+      this.selection.plans.push({ plan, mayBeSet: scripted });
+      scripted ||= Boolean(testScript);
+    }
     return selected.map((item) => {
       const plan = planOf(item);
       if (plan) this.report(plan, known);
@@ -151,6 +157,7 @@ export class HttpFileRun {
     return resolveHttpFileSend(plan, {
       known,
       made,
+      forScript: Boolean(item.request.preRequestScript || item.request.testScript),
       fallback: this.globals,
       response: (id) => this.responses.get(id),
       readEnvironment: this.readEnvironment,
@@ -207,13 +214,13 @@ export class HttpFileRun {
 
   /** What stops or changes a send, as far as the values known before the run tell. */
   private foresee(): HttpFileReportEntry[] {
-    const { plans = [], known = {}, scripted = false } = this.selection ?? {};
-    return plans.flatMap((plan) => {
+    const { plans, known } = this.selection;
+    return plans.flatMap(({ plan, mayBeSet }) => {
       const { refusals, warnings } = resolveHttpFileSend(plan, {
         known,
         fallback: this.globals,
         readEnvironment: this.readEnvironment,
-        mayBeSet: scripted,
+        mayBeSet,
         ...(this.options.unusable ? { unusable: this.options.unusable } : {}),
       });
       const at = { line: plan.lines.request, request: plan.name };

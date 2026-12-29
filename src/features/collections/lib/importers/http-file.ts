@@ -1,5 +1,6 @@
 import {
   type HttpFileDocument,
+  type HttpFileIssue,
   type HttpFilePlan,
   type HttpFileRequest,
   httpFileToCollection,
@@ -19,21 +20,23 @@ export interface ImportHttpFileOptions {
 /** Requests that can't become an HTTP request at all. */
 const SKIPPED_KINDS: ReadonlySet<string> = new Set(['request-line', 'protocol']);
 
-/** What the import loses without saying so elsewhere. */
-const REPORTED_KINDS: ReadonlySet<string> = new Set([
-  'disabled',
-  'form-file-variable',
+/** These stop a send, and have a warning of their own here. */
+const SAID_ELSEWHERE: ReadonlySet<string> = new Set([
+  'body-file',
+  'helper',
+  'method',
+  'pre-request-script',
+]);
+
+/** Of what is only left out of a send, what the import loses too. */
+const REPORTED_NOTES: ReadonlySet<string> = new Set([
   'import',
-  'prompt',
-  'protocol',
-  'reference',
-  'relative-url',
-  'request-line',
   'response-handler',
   'response-link-text',
-  'script-file',
-  'too-large',
 ]);
+
+const isReported = ({ effect, kind }: HttpFileIssue) =>
+  effect === 'blocks' ? !SAID_ELSEWHERE.has(kind) : REPORTED_NOTES.has(kind);
 
 /**
  * A `.http` / `.rest` file as a collection, through the parser the CLI and the VS Code
@@ -56,8 +59,9 @@ export function importHttpFile(source: string, options: ImportHttpFileOptions = 
     if (plan.issues.some(({ kind }) => SKIPPED_KINDS.has(kind))) return [];
     return [{ ...item, request: importedRequest(item.request, parsed, warnings) }];
   });
-  for (const { kind, message, line } of doc.issues) {
-    if (REPORTED_KINDS.has(kind)) {
+  for (const issue of doc.issues) {
+    const { kind, message, line } = issue;
+    if (isReported(issue)) {
       warnings.push({
         kind: 'unmodelled-construct',
         construct: kind,
@@ -105,9 +109,10 @@ function warnIssues(
     });
   }
   const { foreignPre, foreignTest } = parsed.scripts;
-  for (const { kind, message } of issues) {
+  for (const issue of issues) {
+    const { kind, message } = issue;
     // A handler block keeps its text and has a warning of its own below.
-    if (!REPORTED_KINDS.has(kind) || (kind === 'response-handler' && foreignTest)) continue;
+    if (!isReported(issue) || (kind === 'response-handler' && foreignTest)) continue;
     warnings.push({
       kind: 'unmodelled-construct',
       construct: kind === 'response-link-text' ? 'response link' : kind,
