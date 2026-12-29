@@ -225,6 +225,19 @@ describe('any text', () => {
   });
 });
 
+it.each(["rs.variables.set('a', '1');", 'client.log(1);', ''])(
+  'reports a request lost in a pre-request script without an end: %s',
+  (script) => {
+    const doc = parseHttpFile(
+      `GET http://a\n###\n< {%\n${script}\nGET http://b\n###\nGET http://c`
+    );
+    expect(doc.requests.map(({ url }) => url)).toEqual(['http://a', '', 'http://c']);
+    expect(doc.requests[1]?.issues).toContainEqual(
+      expect.objectContaining({ effect: 'blocks', kind: 'script-end', line: 3 })
+    );
+  }
+);
+
 describe('a hostile file', () => {
   const many = (line: (i: number) => string) => Array.from({ length: 20_000 }, (_, i) => line(i));
   const lines = (...parts: string[]) => parts.join('\n');
