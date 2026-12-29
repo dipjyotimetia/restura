@@ -79,6 +79,14 @@ A folder is shared through Git and written by hand and by other tools. Restura u
 
 Rejected: the item's file name inside the file (an id that other tools would drop), and rewriting files that hold names Windows reserves (`con.yaml`). Restura only stops making new ones.
 
+## Amendment (2026-12-29): OAuth 2.0 in the schema's own names
+
+Up to 1.33 an `oauth2` block was written with Restura's internal names flat on it, which no other tool reads and which this ADR did not allow. `oauth2ToOC` (`oauth2-from-internal.ts`) now writes the schema's `flow`, `accessTokenUrl`, `callbackUrl`, `credentials` and `resourceOwner`.
+
+- **What the schema has no field for stays flat in the block**, an exception to "never inline": a stored token (`accessToken`, `tokenType`, `refreshToken`, `expiresAt`), the device grant (`grantType: device_code`, `deviceAuthorizationUrl`), `issuer` and `scopes`. Most are credentials or belong to one, and redaction covers the auth block; in `x-restura-auth` they would sit in the root file, matched by name, away from the request they belong to. A strict validator flags a block that has them. One that names another grant and holds no token is valid.
+- **Both shapes are read.** A file with the flat names keeps working, and a folder collection's request file changes to the new names only once its auth is edited, or a save takes a literal secret out of it.
+- **Versions up to 1.33 do not read the new names**: they open the request without its client ID, client secret and token URL.
+
 ## Consequences
 
 **Positive**
