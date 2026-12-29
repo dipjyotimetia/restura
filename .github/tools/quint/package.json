@@ -9,6 +9,6 @@
     "protobufjs": false
   },
   "overrides": {
-    "tar": "8.1.9"
+    "tar": "8.1.12"
   }
 }
