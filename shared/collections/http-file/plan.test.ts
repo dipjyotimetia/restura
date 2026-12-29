@@ -248,12 +248,15 @@ describe('what is only known when a request is due', () => {
     ['{{whole}}', /name and password/],
     ['Basic {{ unset }}', undefined],
     ['Digest {{unset}}', undefined],
+    ['Digest {{unset}} hunter2', undefined],
+    ['{{half}}', /name and password/],
+    ['Digest username="me", {{unset}}', undefined],
     ['Digest username="{{user}}", response="{{user}}"', undefined],
     ['Basic {{encoded}}', undefined],
     ['Bearer {{creds}}', undefined],
   ])('checks Authorization: %s', (header, reason) => {
     const variables =
-      '@aws = AWS id key region:x\n@token = sk:\n@pat = :pat\n@two = me pw\n@user = me\n@creds = me:pw\n@whole = Basic me pw\n@encoded = bWU6cHc=\n';
+      '@aws = AWS id key region:x\n@token = sk:\n@pat = :pat\n@two = me pw\n@user = me\n@creds = me:pw\n@whole = Basic me pw\n@half = Digest {{unset}} hunter2\n@encoded = bWU6cHc=\n';
     const { refusal } = send(`${variables}GET http://a\nAuthorization: ${header}`);
     if (reason) expect(refusal).toMatch(reason);
     else expect(refusal).toBeUndefined();

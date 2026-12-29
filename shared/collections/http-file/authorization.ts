@@ -5,7 +5,7 @@ import { replaceVariableTokens } from '../../variables/tokens';
  * encoded or signed it. `{{tokens}}` left in it count as harmless.
  */
 export function authorizationProblem(header: string): string | undefined {
-  const text = replaceVariableTokens(header, () => 'response=').trim();
+  const text = replaceVariableTokens(header, () => TOKEN).trim();
   const [scheme = '', first = '', ...rest] = text.split(/\s+/);
   switch (scheme.toLowerCase()) {
     case 'aws':
@@ -17,12 +17,18 @@ export function authorizationProblem(header: string): string | undefined {
       // Encoded credentials have neither a colon nor a space.
       return rest.length > 0 || first.includes(':') ? readable('Basic') : undefined;
     case 'digest':
-      // A header that is already worked out has a `response`.
-      return first && !/\bresponse\s*=/i.test(text) ? readable('Digest') : undefined;
+      // A header that is already worked out has a `response`. A token may stand for it alone
+      // or after a parameter. Next to a bare word it is a name or a password.
+      if (!first || /\bresponse\s*=/i.test(text)) return undefined;
+      if (text.includes(TOKEN) && (rest.length === 0 || first.includes('='))) return undefined;
+      return readable('Digest');
     default:
       return undefined;
   }
 }
+
+/** Stands for a `{{token}}`: one word without a colon. */
+const TOKEN = '\u0000';
 
 const readable = (scheme: string) =>
   `the Authorization header would show a name and password. Write "${scheme} {{user}} {{password}}"`;
