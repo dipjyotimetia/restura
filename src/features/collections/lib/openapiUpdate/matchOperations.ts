@@ -1,15 +1,16 @@
 /** Which request belongs to which operation, across two versions of a spec. */
-import { matchPathTemplate } from '@shared/contracts/operationMatcher';
 import type { CollectionItem, HttpRequest, ImportedOperation } from '@/types';
 import { serverOf } from './mergeValues';
 
 /** `get_1`, `list_2`: numbered by a generator, so the next spec may give it to another path. */
 const NUMBERED_ID = /_\d+$/;
 
+const withoutTrailingSlash = (path: string) => path.replace(/(.)\/$/, '$1');
+
 const exactPlace = ({ method, path }: ImportedOperation) => `${method} ${path}`;
 /** Without parameter names: `/users/{id}` and `/users/{userId}` are one place. */
 const place = ({ method, path }: ImportedOperation) =>
-  `${method} ${path.replace(/\{[^}]*\}/g, '{}').replace(/(.)\/$/, '$1')}`;
+  `${method} ${withoutTrailingSlash(path.replace(/\{[^}]*\}/g, '{}'))}`;
 const statedId = ({ operationId }: ImportedOperation) =>
   operationId && !NUMBERED_ID.test(operationId) ? operationId : undefined;
 
@@ -77,18 +78,28 @@ function splitServer(
   return { path, isSpecServer: server !== undefined };
 }
 
+/** `/r/{id}.json` as a pattern: a parameter can be a part of a segment. */
+const pathPattern = (template: string) =>
+  new RegExp(
+    `^${withoutTrailingSlash(template)
+      .split(/\{[^}]*\}/)
+      .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]+')}$`
+  );
+const literalLength = (template: string) => template.replace(/\{[^}]*\}/g, '').length;
+
 const urlKey = ({ method, url }: { method: string; url: string }) =>
   `${method.toUpperCase()} ${url}`;
 
 /** Tells which of `operations` a request is for, by its method and URL alone. */
 export class OperationFinder {
   readonly #byUrl = new Map<string, ImportedOperation[]>();
-  readonly #operations: readonly ImportedOperation[];
+  readonly #patterns: ReadonlyMap<ImportedOperation, RegExp>;
   readonly #servers: readonly string[];
 
   /** `servers` are the addresses that the operations are at. */
   constructor(operations: readonly ImportedOperation[], servers: readonly string[]) {
-    this.#operations = operations;
+    this.#patterns = new Map(operations.map((entry) => [entry, pathPattern(entry.path)]));
     this.#servers = [...servers].sort((a, b) => b.length - a.length);
     for (const operation of operations) {
       const key = urlKey(operation.request);
@@ -102,11 +113,11 @@ export class OperationFinder {
     if (sameUrl) return sameUrl;
     const place = splitServer(item.request.url, this.#servers);
     if (!place) return [];
-    let best: { operation: ImportedOperation; parameters: number } | undefined;
-    for (const operation of this.#operations) {
+    let best: { operation: ImportedOperation; literals: number } | undefined;
+    for (const operation of this.#patterns.keys()) {
       if (!this.#isAt(item, operation, place)) continue;
-      const parameters = operation.path.split('{').length;
-      if (!best || parameters < best.parameters) best = { operation, parameters };
+      const literals = literalLength(operation.path);
+      if (!best || literals > best.literals) best = { operation, literals };
     }
     return best ? [best.operation] : [];
   }
@@ -156,7 +167,7 @@ export class OperationFinder {
     return (
       operation.request.method === request.method.toUpperCase() &&
       (isSpecServer || operation.request.name === name) &&
-      matchPathTemplate(operation.path, path) !== null
+      this.#patterns.get(operation)?.test(withoutTrailingSlash(path)) === true
     );
   }
 }

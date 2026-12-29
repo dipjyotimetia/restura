@@ -50,6 +50,11 @@ describe('mergeRows', () => {
     expect(rows(base, base, [row('b', '1')]).merged).toEqual([row('b', '1')]);
   });
 
+  it('leaves the rows in the order that the user gave them', () => {
+    const mine = [row('own', '1'), row('q', '1'), row('own', '2')];
+    expect(rows([row('q', '1')], mine, [row('q', '1')]).merged).toEqual(mine);
+  });
+
   it('drops a row that the user only switched off, but not one with a value of theirs', () => {
     const off = (value: string) => row('a', value, { enabled: false });
     expect(rows([row('a', '1')], [off('1')], [])).toEqual({ merged: [], kept: [] });
@@ -74,7 +79,7 @@ describe('mergeRows', () => {
     expect(rows(tags, tags, three).merged.map(({ value }) => value)).toEqual(['a', 'b', 'c']);
     const mine = [row('tag', 'x'), row('q', ''), row('tag', 'b')];
     const { merged, kept } = rows(tags, mine, three);
-    expect(merged.map(({ value }) => value)).toEqual(['x', 'b', '']);
+    expect(merged.map(({ value }) => value)).toEqual(['x', '', 'b']);
     expect(kept).toEqual(['row tag: a, b, c']);
   });
 

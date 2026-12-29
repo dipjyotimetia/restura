@@ -200,12 +200,15 @@ export function mergeRows<T extends RowWithId>({
       }
     }
   }
-  const written = new Set<string>();
+  // Each row stays where the user has it, unless the spec changed how many there are.
+  const written = new Map<string, number>();
   const rows = mine.flatMap((row) => {
     const key = keyOf(row);
-    if (written.has(key)) return [];
-    written.add(key);
-    return merged.get(key) ?? [];
+    const index = written.get(key) ?? 0;
+    written.set(key, index + 1);
+    const group = merged.get(key) ?? [];
+    if (group.length === mineByKey.get(key)?.length) return group[index] ?? [];
+    return index === 0 ? group : [];
   });
   // A row of the last import that is not there any more was deleted by the user.
   return [...rows, ...added.filter((row) => !baseByKey.has(keyOf(row)))];

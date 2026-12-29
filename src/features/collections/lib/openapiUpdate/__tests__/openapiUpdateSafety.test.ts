@@ -111,6 +111,45 @@ describe('names of extra servers', () => {
   });
 });
 
+describe('a server that moves', () => {
+  const files = (url: string) => ({ 'GET /files': at(url, 'Files') });
+  const o = { 'GET /o': op('Orders') };
+  const next = { ...o, ...files('https://new.test'), 'GET /more': at('https://new.test', 'More') };
+
+  it('is reported when the spec left it out for a while', async () => {
+    const mine = await imported(spec({ ...o, ...files('https://files.test') }));
+    const without = updateFromOpenApi(mine, await imported(spec(o))).collection;
+    const { collection, notes } = updateFromOpenApi(without, await imported(spec(next)));
+    expect(requestNamed(collection, 'More').url).toBe('{{baseUrl3}}/more');
+    expect(variables(collection).baseUrl3).toBe('https://new.test');
+    expect(notes).toEqual([
+      'These go to https://new.test now: "Files"',
+      'New requests to https://new.test: "More"',
+    ]);
+    expect(updateFromOpenApi(collection, await imported(spec(next))).isCurrent).toBe(true);
+  });
+
+  it('is reported when its variable is deleted or switched off', async () => {
+    const moved = await imported(spec(o, { servers: [{ url: 'https://new.test' }] }));
+    const mine = await imported(spec(o));
+    mine.variables = [];
+    expect(updateFromOpenApi(mine, moved).notes).toEqual([
+      'Kept your baseUrl (the spec has https://new.test)',
+    ]);
+    mine.variables = [{ id: 'b', key: 'baseUrl', value: 'https://api.shop.test', enabled: false }];
+    expect(updateFromOpenApi(mine, moved).notes).toEqual([
+      'Kept your baseUrl switched off (the spec has https://new.test)',
+    ]);
+  });
+
+  it('keeps its name when the user has another variable for it', async () => {
+    const document = spec(files('https://files.test'));
+    const mine = await imported(document);
+    mine.variables?.push({ id: '9', key: 'baseUrl9', value: 'https://files.test', enabled: true });
+    expect(updateFromOpenApi(mine, await imported(document)).isCurrent).toBe(true);
+  });
+});
+
 describe('variables that come from an environment', () => {
   const id = { name: 'id', in: 'path', schema: { type: 'string' } };
   const document = spec({ 'GET /o/{id}': op('Order', { parameters: [id] }) });
@@ -177,6 +216,29 @@ describe('credentials', () => {
       await imported(spec({ ...o, ...partner }, components))
     );
     expect(sent(collection, 'Partner').apiKey?.key).toBe('X-Partner-Key');
+  });
+
+  it('of a folder with "No Auth" is not expected to come from above', async () => {
+    const tag = { tags: ['t'], security: [{ bearer: [] }] };
+    const mine = await imported(spec({ 'GET /a': op('A', tag) }, components));
+    mine.auth = secret;
+    const [folder] = mine.items;
+    if (folder) folder.auth = { type: 'none', inherit: false };
+    const { collection } = updateFromOpenApi(
+      mine,
+      await imported(spec({ 'GET /a': op('A', tag), 'GET /b': op('B', tag) }, components))
+    );
+    expect(requestNamed(collection, 'B').auth.type).toBe('bearer');
+  });
+
+  it('says that an edited one stays when the operation becomes public', async () => {
+    const v1 = spec({ 'GET /o': op('Orders', { security: [{ bearer: [] }] }) }, components);
+    const mine = edited({ ...(await imported(v1)), auth: secret }, 'Orders', (request) => {
+      request.auth = { type: 'bearer', bearer: { token: 'own' } };
+    });
+    const { collection, notes } = updateFromOpenApi(mine, await imported(spec(o, components)));
+    expect(sent(collection, 'Orders').bearer?.token).toBe('own');
+    expect(notes).toEqual(['Kept your edits in "Orders": auth (the spec has none)']);
   });
 
   it('does not start to send it when the spec makes an operation public', async () => {
@@ -263,6 +325,30 @@ describe('ids that a reload gave to another request of the same name', () => {
     );
     expect(goneIds(collection)).toEqual([]);
     expect(notes).toEqual([]);
+  });
+});
+
+describe('a request whose place the user changed', () => {
+  it('stays marked when the new place is another operation', async () => {
+    const mine = edited(await imported(spec({ 'GET /x': op('Get X') })), 'Get X', (request) => {
+      request.method = 'POST';
+    });
+    const next = await imported(spec({ 'POST /x': op('Post X') }));
+    const first = updateFromOpenApi(mine, next).collection;
+    const id = allRequests(first.items).find(({ name }) => name === 'Get X')?.id;
+    expect(goneIds(first)).toEqual([id]);
+    expect(goneIds(updateFromOpenApi(first, next).collection)).toEqual([id]);
+  });
+
+  it('is told apart from one whose path is a part of its own', async () => {
+    const paths = (more: object) =>
+      imported(spec({ 'GET /r/{id}': op('Report', more), 'GET /r/{id}.json': op('Json') }));
+    const mine = edited(await paths({}), 'Json', (request) => {
+      request.url = '{{baseUrl}}/r/5.json';
+    });
+    mine.items = mine.items.filter(({ name }) => name !== 'Report');
+    const next = await paths({ parameters: [query('onlyReport')] });
+    expect(updateFromOpenApi(mine, next).isCurrent).toBe(true);
   });
 });
 

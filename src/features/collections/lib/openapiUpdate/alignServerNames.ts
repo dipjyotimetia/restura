@@ -32,12 +32,17 @@ export function alignServerNames(
   const taken = new Set([...(previous?.variables ?? []), ...own].map(({ key }) => key));
   for (const name of referencedNames(mine)) taken.add(name);
 
-  // What the last import said comes first: the user may have changed the value.
+  // What the last import said wins: the user may have changed the value.
   const known = [...(previous?.variables ?? [])];
   for (const row of own) {
     if (row.enabled && !known.some(({ key }) => key === row.key)) known.push(row);
   }
-  const before = new Map(known.filter(isExtra).map(({ key, value }) => [value, key]));
+  const before = new Map(
+    known
+      .filter(isExtra)
+      .reverse()
+      .map(({ key, value }) => [value, key])
+  );
   const servers = spec.variables.filter(isExtra);
   const stillUsed = new Set(servers.map(({ value }) => before.get(value)));
   const places = new Set(
@@ -51,6 +56,8 @@ export function alignServerNames(
     // The server of an operation that was there already got another address.
     const isSameServer = () =>
       !stillUsed.has(key) &&
+      // One that an earlier spec left out is only the user's by now.
+      (!previous || previous.variables.some((row) => row.key === key)) &&
       spec.operations.some(
         ({ request }) =>
           serverOf(request.url) === key && places.has(`${request.method} ${request.url}`)

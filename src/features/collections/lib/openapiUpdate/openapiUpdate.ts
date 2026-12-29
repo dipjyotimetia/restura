@@ -2,7 +2,7 @@
  * Brings a new version of an OpenAPI spec into a collection that was imported
  * from an earlier one. Nothing is deleted and no edit is lost: see ADR 0051.
  */
-import { isConfiguredAuth, NO_AUTH } from '@shared/auth/inheritance';
+import { isConfiguredAuth, isNoAuth, NO_AUTH } from '@shared/auth/inheritance';
 import { addItem, updateItem } from '@shared/collections/tree-edit';
 import type {
   AuthConfig,
@@ -49,6 +49,9 @@ type Requests = ReadonlyMap<string, Placed>;
 
 function placeRequests(collection: Collection): Requests {
   const placed = new Map<string, Placed>();
+  // "No Auth" on a folder keeps what is above it away.
+  const handDown = (node: Collection | CollectionItem, above?: AuthConfig) =>
+    isConfiguredAuth(node.auth) ? node.auth : isNoAuth(node) ? undefined : above;
   const walk = (
     items: readonly CollectionItem[],
     parentId: string | undefined,
@@ -58,14 +61,10 @@ function placeRequests(collection: Collection): Requests {
       if (item.request?.type === 'http') {
         placed.set(item.id, { item: item as HttpItem, parentId, above });
       }
-      if (item.items) walk(item.items, item.id, isConfiguredAuth(item.auth) ? item.auth : above);
+      if (item.items) walk(item.items, item.id, handDown(item, above));
     }
   };
-  walk(
-    collection.items,
-    undefined,
-    isConfiguredAuth(collection.auth) ? collection.auth : undefined
-  );
+  walk(collection.items, undefined, handDown(collection));
   return placed;
 }
 
@@ -122,6 +121,9 @@ function mergeRequest(
   // The reverse: without its own blank auth it would start to send the one above.
   const isPublicNow =
     above !== undefined && isConfiguredAuth(mine.auth) && !isConfiguredAuth(theirs.auth);
+  if (isPublicNow && !sameContent(base.auth, theirs.auth) && !sameContent(base.auth, mine.auth)) {
+    keep('auth', theirs.auth.type);
+  }
   const request: HttpRequest = {
     ...mine,
     ...(name !== item.name && { name }),
@@ -267,7 +269,9 @@ function mergeVariables(
   for (const { key, value } of variables) {
     const before = mine.find((own) => own.key === key);
     if (!SERVER_VARIABLE.test(key) || !before) continue;
-    if (before.value !== value) {
+    if (before.value !== value && !before.enabled) {
+      kept.push(describeKept(`${key} switched off`, value));
+    } else if (before.value !== value) {
       notes.servers.push(`Requests go to ${value} instead of ${before.value} (${key})`);
     }
     const inSpec = spec.variables.find((own) => own.key === key)?.value;
@@ -275,6 +279,11 @@ function mergeVariables(
     if (!base && isNews && inSpec !== value) {
       kept.push(describeKept(key, inSpec));
     }
+  }
+  for (const row of base ? spec.variables : []) {
+    if (!SERVER_VARIABLE.test(row.key) || isStandIn(spec, row) || isMine(row.key)) continue;
+    const was = base?.variables.find(({ key }) => key === row.key);
+    if (was && was.value !== row.value) kept.push(describeKept(row.key, row.value));
   }
   if (kept.length > 0) notes.edits.push(`Kept your ${kept.join(', ')}`);
   return variables;
@@ -331,9 +340,17 @@ function linkRequests(
     .map(({ value }) => value);
   const finder = new OperationFinder(operations, servers);
   const linked = new Map<ImportedOperation, Placed>();
+  const elsewhere = new Map<ImportedOperation, Placed>();
   for (const operation of base?.operations ?? []) {
     const placed = requests.get(operation.itemId);
-    if (placed && !finder.isElsewhere(placed.item, operation)) linked.set(operation, placed);
+    if (!placed) continue;
+    (finder.isElsewhere(placed.item, operation) ? elsewhere : linked).set(operation, placed);
+  }
+  // The other operation has its own request, so this is an edit of the user.
+  for (const [operation, placed] of elsewhere) {
+    if (finder.operationsFor(placed.item).every((other) => linked.has(other))) {
+      linked.set(operation, placed);
+    }
   }
   const taken = new Set([...linked.values()].map(({ item }) => item.id));
   const open = new Set(operations.filter((entry) => !entry.gone && !linked.has(entry)));
@@ -460,7 +477,7 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
     changed++;
   }
   const addressOf = (server: string) =>
-    variables?.find(({ key }) => key === server)?.value ?? server;
+    variables?.find(({ key, enabled }) => key === server && enabled)?.value ?? `{{${server}}}`;
   for (const [server, names] of redirected) {
     notes.servers.push(`These go to ${addressOf(server)} now: ${listNames(names)}`);
   }
