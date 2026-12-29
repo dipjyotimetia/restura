@@ -118,6 +118,22 @@ describe('credentials in the request itself', () => {
     ]);
   });
 
+  it('names the proxy that gets a proxy login', () => {
+    const proxy = { enabled: true, type: 'http', host: 'proxy.test', port: 3128 };
+    const auth = { username: 'me', password: '{{proxyPassword}}' };
+    const uses = (settings: object) =>
+      credentialUses({ collection: collectionOf([]), items: [saved('r', { settings })] }, []);
+    expect(uses({ proxy: { ...proxy, auth } })).toEqual([
+      expect.objectContaining({
+        url: 'http://proxy.test:3128',
+        isLiteral: false,
+        secrets: new Set(['proxyPassword']),
+      }),
+    ]);
+    expect(uses({ proxy })).toEqual([]);
+    expect(uses({ proxy: { ...proxy, auth, enabled: false } })).toEqual([]);
+  });
+
   it('leaves out text that is not sent', () => {
     const text = '{{apiKey}}';
     expect(of({ name: text, description: text, preRequestScript: text })).toEqual([]);

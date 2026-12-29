@@ -158,7 +158,7 @@ const URL_HOST_VARIABLE =
   /^\s*(?:[a-z][a-z0-9+.-]*:\/\/)?\{\{([^{}]+)\}\}(?::\d+)?(?=[/\\?#]|\s*$)/i;
 
 /** Not sent, or read apart from the rest of the request. */
-const APART = new Set(['id', 'name', 'description', 'auth', 'preRequestScript', 'testScript']);
+const APART = ['id', 'name', 'description', 'auth', 'preRequestScript', 'testScript'];
 
 /** Every text below `value` that is sent. */
 function* textsIn(value: unknown): Generator<string> {
@@ -166,9 +166,7 @@ function* textsIn(value: unknown): Generator<string> {
     yield value;
   } else if (value !== null && typeof value === 'object') {
     if ((value as Row).enabled === false) return;
-    for (const [key, child] of Object.entries(value)) {
-      if (!APART.has(key)) yield* textsIn(child);
-    }
+    for (const child of Object.values(value)) yield* textsIn(child);
   }
 }
 
@@ -196,6 +194,11 @@ function factsOf(request: Record<string, unknown>): RequestFacts {
   if (known) return known;
   const carried: Carried[] = [];
   const rest: Record<string, unknown> = { ...request };
+  for (const field of APART) delete rest[field];
+  const settings = request.settings as { proxy?: ProxyConfig } | undefined;
+  // The proxy login goes to the proxy, not to the server.
+  if (settings?.proxy)
+    rest.settings = { ...settings, proxy: { ...settings.proxy, auth: undefined } };
   const takeRows = (rows: Row[], kind: string): Row[] =>
     rows.filter((row) => {
       if (!isCredentialRow(row)) return true;
@@ -350,6 +353,13 @@ export function credentialUses(
     ];
     const via = all.length > 0 ? viaOf(request) : line``;
     for (const url of urls) for (const carried of all) push(url, via, carried);
+    const proxy = (request.settings as { proxy?: ProxyConfig } | undefined)?.proxy;
+    const proxyUrl = requestProxy(proxy);
+    if (proxyUrl && proxy?.auth) {
+      const credential = `proxy ${JSON.stringify(proxy.auth)}`;
+      const isLiteral = !hasVariableToken(credential);
+      push(proxyUrl, line``, { carries: line`its proxy login`, credential, isLiteral });
+    }
     if (auth?.type !== 'oauth2') return;
     // The token URL also where only the user can renew the login: the client secret goes there.
     const logins = loginServers(auth, String(request.type ?? '')).map(({ url }) => url);
