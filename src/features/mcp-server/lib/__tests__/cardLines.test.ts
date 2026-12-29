@@ -157,7 +157,9 @@ it('refuses an approved edit when a line of its card changed meanwhile', async (
   const pending = start('set_environment_variable');
   await vi.waitFor(() => expect(useMcpServerRuntimeStore.getState().approvals).toHaveLength(1));
   const card = useMcpServerRuntimeStore.getState().approvals[0]!;
-  expect(card.details.join('\n')).toContain('Sends bearer credentials to https://other.test');
+  expect(card.details.join('\n')).toMatch(
+    /Sends bearer credentials, .* to https:\/\/other\.test\n/
+  );
   // The environment is untouched, but another credential would now move with it.
   useCollectionStore.setState({ collections: [{ ...collection, items: [] }] });
   settleApproval(card.callId, 'approved');

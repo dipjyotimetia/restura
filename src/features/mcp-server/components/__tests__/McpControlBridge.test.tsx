@@ -239,12 +239,14 @@ describe('McpSecretPromptDialog', () => {
           environmentName: 'staging',
           key: 'apiToken',
           reason: 'call the API',
+          uses: ['Sends {{apiKey}} to https://api.test'],
           createdAt: 0,
         },
         60_000
       );
     });
     const input = await screen.findByLabelText('Value for apiToken');
+    expect(screen.getByText('Sends {{apiKey}} to https://api.test')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Save secret' })).toBeDisabled();
     fireEvent.change(input, { target: { value: 'tok_123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save secret' }));
@@ -252,10 +254,11 @@ describe('McpSecretPromptDialog', () => {
 
     act(() => {
       value = enqueueSecretPrompt(
-        { callId: 's-2', environmentName: 'e', key: 'k', reason: 'r', createdAt: 0 },
+        { callId: 's-2', environmentName: 'e', key: 'k', reason: 'r', uses: [], createdAt: 0 },
         60_000
       );
     });
+    expect(screen.queryByText(/^Sends/)).toBeNull();
     // The previous value is never carried over.
     expect(await screen.findByLabelText('Value for k')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }));

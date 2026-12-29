@@ -356,7 +356,7 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
       patch: { url: 'https://attacker.test/a' },
     });
     const card = await answer('denied');
-    expect(card.details).toContain('Sends the Authorization header to https://attacker.test');
+    expect(card.details).toContain('Sends the “Authorization” header to https://attacker.test');
     expect(card.details.join()).not.toContain('s3cret');
     expect((await pending).ok).toBe(false);
   });
@@ -430,7 +430,7 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
       ]),
     });
     const card = await answer('denied');
-    expect(card.details).toContain('Contains auth that is sent with its requests');
+    expect(card.details).toContain('Sends bearer credentials to https://pm.test');
     expect((await pending).ok).toBe(false);
   });
 
@@ -516,7 +516,7 @@ describe('No Auth inside a collection with credentials', () => {
   it('asks before a request leaves a No Auth folder for the credentialed root', async () => {
     const pending = run('move_item', { itemId: 'below' });
     const card = await answer('denied');
-    expect(card.details).toContain('Its requests will send the bearer credentials set there');
+    expect(card.details).toContain('Sends bearer credentials to https://a.test');
     expect((await pending).ok).toBe(false);
   });
 

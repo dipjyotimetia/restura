@@ -31,6 +31,8 @@ export interface PendingSecretPrompt {
   environmentName: string;
   key: string;
   reason: string;
+  /** Requests that send the secret once it is set. */
+  uses: string[];
   client?: string;
   createdAt: number;
 }

@@ -14,7 +14,7 @@ import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { applyPathVariables } from '@shared/protocol/path-variables';
 import { buildProxyBody, isSendableRow } from '@shared/protocol/request-spec';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
-import { isManualProxyType } from '@shared/types/security';
+import { isReferenceOnly } from '@shared/secrets/reference-only';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
 import { unresolvedHostVariable } from '@shared/variables/tokens';
@@ -37,7 +37,7 @@ import type {
   RequestBody,
 } from '@/types';
 import { block, type CardText, cardOrigin, cardUrl, group, line, longUrl, row } from './cardText';
-import { loginServers } from './credentialGuard';
+import { loginServers, requestProxy } from './credentialUses';
 
 type Resolve = (text: string) => string;
 /** A saved request in its folder scope. Connection presets are saved too, but never run. */
@@ -82,6 +82,9 @@ function previewUrl(request: CollectionRequest, resolve: Resolve): string {
   return url.trim() === '' || url.trimStart().startsWith('{{') ? url : withDefaultScheme(url);
 }
 
+/** Leaves the `{{variables}}` in: what is saved, not what is sent. */
+const AS_SAVED: Resolve = (text) => text;
+
 type SentRow = KeyValue & Pick<FormDataItem, 'contentType'>;
 
 function rowGroup(label: CardText, rows: readonly SentRow[] | undefined, resolve: Resolve) {
@@ -89,7 +92,10 @@ function rowGroup(label: CardText, rows: readonly SentRow[] | undefined, resolve
     label,
     (rows ?? []).filter(isSendableRow).map((sent) => {
       const name = resolve(sent.key);
-      const hidden = sent.secret === true || isSecretFieldName(name);
+      const hidden =
+        (sent.secret === true || isSecretFieldName(name)) &&
+        // As saved, `{{token}}` says which credential it is and holds none.
+        !(resolve === AS_SAVED && isReferenceOnly(sent.value));
       // A line of its own: within the row it could be mistaken for the value.
       const type = sent.contentType ? [line`Content-Type: ${sent.contentType}`] : [];
       return row(name, hidden ? null : resolve(sent.value), type);
@@ -129,14 +135,17 @@ function httpBodyLines(body: RequestBody | undefined, resolve: Resolve): CardTex
 
 function contentLines(request: CollectionRequest, resolve: Resolve): CardText[] {
   switch (request.type) {
-    case 'http': {
-      const body = httpBodyLines(request.body, resolve);
+    case 'http':
       return [
         ...rowGroup(line`Query`, request.params, resolve),
         ...rowGroup(line`Headers`, request.headers, resolve),
-        ...(body.length > 0 ? body : [line`No body`]),
+        ...httpBodyLines(request.body, resolve),
       ];
-    }
+    case 'sse':
+      return [
+        ...rowGroup(line`Query`, request.params, resolve),
+        ...rowGroup(line`Headers`, request.headers, resolve),
+      ];
     case 'grpc':
       return [
         line`Calls: ${resolve(`${request.service}/${request.method}`)}`,
@@ -152,6 +161,12 @@ function contentLines(request: CollectionRequest, resolve: Resolve): CardText[] 
     default:
       return [];
   }
+}
+
+/** Query, headers and body of a request as an agent wrote them, for the card that saves it. */
+export function savedContent(request: CollectionRequest): CardText[] {
+  const url = 'url' in request && typeof request.url === 'string' ? request.url : '';
+  return [...longUrl(url), ...contentLines(request, AS_SAVED)];
 }
 
 /**
@@ -181,11 +196,8 @@ function otherContacts(
   }
   if (request.type !== 'http') return lines;
   const { proxy, verifySsl, followAuthHeader, followRedirects } = request.settings ?? {};
-  if (proxy?.enabled && isManualProxyType(proxy.type) && proxy.host.trim()) {
-    lines.push(
-      line`Through proxy: ${cardOrigin(`${proxy.type}://${proxy.host.trim()}:${proxy.port}`)}`
-    );
-  }
+  const through = requestProxy(proxy);
+  if (through) lines.push(line`Through proxy: ${cardOrigin(through)}`);
   if (verifySsl === false) lines.push(line`Does not check the server’s certificate`);
   if (followAuthHeader === true && followRedirects !== false) {
     lines.push(line`Keeps the Authorization header when redirected to another host`);
@@ -243,6 +255,12 @@ export function previewSend(
     origin: url.trim() ? line`${verb} ${cardOrigin(url)}` : line`${verb} (no URL)`,
     auth: { type: auth.type, inherited: auth.type !== 'none' && auth !== own },
     contacts: otherContacts(collection, target, auth, resolve),
-    content: () => [...longUrl(url), ...contentLines(request, resolve)],
+    content: () => [
+      ...longUrl(url),
+      ...contentLines(request, resolve),
+      ...(request.type === 'http' && httpBodyLines(request.body, resolve).length === 0
+        ? [line`No body`]
+        : []),
+    ],
   };
 }

@@ -217,6 +217,7 @@ async function runRegistered(
           environmentName: prepared.secretPrompt.environmentName.text,
           key: prepared.secretPrompt.key.text,
           reason: prepared.secretPrompt.reason.text,
+          uses: prepared.secretPrompt.uses.map(({ text }) => text),
           createdAt: Date.now(),
           ...(client ? { client } : {}),
         },

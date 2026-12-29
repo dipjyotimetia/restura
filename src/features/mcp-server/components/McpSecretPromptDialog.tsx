@@ -46,6 +46,11 @@ function SecretPrompt({ prompt: current }: { prompt: PendingSecretPrompt }) {
         <blockquote className="mt-2 rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted break-words">
           Agent&rsquo;s reason: {current.reason}
         </blockquote>
+        {current.uses.length > 0 && (
+          <p className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap text-sp-12 break-words">
+            {current.uses.join('\n')}
+          </p>
+        )}
         <form
           className="mt-3"
           onSubmit={(event) => {

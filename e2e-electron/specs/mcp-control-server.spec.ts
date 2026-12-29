@@ -370,6 +370,37 @@ test.describe('Desktop MCP control server', () => {
       expect(idp.spent()).toEqual([]);
       expect((await approved(page, sending, /^Send$/)).isError).toBeFalsy();
       expect(idp.spent()).toEqual(['rt-1']);
+
+      // Without a card for each edit, one that sends a credential somewhere still asks.
+      await openMcpSettings(page);
+      await chooseLevel(page, 'Approval mode', 'Auto-approve edits');
+      await closeSettings(page);
+      const collectionId = collections.find(({ name }) => name === 'Shop')?.id;
+      const request = {
+        type: 'http',
+        name: 'New',
+        url: 'https://other.test/x',
+        auth: { type: 'none', inherit: false },
+      };
+      const plain = await call('create_request', { collectionId, request });
+      expect(plain.isError).toBeFalsy();
+      const creating = call('create_request', {
+        collectionId,
+        request: {
+          ...request,
+          headers: [{ key: 'Authorization', value: 'Bearer {{t}}' }],
+          body: { type: 'json', content: '{"a":1}' },
+        },
+      });
+      await expect(dialog.getByRole('listitem')).toHaveText([
+        'In collection “Shop”',
+        'GET https://other.test/x',
+        'Sends the “Authorization” header to https://other.test',
+        /^Headers:\s+Authorization: Bearer \{\{t\}\}$/,
+        /^Body \(json\), 7 characters:\s+\{"a":1\}$/,
+      ]);
+      await dialog.getByRole('button', { name: 'Deny' }).click();
+      expect((await creating).isError).toBe(true);
     } finally {
       await agent.close();
       await idp.close();

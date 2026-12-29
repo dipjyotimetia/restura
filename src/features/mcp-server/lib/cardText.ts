@@ -175,12 +175,21 @@ function urlParts(url: string): UrlParts | undefined {
   };
 }
 
+/** Scheme and host as {@link cardUrl} shows them, whole, to compare. Undefined when the host is not known. */
+export function dialledOrigin(url: string): string | undefined {
+  const parts = urlParts(url);
+  return parts && `${parts.scheme}${parts.host}`;
+}
+
 const NO_CREDENTIALS = '(credentials hidden)@';
 
 function whole(url: string): string {
   const parts = urlParts(url);
   if (!parts) {
-    return url.replace(/^(\s*[a-z][a-z0-9+.-]*:\/\/)?[^/\\?#]*@/i, `$1${NO_CREDENTIALS}`);
+    return url.replace(
+      /^(\s*(?:[a-z][a-z0-9+.-]*|\{\{[^{}]+\}\}):\/\/)?[^/\\?#]*@/i,
+      `$1${NO_CREDENTIALS}`
+    );
   }
   const { scheme, host, hasCredentials, rest } = parts;
   return `${scheme}${hasCredentials ? NO_CREDENTIALS : ''}${host}${rest}`;
@@ -204,6 +213,7 @@ export function cardOrigin(url: string): CardText {
   if (parts) return line`${parts.scheme}${parts.host}`;
   // `{{host}}/path`: up to the path, without credentials.
   const [, scheme = '', host = ''] =
-    /^([a-z][a-z0-9+.-]*:\/\/)?(?:[^/\\?#]*@)?([^/\\?#]*)/i.exec(url.trim()) ?? [];
+    /^((?:[a-z][a-z0-9+.-]*|\{\{[^{}]+\}\}):\/\/)?(?:[^/\\?#]*@)?([^/\\?#]*)/i.exec(url.trim()) ??
+    [];
   return line`${scheme}${host}`;
 }

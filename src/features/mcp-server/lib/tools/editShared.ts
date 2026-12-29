@@ -6,7 +6,9 @@
 
 import { canEditEnvironment, type McpServerConsent } from '@shared/mcp-server/consent';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Environment } from '@/types';
+import type { SendContext } from '../credentialGuard';
 import { updateMcpConsent } from '../settings';
 import { refuse, SETTINGS_HINT, type ToolEnv } from './types';
 
@@ -36,6 +38,12 @@ export class UndoConflictError extends Error {
     );
     this.name = 'UndoConflictError';
   }
+}
+
+/** What the user's next Send resolves with. */
+export function sendContext(): SendContext {
+  const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+  return { environments, activeEnvironmentId, globals: useGlobalsStore.getState().vars };
 }
 
 export const currentEnvironment = (id: string) =>

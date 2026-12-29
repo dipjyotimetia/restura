@@ -139,3 +139,9 @@ describe('URLs', () => {
     expect(longUrl('https://api.test/')).toEqual([]);
   });
 });
+
+it('never shows a login behind a scheme that is a variable', () => {
+  const url = '{{proto}}://me:pw@api.test/a';
+  expect(cardUrl(url).text).toBe('{{proto}}://(credentials hidden)@api.test/a');
+  expect(cardOrigin(url).text).toBe('{{proto}}://api.test');
+});
