@@ -341,6 +341,8 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
       {
         envVars,
         environmentVars,
+        ...(opts.envName === undefined ? {} : { envName: opts.envName }),
+        ...(environment.nameProblem ? { envNameProblem: environment.nameProblem } : {}),
         ...(globalsVars ? { globalsVars } : {}),
         ...(Object.keys(overrideVars).length > 0 ? { overrideVars } : {}),
         bail: Boolean(opts.bail),

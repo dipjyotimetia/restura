@@ -36,15 +36,23 @@ it('reads the chosen environment, and nothing from the machine', async () => {
 
 it('lists the names when none or an unknown one is given', async () => {
   await expect(loadRunEnvironment(file, undefined)).rejects.toThrow(/--env-name \(dev, prod\)/);
-  await expect(loadRunEnvironment(file, 'qa')).rejects.toThrow(/"qa" \(dev, prod\)/);
+  // The collection can still have it, so this is not an error yet.
+  expect(await loadRunEnvironment(file, 'qa')).toMatchObject({
+    variables: {},
+    nameProblem: expect.stringMatching(/"qa" \(dev, prod\)/),
+  });
 });
 
 it('keeps flat files as they were, without --env-name', async () => {
   const flat = join(dir, 'env.json');
   await writeFile(flat, '{"host":"${SECRET}"}');
   expect((await loadRunEnvironment(flat, undefined)).variables).toEqual({ host: 'leak' });
-  await expect(loadRunEnvironment(flat, 'dev')).rejects.toThrow('--env-name needs');
-  await expect(loadRunEnvironment(undefined, 'dev')).rejects.toThrow('--env-name needs');
+  const nameProblem = expect.stringContaining('--env-name needs');
+  expect(await loadRunEnvironment(flat, 'dev')).toMatchObject({
+    variables: { host: 'leak' },
+    nameProblem,
+  });
+  expect(await loadRunEnvironment(undefined, 'dev')).toMatchObject({ variables: {}, nameProblem });
 });
 
 it('says which private file is broken, without its text', async () => {

@@ -4,7 +4,7 @@ import type { Command } from 'commander';
 import type { SchemaDriftMode } from '../runner/executors/grpc-drift.js';
 import type { HttpFileRunOptions } from '../runner/httpFileRun.js';
 
-/** Flags for `.http` files. `--env-name` also belongs to their environment file. */
+/** Flags for `.http` files, and `--env-name`, which also chooses an environment of a collection. */
 export interface HttpFileFlags {
   envName?: string;
   line?: string[];
@@ -16,7 +16,10 @@ const collect = (value: string, previous: string[] = []) => [...previous, value]
 
 export function addHttpFileFlags(command: Command): Command {
   return command
-    .option('--env-name <name>', 'Environment to use from an http-client.env.json given with --env')
+    .option(
+      '--env-name <name>',
+      'Environment to use, from the collection or from an http-client.env.json given with --env'
+    )
     .option('--line <n>', '.http file: run the request at this line (repeatable)', collect)
     .option(
       '--allow-env <names>',

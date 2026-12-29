@@ -59,6 +59,15 @@ const insideRoot = (path: string, root: string) =>
     throw new Error(`${basename(path)} ${error.message}`);
   });
 
+/** The `--env` file as the run uses it. */
+export interface RunEnvironment extends HttpEnvironment {
+  /**
+   * The file does not have the `--env-name` environment. That is an error only if
+   * the collection does not have it either (`chooseEnvironment`).
+   */
+  nameProblem?: string;
+}
+
 /**
  * `--env` and `--env-name`. Named environments never read the machine's variables: their
  * file comes with the repository, so `${NAME}` in it stays as written.
@@ -66,25 +75,35 @@ const insideRoot = (path: string, root: string) =>
 export async function loadRunEnvironment(
   path: string | undefined,
   name: string | undefined
-): Promise<HttpEnvironment> {
+): Promise<RunEnvironment> {
   const named = path === undefined ? undefined : await loadHttpEnvironmentFiles(path);
   if (!path || !named) {
-    if (name !== undefined) {
-      throw new Error(
-        '--env-name needs --env with a file of named environments (http-client.env.json)'
-      );
-    }
     const variables = path ? await loadEnv(path, { expandEnvVars: true }) : {};
-    return { variables, secrets: [], unusable: {} };
+    return {
+      variables,
+      secrets: [],
+      unusable: {},
+      ...(name === undefined
+        ? {}
+        : {
+            nameProblem:
+              '--env-name needs a collection with that environment, or --env with a file of named environments (http-client.env.json)',
+          }),
+    };
   }
   const files = [named.file, ...named.privateFiles.map(([, file]) => file)];
   const names = httpEnvironmentNames(files);
-  if (name === undefined || !names.includes(name)) {
-    const problem =
-      name === undefined
-        ? `${path} holds several environments; choose one with --env-name`
-        : `--env-name: ${path} has no environment "${name}"`;
-    throw new Error(`${problem} (${names.join(', ') || 'it has none'})`);
+  const listed = `(${names.join(', ') || 'it has none'})`;
+  if (name === undefined) {
+    throw new Error(`${path} holds several environments; choose one with --env-name ${listed}`);
+  }
+  if (!names.includes(name)) {
+    return {
+      variables: {},
+      secrets: [],
+      unusable: {},
+      nameProblem: `--env-name: ${path} has no environment "${name}" ${listed}`,
+    };
   }
   for (const [file] of named.privateFiles) {
     process.stderr.write(`[restura] using private values from ${file}\n`);

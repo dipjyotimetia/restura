@@ -5,10 +5,12 @@ import { flattenCollection } from '@shared/collection-run/flatten';
 import { httpFileBlock, isHttpFile } from '@shared/collections/http-file';
 import { getPostmanSidecar } from '@shared/collections/postman';
 import { isGraphQLSubscriptionRequest, SUBSCRIPTION_SKIP_REASON } from '@shared/graphql/wire';
+import { COLLECTION_VARIABLES_ENTRY } from '@shared/opencollection/environment-names';
 import {
   loadCollectionFromDir,
   loadCollectionFromFile,
 } from '@shared/opencollection/node/fs-reader';
+import type { OpenCollection } from '@shared/opencollection/schemas';
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { resolveMcpEffectiveAuth } from '@shared/protocol/mcp-auth';
 import type {
@@ -28,6 +30,7 @@ import {
 } from './collectionVariables.js';
 import { type LoadedHttpFile, loadHttpFile } from './httpFileCollection.js';
 import { loadLegacyFileCollection, warnLegacyOnce } from './legacyCollection.js';
+import { type NamedEnvironments, namedEnvironments } from './namedEnvironments.js';
 import {
   type CliPostmanImportReport,
   importPostmanFolder,
@@ -133,6 +136,8 @@ export interface LoadCollectionOptions {
   postmanLimits?: PostmanLimits;
   /** The caller runs `.http` files with `HttpFileRun`; others must not send them half resolved. */
   httpFiles?: boolean;
+  /** `--env-name`: the environment of an OpenCollection file to use (`namedEnvironments.ts`). */
+  envName?: string;
 }
 
 export interface LoadedCollection {
@@ -158,6 +163,8 @@ export interface LoadedCollection {
   importReport?: CliPostmanImportReport;
   /** `.http` files only. */
   httpFile?: LoadedHttpFile;
+  /** With `envName` only: the environments to choose from, and the chosen one if it is there. */
+  named?: NamedEnvironments;
 }
 
 /**
@@ -220,7 +227,7 @@ async function loadCollectionByFormat(
     // Postman (.zip / .json / Postman-v3 YAML) first; other YAML is OpenCollection.
     const postman = await loadPostmanFile(target, limits);
     if (postman) return fromPostman(postman.collection, postman.report);
-    return loadOpenCollectionFile(target);
+    return fromOpenCollection(await loadCollectionFromFile(target), 'opencollection-file', options);
   }
 
   if (!info.isDirectory()) {
@@ -228,7 +235,9 @@ async function loadCollectionByFormat(
   }
 
   const ocRoot = await findExisting(target, ['opencollection.yml', 'opencollection.yaml']);
-  if (ocRoot) return loadOpenCollectionDir(target);
+  if (ocRoot) {
+    return fromOpenCollection(await loadCollectionFromDir(target), 'opencollection-dir', options);
+  }
 
   const legacyRoot = await findExisting(target, ['_collection.yaml']);
   if (legacyRoot) {
@@ -302,27 +311,28 @@ async function loadHttpFileCollection(
 // OpenCollection paths
 // ---------------------------------------------------------------------------
 
-async function loadOpenCollectionFile(path: string): Promise<LoadedCollection> {
-  const oc = await loadCollectionFromFile(path);
+function fromOpenCollection(
+  oc: OpenCollection,
+  format: 'opencollection-file' | 'opencollection-dir',
+  { envName }: LoadCollectionOptions
+): LoadedCollection {
   const internal = ocToInternal(oc);
+  const named = envName === undefined ? undefined : namedEnvironments(oc, envName);
+  // Once one is chosen, a first entry with another name than `default` is an
+  // environment too, and no longer the collection's variables.
+  if (named?.chosen) internal.variables = named.collectionVariables;
+  const meta = extractMeta(internal, named?.chosen?.names);
+  const secretNames = [...(meta.secretVariableNames ?? []), ...(named?.chosen?.secretNames ?? [])];
   return {
-    meta: extractMeta(internal),
+    meta: { ...meta, ...(secretNames.length > 0 ? { secretVariableNames: secretNames } : {}) },
     ...flattenInternal(internal),
-    format: 'opencollection-file',
+    format,
+    ...(named ? { named } : {}),
   };
 }
 
-async function loadOpenCollectionDir(dir: string): Promise<LoadedCollection> {
-  const oc = await loadCollectionFromDir(dir);
-  const internal = ocToInternal(oc);
-  return {
-    meta: extractMeta(internal),
-    ...flattenInternal(internal),
-    format: 'opencollection-dir',
-  };
-}
-
-function extractMeta(c: Collection): LoadedCollection['meta'] {
+/** `chosen`: the environments in use, whose private variables count next to the collection's own. */
+function extractMeta(c: Collection, chosen: readonly string[] = []): LoadedCollection['meta'] {
   const out: LoadedCollection['meta'] = { name: c.name };
   if (c.description) out.description = c.description;
   if (c.contractSpec) out.contractSpec = c.contractSpec;
@@ -333,8 +343,12 @@ function extractMeta(c: Collection): LoadedCollection['meta'] {
     ._oc?.extensions?.['x-restura-private-variables'];
   if (Array.isArray(privateVariables)) {
     out.privateVariableNames = privateVariables.flatMap((entry) => {
-      const names = (entry as { names?: unknown }).names;
-      return Array.isArray(names)
+      const { environment, names } = (entry ?? {}) as { environment?: unknown; names?: unknown };
+      const applies =
+        typeof environment !== 'string' ||
+        environment === COLLECTION_VARIABLES_ENTRY ||
+        chosen.includes(environment);
+      return applies && Array.isArray(names)
         ? names.filter((name): name is string => typeof name === 'string')
         : [];
     });

@@ -84,7 +84,7 @@
       },
       {
         "command": "restura.selectEnvironment",
-        "title": "Restura: Select Environment for Send"
+        "title": "Restura: Select Environment"
       },
       {
         "command": "restura.runRequestAsTest",

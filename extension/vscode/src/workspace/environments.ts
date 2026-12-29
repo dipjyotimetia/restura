@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSON_SCHEMA, load } from 'js-yaml';
+import {
+  namedEnvironmentChain,
+  splitEnvironments,
+} from '../../../../shared/opencollection/environment-names';
 import { isRecord, ROOT_FILENAMES } from '../util/oc';
 
 export function readYaml(path: string): unknown {
@@ -17,28 +21,39 @@ function environmentsOf(rootDoc: unknown): Record<string, unknown>[] {
   return list.filter(isRecord);
 }
 
-/** The names of the collection's environments, the default one first. */
-export function listEnvironments(root: string): string[] {
+export interface EnvironmentNames {
+  /** The environments to choose from. */
+  names: string[];
+  /** Applies while none is picked: the first, unless it holds the collection's variables. */
+  fallback?: string;
+}
+
+/** The collection's environments. One called `default` that comes first is not listed: it always applies. */
+export function listEnvironments(root: string): EnvironmentNames {
   const file = ROOT_FILENAMES.map((name) => join(root, name)).find((path) => existsSync(path));
-  const environments = environmentsOf(file ? readYaml(file) : undefined);
-  return environments.flatMap(({ name }) => (typeof name === 'string' ? [name] : []));
+  const { collection, named } = splitEnvironments(
+    environmentsOf(file ? readYaml(file) : undefined)
+  );
+  const names = named.flatMap(({ name }) => (typeof name === 'string' ? [name] : []));
+  const [first] = names;
+  return { names, ...(collection || first === undefined ? {} : { fallback: first }) };
+}
+
+export interface EnvironmentLayers {
+  /** The picked environment after the one it `extends`; the env file beats them. */
+  picked: Record<string, unknown>[];
+  /** The entry with the collection's variables, which beat the env file. */
+  collection?: Record<string, unknown>;
 }
 
 /**
- * The environments whose variables apply, weakest first. The default is the
- * collection's first, as in the app and the CLI. A picked one takes its place,
- * after the ones it `extends`.
+ * The environments whose variables apply, as `restura run` has them. Without a
+ * pick the first one counts as the collection's variables, whatever its name.
  */
-export function environmentChain(rootDoc: unknown, picked?: string): Record<string, unknown>[] {
+export function environmentLayers(rootDoc: unknown, picked?: string): EnvironmentLayers {
   const environments = environmentsOf(rootDoc);
-  const first = environments[0];
-  const start = environments.find((env) => env.name === picked) ?? first;
-  if (!start || start === first) return first ? [first] : [];
-  const chain = [start];
-  for (;;) {
-    const parentName = chain[0]?.extends;
-    const parent = environments.find((env) => env.name === parentName && !chain.includes(env));
-    if (typeof parentName !== 'string' || !parent) return chain;
-    chain.unshift(parent);
-  }
+  const { collection, named } = splitEnvironments(environments);
+  const chain = picked === undefined ? undefined : namedEnvironmentChain(named, picked);
+  const always = chain ? collection : environments[0];
+  return { picked: chain ?? [], ...(always ? { collection: always } : {}) };
 }

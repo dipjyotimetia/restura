@@ -217,6 +217,35 @@ http: { method: POST, url: "{{base}}/", body: { raw: { format: text, value: "{{a
     expect(await urlWith()).toBe('/dev/dev');
     expect(await urlWith('staging')).toBe('/staging/base');
     expect(await urlWith('gone')).toBe('/dev/dev');
-    expect(listEnvironments(join(path, '..'))).toEqual(['dev', 'base', 'staging']);
+    expect(listEnvironments(join(path, '..'))).toEqual({
+      names: ['dev', 'base', 'staging'],
+      fallback: 'dev',
+    });
+  });
+
+  it('keeps the collection variables of a `default` entry whatever is picked', async () => {
+    const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    write(
+      'both/opencollection.yml',
+      `opencollection: "1.0.0"
+info: { name: B }
+config:
+  environments:
+    - name: default
+      variables: [{ name: a, value: collection }]
+    - name: staging
+      variables: [{ name: a, value: staging }, { name: b, value: staging }, { name: c, value: staging }]
+`
+    );
+    const text = `info: { type: http, name: E }\nhttp: { method: GET, url: "${root}/{{a}}/{{b}}/{{c}}" }\n`;
+    const path = write('both/e.yaml', text);
+    const outcome = await sendRequest(path, text, {
+      allowLocalhost: true,
+      allowPrivateIPs: false,
+      envFile: write('both.env.json', '{"a":"file","b":"file"}'),
+      environment: 'staging',
+    });
+    expect(outcome.ok && JSON.parse(outcome.response.body).url).toBe('/collection/file/staging');
+    expect(listEnvironments(join(path, '..'))).toEqual({ names: ['staging'] });
   });
 });
