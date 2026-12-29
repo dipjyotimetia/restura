@@ -303,10 +303,12 @@ describe('resolveOAuth2Token: passthrough rules', () => {
     expect(forms[0]?.get('grant_type')).toBe('refresh_token');
   });
 
-  it('leaves an interactive grant without a token alone', async () => {
+  it('refuses an interactive grant without a token, which would go out without credentials', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const auth = oauth({ grantType: 'authorization_code', accessToken: '' });
-    expect(await resolveOAuth2Token(auth, opts(fetch))).toBe(auth);
+    await expect(resolveOAuth2Token(auth, opts(fetch))).rejects.toThrow(
+      /no access token.*authorization_code/
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
 
