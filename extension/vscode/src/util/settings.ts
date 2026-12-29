@@ -12,6 +12,13 @@ export interface ResturaSettings {
   envFile: string;
 }
 
+/** What `restura.httpFiles` allows for `.http` files. */
+export function getHttpFilesSetting(filePath: string): 'auto' | 'on' | 'off' {
+  const c = vscode.workspace.getConfiguration('restura', workspaceFolderOf(filePath));
+  const value = c.get<string>('httpFiles');
+  return value === 'on' || value === 'off' ? value : 'auto';
+}
+
 /** The workspace folder a file belongs to, else the first one. */
 export function workspaceFolderOf(filePath: string): vscode.WorkspaceFolder | undefined {
   return (

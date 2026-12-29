@@ -1,7 +1,7 @@
 {
   "name": "restura-vscode",
   "displayName": "Restura",
-  "description": "OpenCollection language support, a Test Explorer, and inline send/run for Restura API collections — right in your editor.",
+  "description": "OpenCollection language support, a Test Explorer, and inline send/run for Restura API collections and .http files — right in your editor.",
   "version": "1.33.0",
   "license": "MIT",
   "icon": "icon.png",
@@ -25,6 +25,7 @@
     "api",
     "rest",
     "graphql",
+    "http",
     "grpc",
     "opencollection",
     "restura"
@@ -45,7 +46,8 @@
   },
   "activationEvents": [
     "workspaceContains:**/opencollection.yml",
-    "workspaceContains:**/opencollection.yaml"
+    "workspaceContains:**/opencollection.yaml",
+    "workspaceContains:**/*.{http,rest}"
   ],
   "contributes": {
     "yamlValidation": [
@@ -55,6 +57,19 @@
           "opencollection.yaml"
         ],
         "url": "./schemas/opencollection-v1.0.0.json"
+      }
+    ],
+    "languages": [
+      {
+        "id": "http",
+        "aliases": [
+          "HTTP",
+          "http"
+        ],
+        "extensions": [
+          ".http",
+          ".rest"
+        ]
       }
     ],
     "commands": [
@@ -98,7 +113,22 @@
         "restura.env": {
           "type": "string",
           "default": "",
-          "description": "Optional path to an environment file (JSON or YAML), absolute or relative to the workspace folder. Test runs pass it to the CLI as --env, and Send resolves variables from it."
+          "description": "Optional path to an environment file (JSON or YAML), absolute or relative to the workspace folder. Test runs pass it to the CLI as --env, and Send resolves variables from it. For .http files it takes the place of http-client.env.json."
+        },
+        "restura.httpFiles": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Show Run test, and Send unless the REST Client extension is enabled.",
+            "Always show Send and Run test.",
+            "Leave .http and .rest files alone."
+          ],
+          "default": "auto",
+          "description": "What Restura adds to .http and .rest files."
         }
       }
     }

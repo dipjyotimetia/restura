@@ -22,9 +22,20 @@ CodeLens actions above each request:
 - **▶ Send** (HTTP/GraphQL) — sends the request through Restura's shared protocol core (SSRF guard, header policy, redirect handling, wire-level auth) and shows the response in a side panel. Auth is inherited from the folder or collection like in the app. Variables resolve from the `restura.env` file, the collection's environment and the folders above the request; Send names any that have no value. With more than one environment, pick the one for Send above the request (test runs use the first). A running Send can be cancelled. It does not run scripts.
 - **▶ Run test** — runs just that request through the CLI and reports assertions.
 
+### 4. `.http` files
+
+`.http` and `.rest` files of the REST Client, JetBrains IDEs and Visual Studio work without an import. What is supported, and what is not sent, is in the [CLI reference](https://github.com/dipjyotimetia/restura/blob/main/cli/README.md#http-files).
+
+- **▶ Send** sends the text in the editor, saved or not. A request that uses the response of an earlier one, such as `{{login.response.body.$.token}}`, asks you to send that one first; responses are kept in memory until the file is closed. A request with a pre-request script is only run by **Run test**.
+- **▶ Run test** saves the file and runs that request through the CLI, with the ones it reads from.
+- **Environments** come from `http-client.env.json` in the folder of the file or the nearest one above it. Choose one on the first line of the file. None is used until you do. The file must be inside the workspace, links followed. `restura.env` takes its place when set.
+- **Test Explorer** shows each file with its requests. The **Problems** panel lists what is not sent (warning) or left out (information) in files you have open. Problems with files that a body names show when you send.
+- Before a file reads a name from your environment or `.env` for the first time, you are asked. Once allowed, you are not asked again for that file and name.
+- With the REST Client enabled, Restura hides its own **Send** so that there is only one. Change that with `restura.httpFiles`.
+
 ## Requirements
 
-- The [`restura` CLI](https://www.npmjs.com/package/restura-cli) on `PATH` or in your workspace `node_modules` (used by the Test Explorer and **Run test**). Override the path with `restura.cliPath`.
+- The [`restura` CLI](https://www.npmjs.com/package/restura-cli) on `PATH` or in your workspace `node_modules` (used by the Test Explorer and **Run test**). Override the path with `restura.cliPath`. For `.http` files it must know `--line`; an older one is named in the message.
 - Node.js 24+.
 - Trusted, local workspaces only (no virtual/untrusted workspaces — the extension runs a CLI and makes network requests).
 
@@ -36,6 +47,7 @@ CodeLens actions above each request:
 | `restura.allowLocalhost`  | `true`  | Allow Send/test runs to target localhost.                              |
 | `restura.allowPrivateIPs` | `false` | Allow private/RFC-1918 targets. Cloud-metadata endpoints stay blocked. |
 | `restura.env`             | `""`    | Env file (JSON/YAML), relative to the workspace folder. For Send and test runs. |
+| `restura.httpFiles` | `auto` | What to add to `.http` files: `auto` hides **Send** while the REST Client is enabled, `on` always shows it, `off` leaves the files alone. |
 
 ## Development
 

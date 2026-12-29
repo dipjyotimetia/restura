@@ -6,4 +6,5 @@ Two npm workspaces: `extension/chrome` (`@restura/extension`, a capture extensio
 - VS Code: `npm -w restura-vscode run type-check`, `npm -w restura-vscode run test:unit`
 
 Gotchas:
+- The VS Code extension imports `cli/src/runner/` (`httpFileDisk`, `runEnvironment`, `envLoader`). A change there needs its unit tests too.
 - Captured traffic can hold credentials. It is redacted with `shared/capture/secret-extractor.ts` before it is persisted. Keep that true, and never log raw exchanges.

@@ -109,11 +109,12 @@ function fromCmdShim(shimPath: string, env: CliResolveEnv): CliInvocation | unde
   return runWithNode(entry, shimDir, env);
 }
 
+const pathFolders = (env: CliResolveEnv): string[] =>
+  (env.pathEnv ?? '').split(';').flatMap((dir) => dir.trim().replace(/^"(.*)"$/, '$1') || []);
+
 function fromPath(name: string, env: CliResolveEnv): CliInvocation | undefined {
-  for (const dir of (env.pathEnv ?? '').split(';')) {
-    const trimmed = dir.trim().replace(/^"(.*)"$/, '$1');
-    if (!trimmed) continue;
-    const shim = win32.join(trimmed, `${name}.cmd`);
+  for (const dir of pathFolders(env)) {
+    const shim = win32.join(dir, `${name}.cmd`);
     if (!env.exists(shim)) continue;
     const invocation = fromCmdShim(shim, env);
     if (invocation) return invocation;
@@ -131,6 +132,8 @@ function runWithNode(
   env: CliResolveEnv
 ): CliInvocation {
   const besideShim = shimDir ? win32.join(shimDir, 'node.exe') : undefined;
-  const node = besideShim && env.exists(besideShim) ? besideShim : 'node';
+  // A bare name would be looked up in the working directory first.
+  const candidates = [besideShim, ...pathFolders(env).map((dir) => win32.join(dir, 'node.exe'))];
+  const node = candidates.find((path) => path !== undefined && env.exists(path)) ?? 'node';
   return { command: node, args: [entry] };
 }
