@@ -306,6 +306,8 @@ export const collectionSchema = z.object({
   auth: authConfigSchema.optional(),
   variables: z.array(scopedVariableSchema).optional(),
   contractSpec: contractSpecSourceSchema.optional(),
+  // Checked where it is read (`readOpenApiImport`): a bad one must not reject the collection.
+  openapiImport: z.unknown().optional(),
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
 });

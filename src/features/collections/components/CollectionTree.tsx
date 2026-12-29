@@ -342,6 +342,7 @@ interface RequestRowProps {
   isDropTarget: boolean;
   isActive: boolean;
   isSelected: boolean;
+  isGoneFromSpec: boolean;
   selectedCount: number;
   actions: TreeActions;
 }
@@ -355,6 +356,7 @@ const RequestRow = memo(function RequestRow({
   isDropTarget,
   isActive,
   isSelected,
+  isGoneFromSpec,
   selectedCount,
   actions,
 }: RequestRowProps) {
@@ -376,7 +378,7 @@ const RequestRow = memo(function RequestRow({
     actions.openItem(item);
   };
 
-  const menuProps = { collectionId, item, isSelected, selectedCount, actions };
+  const menuProps = { collectionId, item, isSelected, isGoneFromSpec, selectedCount, actions };
   const contextMenu = useLazyContextMenu(() => (
     <RequestMenuItems kit={CONTEXT_KIT} {...menuProps} />
   ));
@@ -443,6 +445,7 @@ const RequestRow = memo(function RequestRow({
             {item.name}
           </span>
         )}
+        {isGoneFromSpec && <span className="shrink-0 text-sp-11 text-warning">Not in spec</span>}
       </button>
       {contextMenu.menu}
       <RowOptionsMenu {...menuProps} menuItems={RequestMenuItems} />
@@ -453,6 +456,8 @@ const RequestRow = memo(function RequestRow({
 interface CollectionTreeItemsProps {
   collectionId: string;
   items: CollectionItem[];
+  /** Requests that the last imported OpenAPI spec does not have. */
+  goneFromSpec?: ReadonlySet<string>;
   depth?: number;
   state: TreeState;
   actions: TreeActions;
@@ -466,6 +471,7 @@ interface CollectionTreeItemsProps {
 export function CollectionTreeItems({
   collectionId,
   items,
+  goneFromSpec,
   depth = 0,
   state,
   actions,
@@ -503,6 +509,7 @@ export function CollectionTreeItems({
                   <CollectionTreeItems
                     collectionId={collectionId}
                     items={item.items}
+                    goneFromSpec={goneFromSpec}
                     depth={depth + 1}
                     state={state}
                     actions={actions}
@@ -513,7 +520,14 @@ export function CollectionTreeItems({
           );
         }
 
-        return <RequestRow key={item.id} {...common} isActive={item.id === state.activeItemId} />;
+        return (
+          <RequestRow
+            key={item.id}
+            {...common}
+            isActive={item.id === state.activeItemId}
+            isGoneFromSpec={goneFromSpec?.has(item.id) ?? false}
+          />
+        );
       })}
     </>
   );

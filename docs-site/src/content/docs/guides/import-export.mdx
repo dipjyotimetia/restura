@@ -9,7 +9,7 @@ You can bring a collection in from Postman, Insomnia, OpenAPI, Hoppscotch, Bruno
 
 **Drop a file anywhere** in the window to import it: Restura detects the format (Postman collections, environments and globals, Insomnia, OpenAPI, Hoppscotch, Bruno, `.http`, HAR, OpenCollection) and opens the import review. Nothing is added until you confirm. You can also pick a format and choose a file from **Import collection**. If the file you pick looks like a different format than the card you chose, Restura says so and offers to import it as the detected format. Import errors stay on screen until you dismiss them.
 
-The review shows the collection's request and folder counts (the whole tree, nested folders included) and the first five warnings, with how many more there are. If a collection with the same name already exists, choose **Keep both** (the import is renamed, for example to *Orders 2*) or **Replace** the existing collection (its linked workflows are removed). Nothing in the import is executed. After you confirm, a banner names the imported collection and the sidebar scrolls to it. If there were warnings, the banner also has **Show all** and **Copy warnings**.
+The review shows the collection's request and folder counts (the whole tree, nested folders included) and the first five warnings, with how many more there are. If a collection with the same name already exists, choose **Keep both** (the import is renamed, for example to *Orders 2*) or **Replace** the existing collection (its linked workflows are removed). A newer version of an OpenAPI spec can also [update the collection](#update-a-collection-from-a-newer-openapi-spec). Nothing in the import is executed. After you confirm, a banner names the imported collection and the sidebar scrolls to it. If there were warnings, the banner also has **Show all** and **Copy warnings**.
 
 ## Import
 
@@ -52,6 +52,28 @@ The review shows the collection's request and folder counts (the whole tree, nes
   </Card>
 
 </div>
+
+### Update a collection from a newer OpenAPI spec
+
+Import the new version of the spec and choose **Update** in the review. Restura finds the collection by the spec's title, so you can rename it, or by its name. The review says how many requests the update adds and changes, and lists each edit that it keeps against the spec, before you confirm. **Undo** stays on screen for a minute after the update, and works until you edit the collection.
+
+What only the spec changed is taken. What you changed stays:
+
+| In your collection | After the update |
+|---|---|
+| Auth, scripts, tests, settings, descriptions and folders | Not touched. Auth follows the spec only if you never set it. |
+| A parameter, header, form field or variable you filled in or switched off | Keeps your value. New ones are added. One that the spec dropped goes only if you never edited it, and a variable always stays. |
+| A JSON body | Merged field by field: your values stay and new fields are added. A body that isn't plain JSON, such as one with an unquoted `{{variable}}`, stays as it is if you edited it. |
+| A field that you and the spec both changed | Keeps your version. The review names it and shows what the spec has. |
+| A URL that starts with another server than `{{baseUrl}}` | Keeps your server and follows the spec's new path. |
+| A request you deleted | Stays deleted. |
+| A request whose operation is not in the new spec | Stays, marked **Not in spec** in the sidebar. Delete it, or choose **Remove "Not in spec"** in its menu to keep it. |
+
+An operation is recognised by its method and path. If the path changed, its `operationId` is used, and the review lists the move. An operation that changes both looks like one dropped and one new operation. New requests go to the folder where the other requests of their tag are now. If the spec's server changes, the review says where your requests will go.
+
+To tell your edits from the spec's changes, Restura keeps a copy of what the spec said with the collection. It stays in the app: exports, collection folders, share links and bucket sync do not contain it. Without it (you imported the spec with an older version of Restura, or opened the collection from a file) an update changes nothing that your requests send. New requests are added, new parameters and headers are added switched off, and new body fields are only listed in the review. After that first update the copy is there.
+
+An update does not change a [contract spec](/guides/collections/#contract-testing-openapi) attached to the collection.
 
 ### What doesn't survive an import
 

@@ -11,6 +11,7 @@ import { cn } from '@/lib/shared/utils';
 import type { Collection } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
 import { addSampleCollection } from '../lib/addSampleCollection';
+import { goneFromSpec } from '../lib/openapiUpdate/goneFromSpec';
 import { makeTabStop, setRovingRow } from '../lib/rovingRow';
 import { collapseAllTree, expandAllTree } from '../lib/treeEvents';
 import { CollectionMenu } from './CollectionMenu';
@@ -343,6 +344,7 @@ export function SidebarCollectionsPanel({
                           <CollectionTreeItems
                             collectionId={collection.id}
                             items={collection.items}
+                            goneFromSpec={goneFromSpec(collection)}
                             state={treeState}
                             actions={treeActions}
                           />

@@ -15,6 +15,7 @@ export * from './grpc';
 export * from './history';
 export * from './http';
 export * from './import-export';
+export * from './openapi-import';
 export * from './request';
 export * from './scripts';
 export * from './security';
