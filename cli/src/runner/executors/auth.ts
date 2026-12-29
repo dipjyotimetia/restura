@@ -13,6 +13,7 @@ import {
 } from '@shared/protocol/request-spec';
 import type { ProtocolAuthConfig } from '@shared/protocol/types';
 import { validateURL } from '@shared/protocol/url-validation';
+import { readableToWeb } from '@shared/protocol/web-stream';
 import type { AuthConfig } from '@shared/types';
 import { type Dispatcher, request as undiciRequest } from 'undici';
 import { guardedDefaultDispatcher } from '../undiciFetcher';
@@ -195,29 +196,11 @@ function createTokenFetch(dispatcher: Dispatcher | undefined): typeof globalThis
       await response.body.dump();
       return new Response(null, { status: response.statusCode, headers: responseHeaders });
     }
-    return new Response(toWebStream(response.body), {
+    return new Response(readableToWeb(response.body), {
       status: response.statusCode,
       headers: responseHeaders,
     });
   };
-}
-
-/**
- * Wrap a Node readable as a web ReadableStream (global, so Response accepts it
- * without a cast). Backpressure comes from pull(); cancel() ends the source.
- */
-function toWebStream(body: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array> {
-  const iterator = body[Symbol.asyncIterator]();
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const next = await iterator.next();
-      if (next.done) controller.close();
-      else controller.enqueue(next.value);
-    },
-    async cancel() {
-      await iterator.return?.();
-    },
-  });
 }
 
 /** A token response is a small JSON document; anything larger is refused, not buffered. */
