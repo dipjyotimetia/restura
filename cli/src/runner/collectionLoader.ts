@@ -1,15 +1,8 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { isConfiguredAuth, resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { flattenCollection } from '@shared/collection-run/flatten';
-import {
-  fileCollectionMetaSchema,
-  fileGrpcRequestSchema,
-  fileHttpRequestSchema,
-  fileMcpRequestSchema,
-  fileSseRequestSchema,
-  getRequestTypeFromFilename,
-} from '@shared/collections/legacy-file-schema';
+import { httpFileBlock } from '@shared/collections/http-file';
 import { getPostmanSidecar } from '@shared/collections/postman';
 import { isGraphQLSubscriptionRequest, SUBSCRIPTION_SKIP_REASON } from '@shared/graphql/wire';
 import {
@@ -28,8 +21,13 @@ import type {
   SseRequest,
   WebSocketRequest,
 } from '@shared/types';
-import * as yaml from 'js-yaml';
-import { v4 as uuidv4 } from 'uuid';
+import {
+  folderSecretVariableNames,
+  folderVariableValues,
+  splitCollectionVariables,
+} from './collectionVariables.js';
+import { isHttpFile, type LoadedHttpFile, loadHttpFile } from './httpFileCollection.js';
+import { loadLegacyFileCollection, warnLegacyOnce } from './legacyCollection.js';
 import {
   type CliPostmanImportReport,
   importPostmanFolder,
@@ -54,6 +52,8 @@ export interface LoadedRequestBase {
   filePath?: string;
   /** A friendly identifier for reporting — folder path + name (or legacy file path). */
   relativePath: string;
+  /** `.http` files: where the request is, counted from 1. */
+  line?: number;
   /** Names of the folders this request lives under, top-down. Empty array = root. */
   folderPath: string[];
   /**
@@ -102,9 +102,6 @@ export type LoadedRequestType = LoadedRequest['type'];
 /** The loaded request of one protocol, e.g. `LoadedRequestOf<'http'>`. */
 export type LoadedRequestOf<T extends LoadedRequestType> = Extract<LoadedRequest, { type: T }>;
 
-/** The protocols the legacy `_collection.yaml` layout stores as files. */
-type LegacyRequestType = Exclude<LoadedRequestType, 'websocket'>;
-
 /**
  * An item the CLI cannot run (Kafka / MQTT / Socket.IO presets, Postman
  * placeholders, unknown kinds). It never executes, so it is not a request
@@ -124,11 +121,18 @@ export interface SkippedItem {
 }
 
 export type CollectionFormat =
-  'opencollection-file' | 'opencollection-dir' | 'legacy-dir' | 'postman-v2' | 'postman-v3';
+  | 'opencollection-file'
+  | 'opencollection-dir'
+  | 'legacy-dir'
+  | 'postman-v2'
+  | 'postman-v3'
+  | 'http-file';
 
 export interface LoadCollectionOptions {
   /** Override the shared Postman v3 caps (tests; defaults: `POSTMAN_V3_LIMITS`). */
   postmanLimits?: PostmanLimits;
+  /** The caller runs `.http` files with `HttpFileRun`; others must not send them half resolved. */
+  httpFiles?: boolean;
 }
 
 export interface LoadedCollection {
@@ -152,6 +156,8 @@ export interface LoadedCollection {
   format: CollectionFormat;
   /** Postman inputs only: the shared import report (what was dropped / approximated). */
   importReport?: CliPostmanImportReport;
+  /** `.http` files only. */
+  httpFile?: LoadedHttpFile;
 }
 
 /**
@@ -162,7 +168,8 @@ export interface LoadedCollection {
  * 2. **OpenCollection directory** — directory containing `opencollection.yml`
  *    (or `.yaml`) and per-request `*.yaml` files / folder subdirectories.
  *    Loaded via `loadCollectionFromDir`.
- * 3. **Legacy file-collection** — directory containing `_collection.yaml`
+ * 3. **`.http` / `.rest` file** — run as it is (`httpFileRun.ts`).
+ * 4. **Legacy file-collection** — directory containing `_collection.yaml`
  *    plus `*.{http,grpc,sse,mcp}.yaml` files. This format is deprecated; a
  *    warning is emitted via stderr the first time it is seen in a run.
  *
@@ -209,6 +216,7 @@ async function loadCollectionByFormat(
   const limits = options.postmanLimits ?? {};
 
   if (info.isFile()) {
+    if (isHttpFile(target)) return loadHttpFileCollection(target, options);
     // Postman (.zip / .json / Postman-v3 YAML) first; other YAML is OpenCollection.
     const postman = await loadPostmanFile(target, limits);
     if (postman) return fromPostman(postman.collection, postman.report);
@@ -261,6 +269,35 @@ export function fromPostman(
   };
 }
 
+async function loadHttpFileCollection(
+  target: string,
+  options: LoadCollectionOptions
+): Promise<LoadedCollection> {
+  if (!options.httpFiles) {
+    throw new Error(`${target}: a .http file only runs directly, with \`restura run\``);
+  }
+  const { collection, httpFile } = await loadHttpFile(target);
+  const plans = new Map(httpFile.plans.map((plan) => [plan.id, plan]));
+  const { requests, skipped } = flattenInternal(collection);
+  return {
+    meta: extractMeta(collection),
+    requests: requests.map((item) => {
+      const plan = plans.get(item.request.id);
+      if (!plan) return item;
+      const blocked = httpFileBlock(plan);
+      return {
+        ...item,
+        filePath: target,
+        line: plan.lines.request,
+        ...(blocked === undefined ? {} : { blocked }),
+      };
+    }),
+    skipped,
+    format: 'http-file',
+    httpFile,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // OpenCollection paths
 // ---------------------------------------------------------------------------
@@ -283,32 +320,6 @@ async function loadOpenCollectionDir(dir: string): Promise<LoadedCollection> {
     ...flattenInternal(internal),
     format: 'opencollection-dir',
   };
-}
-
-/**
- * Collection variables as the run's values. A secret, private or handle-backed
- * variable carries no usable value in a file (`secret: true` exports
- * value-less), so it is never folded in as an empty string — that would sit
- * above `--env` and go out silently. Its name is returned instead: the runner
- * fails a request that still has no value for it when that request is sent
- * (`--env`, a `--data` row or an earlier script can supply one). It is not a
- * private name, which would refuse the whole run before a script could set it.
- */
-function splitCollectionVariables(
-  vars: ReadonlyArray<{ key: string; value: string; enabled?: boolean }> | undefined
-): { variables: Array<{ key: string; value: string; enabled?: boolean }>; secretNames: string[] } {
-  const variables: Array<{ key: string; value: string; enabled?: boolean }> = [];
-  const secretNames: string[] = [];
-  for (const v of vars ?? []) {
-    if (isValueLessVariable(v)) {
-      if (v.key) secretNames.push(v.key);
-      continue;
-    }
-    const item: { key: string; value: string; enabled?: boolean } = { key: v.key, value: v.value };
-    if (v.enabled !== undefined) item.enabled = v.enabled;
-    variables.push(item);
-  }
-  return { variables, secretNames };
 }
 
 function extractMeta(c: Collection): LoadedCollection['meta'] {
@@ -464,57 +475,6 @@ function withEffective(
   }
 }
 
-/**
- * The send rule for form rows is a truthy `enabled`, but the legacy file format
- * carries `formData` through as written (no schema default). A row saved without
- * the flag has always been sent, so it means enabled. OpenCollection parts are
- * normalised at the source (`ocToInternal`), so only the legacy path needs this.
- */
-function withEnabledFormRows(body: HttpRequest['body']): HttpRequest['body'] {
-  if (!Array.isArray(body?.formData)) return body;
-  return {
-    ...body,
-    formData: body.formData.map((row) =>
-      row.enabled === undefined ? { ...row, enabled: true } : row
-    ),
-  };
-}
-
-/**
- * Enabled folder variables as a value map. Secret (value-less Postman vault),
- * private and handle-backed variables are left out: the CLI cannot resolve
- * them, and an empty value must never shadow a provided one.
- */
-function folderVariableValues(
-  vars: ReadonlyArray<{ key: string; value: string; enabled?: boolean }> | undefined
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const v of vars ?? []) {
-    if (!v.key || v.enabled === false || isValueLessVariable(v)) continue;
-    out[v.key] = v.value;
-  }
-  return out;
-}
-
-/**
- * The enabled folder variables `folderVariableValues` leaves out as value-less:
- * a request sent with no value for one fails (secret semantics), never with a
- * literal `{{name}}`.
- */
-function folderSecretVariableNames(
-  vars: ReadonlyArray<{ key: string; value: string; enabled?: boolean }> | undefined
-): string[] {
-  return (vars ?? [])
-    .filter((v) => v.key && v.enabled !== false && isValueLessVariable(v))
-    .map((v) => v.key);
-}
-
-/** Secret (value-less Postman vault), private or handle-backed: no usable value on disk. */
-function isValueLessVariable(v: object): boolean {
-  const flags = v as { secret?: unknown; private?: unknown; secretRef?: unknown };
-  return flags.secret === true || flags.private === true || flags.secretRef !== undefined;
-}
-
 const PLACEHOLDER_REASON =
   'this Postman item kind has no Restura equivalent yet (imported as an empty placeholder); it is not run by the CLI.';
 
@@ -544,202 +504,6 @@ function reportSkippedPreset(type: keyof typeof PRESET_LABEL, path: string): voi
   process.stderr.write(
     `[restura] skipping ${label} preset "${path}": ${where} and are not run by the CLI.\n`
   );
-}
-
-// ---------------------------------------------------------------------------
-// Legacy file-collection path (Restura's pre-OpenCollection on-disk layout)
-// ---------------------------------------------------------------------------
-
-let legacyWarned = false;
-function warnLegacyOnce(): void {
-  if (legacyWarned) return;
-  legacyWarned = true;
-  process.stderr.write(
-    '[restura] DEPRECATION: loading the legacy `_collection.yaml` layout. ' +
-      'Re-export this collection from the Restura app to get the OpenCollection ' +
-      'directory format (`opencollection.yml`). Legacy support will be removed in a future release.\n'
-  );
-}
-
-async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCollection> {
-  const metaPath = join(directoryPath, '_collection.yaml');
-  const metaText = await readFile(metaPath, 'utf-8');
-  const metaRaw = yaml.load(metaText) as unknown;
-  const meta = fileCollectionMetaSchema.parse(metaRaw);
-
-  const requests: LoadedRequest[] = [];
-  const entries = await readdir(directoryPath, { recursive: true, withFileTypes: true });
-
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const type = getRequestTypeFromFilename(entry.name);
-    if (!type) continue;
-    // Node >=24 (engines) always sets Dirent.parentPath; the deprecated `path` alias is not needed.
-    const parent = entry.parentPath ?? directoryPath;
-    const fullPath = join(parent, entry.name);
-    const text = await readFile(fullPath, 'utf-8');
-    const raw = yaml.load(text) as unknown;
-    const variant = parseLegacyRequest(type, raw);
-    const rel = relative(directoryPath, fullPath);
-    const segments = rel.split(/[/\\]/);
-    const folderPath = segments.slice(0, -1);
-    requests.push({
-      filePath: fullPath,
-      relativePath: rel.split(sep).join('/'),
-      folderPath,
-      ...variant,
-    });
-  }
-
-  // Stable ordering — readdir order is filesystem-dependent.
-  requests.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
-
-  // `_collection.yaml` auth is the collection-level auth: a request whose own
-  // auth is `none` inherits it, as in the app and the OpenCollection path.
-  const metaAuth = meta.auth as AuthConfig | undefined;
-  if (isConfiguredAuth(metaAuth)) {
-    const collectionAuth = metaAuth;
-    for (const r of requests) {
-      const own: AuthConfig = r.request.auth ?? { type: 'none' };
-      // MCP skips an inherited scheme it can't carry (shared policy, #896).
-      r.request.auth =
-        r.type === 'mcp'
-          ? (resolveMcpEffectiveAuth(own, collectionAuth).auth ?? own)
-          : resolveEffectiveAuth(own, collectionAuth);
-    }
-  }
-
-  const outMeta: LoadedCollection['meta'] = { name: meta.name };
-  if (meta.description !== undefined) outMeta.description = meta.description;
-  const split = splitCollectionVariables(meta.variables);
-  if (split.variables.length > 0) outMeta.variables = split.variables;
-  if (split.secretNames.length > 0) outMeta.secretVariableNames = split.secretNames;
-
-  return { meta: outMeta, requests, format: 'legacy-dir' };
-}
-
-function parseLegacyRequest(
-  type: LegacyRequestType,
-  raw: unknown
-): Extract<LoadedRequestVariant, { type: LegacyRequestType }> {
-  switch (type) {
-    case 'http': {
-      const parsed = fileHttpRequestSchema.parse(raw);
-      const out: HttpRequest = {
-        id: uuidv4(),
-        name: parsed.name,
-        type: 'http',
-        method: parsed.method,
-        url: parsed.url,
-        headers: (parsed.headers ?? []).map((h) => ({
-          id: uuidv4(),
-          key: h.key,
-          value: h.value,
-          enabled: h.enabled,
-          ...(h.description !== undefined ? { description: h.description } : {}),
-        })),
-        params: (parsed.params ?? []).map((p) => ({
-          id: uuidv4(),
-          key: p.key,
-          value: p.value,
-          enabled: p.enabled,
-          ...(p.description !== undefined ? { description: p.description } : {}),
-        })),
-        body: withEnabledFormRows((parsed.body as HttpRequest['body']) ?? { type: 'none' }),
-        auth: (parsed.auth as HttpRequest['auth']) ?? { type: 'none' },
-      };
-      if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
-      if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      if (parsed.settings) out.settings = parsed.settings;
-      return { type: 'http', request: out };
-    }
-    case 'grpc': {
-      const parsed = fileGrpcRequestSchema.parse(raw);
-      const out: GrpcRequest = {
-        id: uuidv4(),
-        name: parsed.name,
-        type: 'grpc',
-        methodType: parsed.methodType,
-        url: parsed.url,
-        service: parsed.service,
-        method: parsed.method,
-        metadata: (parsed.metadata ?? []).map((m) => ({
-          id: uuidv4(),
-          key: m.key,
-          value: m.value,
-          enabled: m.enabled,
-          ...(m.description !== undefined ? { description: m.description } : {}),
-        })),
-        message: parsed.message ?? '',
-        auth: (parsed.auth as GrpcRequest['auth']) ?? { type: 'none' },
-      };
-      if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
-      if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return { type: 'grpc', request: out };
-    }
-    case 'sse': {
-      const parsed = fileSseRequestSchema.parse(raw);
-      const out: SseRequest = {
-        id: uuidv4(),
-        name: parsed.name,
-        type: 'sse',
-        url: parsed.url,
-        headers: (parsed.headers ?? []).map((h) => ({
-          id: uuidv4(),
-          key: h.key,
-          value: h.value,
-          enabled: h.enabled,
-          ...(h.description !== undefined ? { description: h.description } : {}),
-        })),
-        params: (parsed.params ?? []).map((p) => ({
-          id: uuidv4(),
-          key: p.key,
-          value: p.value,
-          enabled: p.enabled,
-          ...(p.description !== undefined ? { description: p.description } : {}),
-        })),
-        auth: (parsed.auth as SseRequest['auth']) ?? { type: 'none' },
-      };
-      if (parsed.eventFilter) out.eventFilter = parsed.eventFilter;
-      if (parsed.reconnectOnResume !== undefined) out.reconnectOnResume = parsed.reconnectOnResume;
-      if (parsed.autoReconnect !== undefined) out.autoReconnect = parsed.autoReconnect;
-      if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
-      if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return { type: 'sse', request: out };
-    }
-    case 'mcp': {
-      const parsed = fileMcpRequestSchema.parse(raw);
-      const out: McpRequest = {
-        id: uuidv4(),
-        name: parsed.name,
-        type: 'mcp',
-        url: parsed.url,
-        transport: parsed.transport,
-        headers: (parsed.headers ?? []).map((h) => ({
-          id: uuidv4(),
-          key: h.key,
-          value: h.value,
-          enabled: h.enabled,
-          ...(h.description !== undefined ? { description: h.description } : {}),
-        })),
-        auth: (parsed.auth as McpRequest['auth']) ?? { type: 'none' },
-      };
-      if (parsed.stdio) {
-        // Carried for fidelity only; the MCP executor refuses stdio.
-        out.stdio = {
-          command: parsed.stdio.command,
-          args: parsed.stdio.args ?? [],
-          ...(parsed.stdio.cwd !== undefined ? { cwd: parsed.stdio.cwd } : {}),
-        };
-      }
-      if (parsed.roots) out.roots = parsed.roots as McpRequest['roots'] & object;
-      if (parsed.defaultMethod) out.defaultMethod = parsed.defaultMethod;
-      if (parsed.defaultParams) out.defaultParams = parsed.defaultParams;
-      if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
-      if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return { type: 'mcp', request: out };
-    }
-  }
 }
 
 async function findExisting(dir: string, candidates: string[]): Promise<string | null> {

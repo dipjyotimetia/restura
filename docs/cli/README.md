@@ -26,7 +26,7 @@ Supported protocols in collection runs: HTTP, GraphQL, gRPC (unary), SSE, WebSoc
 |---|---|
 | `0` | Every request passed and at least one request ran. Skipped items (Kafka / MQTT / Socket.IO presets, GraphQL subscriptions, placeholders, unknown kinds) are not requests: they neither fail the run nor count as "a request ran" |
 | `1` | A request failed or errored; no request ran (empty collection or filter, or only skipped items); the run was interrupted (first SIGINT / SIGTERM cancels cooperatively and the partial result is reported); or `--fail-on-skip` was set and an item was skipped |
-| `2` | Internal error or invalid input: missing collection, bad flag or reporter name, I/O failure, a Postman input over the caps, `--strict-import` with a non-empty import report, a share link or `s3://` source that cannot be opened (bad link or key, no AWS credentials, missing passphrase, nothing synced at that prefix) |
+| `2` | Internal error or invalid input: missing collection, bad flag or reporter name, I/O failure, a Postman input over the caps, `--strict-import` with a non-empty import report or `.http` entry, a share link or `s3://` source that cannot be opened (bad link or key, no AWS credentials, missing passphrase, nothing synced at that prefix) |
 | `130` | A second SIGINT / SIGTERM while the first is still cancelling (forced exit) |
 
 `--reporter json --output run.json` writes the run as one JSON document. Its contract is [`run-result.schema.json`](./run-result.schema.json) (JSON Schema 2020-12):
@@ -35,9 +35,10 @@ Supported protocols in collection runs: HTTP, GraphQL, gRPC (unary), SSE, WebSoc
 |---|---|
 | `schemaVersion` | Integer, currently `1`. Bumped only for a breaking change (a field removed or retyped); new optional fields do not bump it, so ignore unknown properties |
 | `meta`, `durationMs` | Collection name and directory, start time (Unix ms), planned request count, iteration count |
-| `requests[]` | One entry per executed request and iteration: redacted `request` projection, `status`, `passed`, `durationMs`, `bodyBytes`, plus optional `errorMessage`, `assertions`, `streamEvents`, `consoleLogs`, `grpcStatus`, `notSent`, `skipped` (`pm.execution.skipRequest()`) |
+| `requests[]` | One entry per executed request and iteration: redacted `request` projection, `status`, `passed`, `durationMs`, `bodyBytes`, plus optional `errorMessage`, `assertions`, `streamEvents`, `consoleLogs`, `line` (`.http` files), `grpcStatus`, `notSent`, `skipped` (`pm.execution.skipRequest()`) |
 | `summary` | `total` (executed requests only), `passed`, `failed`, `errored`, and optional `notSent`, `skipped`, `skippedItems` |
 | `skippedItems[]` | Items the CLI cannot run: `{ name, path, type, status: "skipped", reason }`. Present only when non-empty; also shown as `<skipped message="…"/>` in JUnit, a row in HTML and a stderr notice |
+| `httpFileReport` | `.http` files: `entries` with `line`, `request`, `effect` (`blocks` or `note`), `kind` and `message` for what is not followed |
 | `importReport`, `interrupted` | Postman import loss report; `true` when the run was cancelled |
 
 ### Contract validation

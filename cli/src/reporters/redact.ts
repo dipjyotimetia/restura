@@ -41,7 +41,13 @@ export interface ReportedRequest {
 }
 
 export type ReportedRunResult = Omit<RunResult, 'requests'> & {
-  requests: Array<Omit<RequestRunResult, 'request'> & { request: ReportedRequest }>;
+  requests: Array<
+    Omit<RequestRunResult, 'request'> & {
+      request: ReportedRequest;
+      /** `.http` files: the line of the request. */
+      line?: number;
+    }
+  >;
 };
 
 const CREDENTIAL_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
@@ -63,6 +69,7 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
     requests: result.requests.map((r) => ({
       ...r,
       request: reportedRequest(r.request),
+      ...(r.request.line !== undefined ? { line: r.request.line } : {}),
       ...(r.errorMessage !== undefined
         ? { errorMessage: redactDiagnosticText(r.errorMessage) }
         : {}),

@@ -18,7 +18,6 @@ import type {
   RequestRunResult,
   RunMeta,
   RunResult,
-  ScriptConsoleLine,
   SkippedRunItem,
 } from '../reporters/types.js';
 import { type LoadedRequest, loadCollection, type SkippedItem } from './collectionLoader.js';
@@ -33,11 +32,14 @@ import {
 import type { ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
+import { HttpFileRun, type HttpFileRunOptions } from './httpFileRun.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
 import { responseChecks } from './responseChecks.js';
 import { protocolResultFields } from './resultFields.js';
 import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
+import { httpVersionWarning, mcpRootsWarning } from './runNotices.js';
+import { consoleLogsField } from './scriptConsole.js';
 import {
   applyPreRequestMetadata,
   isNoAnswer,
@@ -46,42 +48,6 @@ import {
   runTestScript,
 } from './scriptRunner.js';
 import { buildDispatcher, type TlsOptions } from './undiciFetcher.js';
-
-/**
- * The CLI does not apply the per-request HTTP version preference (#864, a
- * desktop-only setting): undici negotiates the protocol as usual. Returns the
- * one warning to print for a run, or undefined when no request forces one.
- */
-export function httpVersionWarning(requests: readonly LoadedRequest[]): string | undefined {
-  const forced = requests.filter((r) => {
-    if (r.type !== 'http') return false;
-    const v = r.request.settings?.httpVersion;
-    return v !== undefined && v !== 'auto';
-  }).length;
-  if (forced === 0) return undefined;
-  const noun = forced === 1 ? '1 request sets' : `${forced} requests set`;
-  return (
-    `[restura] WARNING: ${noun} an httpVersion preference that the CLI does not apply; ` +
-    'the protocol is negotiated as usual. Use the desktop app to force HTTP/1.1, HTTP/2 or h2c.\n'
-  );
-}
-
-/**
- * A saved MCP request's roots answer a server's `roots/list`, which only the
- * desktop app does. Returns the one notice to print for a run.
- */
-export function mcpRootsWarning(requests: readonly LoadedRequest[]): string | undefined {
-  // A stdio request is refused anyway, with its own reason.
-  const [first, ...rest] = requests.filter(
-    (r) => r.type === 'mcp' && r.request.transport !== 'stdio' && r.request.roots?.length
-  );
-  if (!first) return undefined;
-  const more = rest.length > 0 ? ` (and ${rest.length} more)` : '';
-  return (
-    `[restura] WARNING: the roots saved on MCP request "${first.request.name}"${more} are not sent; ` +
-    'the CLI offers servers no roots. Use the desktop app for a server that asks for them.\n'
-  );
-}
 
 export interface RunOptions {
   envVars: Record<string, string>;
@@ -148,56 +114,14 @@ export interface RunOptions {
   failOnSchemaDrift?: SchemaDriftMode;
   /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
   ignoreCollectionTlsOverrides?: boolean;
+  /** Flags for a `.http` file; an error with another format. */
+  httpFile?: HttpFileRunOptions;
   /**
    * Cooperative cancel (Ctrl-C / SIGTERM from `restura run`): in-flight sends
    * are aborted, no further item or retry starts, and the partial result is
    * still reported (with `interrupted: true`).
    */
   signal?: AbortSignal;
-}
-
-/**
- * A phase's own `console.*` lines. The executor also logs one `✓ name` /
- * `✗ name: error` line per `pm.test` (the app console shows them); those are
- * already reported as assertions, so one such line per assertion is dropped.
- */
-function scriptConsoleLines(
-  phase: ScriptConsoleLine['phase'],
-  result: RunScriptResult | undefined
-): ScriptConsoleLine[] {
-  if (!result) return [];
-  const recorded = new Map<string, number>();
-  for (const a of result.assertions) {
-    const key = a.skipped
-      ? `info\0○ ${a.name} (skipped)`
-      : a.passed
-        ? `info\0✓ ${a.name}`
-        : `error\0✗ ${a.name}: ${a.error}`;
-    recorded.set(key, (recorded.get(key) ?? 0) + 1);
-  }
-  const lines: ScriptConsoleLine[] = [];
-  for (const l of result.logs) {
-    const key = `${l.type}\0${l.message}`;
-    const left = recorded.get(key) ?? 0;
-    if (left > 0) {
-      recorded.set(key, left - 1);
-      continue;
-    }
-    lines.push({ phase, type: l.type, message: l.message });
-  }
-  return lines;
-}
-
-/**
- * The scripts' `console.*` lines for a request's result (pre-request first),
- * or nothing when the scripts logged none.
- */
-function consoleLogsField(
-  pre: RunScriptResult | undefined,
-  test: RunScriptResult | undefined
-): { consoleLogs?: ScriptConsoleLine[] } {
-  const lines = [...scriptConsoleLines('pre-request', pre), ...scriptConsoleLines('test', test)];
-  return lines.length > 0 ? { consoleLogs: lines } : {};
 }
 
 /**
@@ -234,7 +158,7 @@ async function runCollectionWithSessions(
   reporter: Reporter,
   mcpSessions: CliMcpSessionPool
 ): Promise<RunResult> {
-  const loaded = await loadCollection(collectionDir);
+  const loaded = await loadCollection(collectionDir, { httpFiles: true });
   if (loaded.importReport && importReportSize(loaded.importReport) > 0) {
     // Human output: the grouped report goes to stderr (stdout stays the
     // reporter's); structured reporters get it on `RunResult.importReport`.
@@ -247,8 +171,17 @@ async function runCollectionWithSessions(
     }
   }
 
+  if (!loaded.httpFile && options.httpFile?.lines?.length) {
+    throw new Error('--line chooses requests of a .http file; use --include for a collection.');
+  }
+  // `--globals` rank below a .http file's own variables, so they come in there.
+  const envVars = loaded.httpFile ? (options.environmentVars ?? options.envVars) : options.envVars;
+  const httpFile =
+    loaded.httpFile &&
+    new HttpFileRun(loaded.httpFile, options.httpFile ?? {}, options.globalsVars ?? {});
+
   // Merge: env vars first, then collection vars override.
-  const baseVars: Record<string, string> = { ...options.envVars };
+  const baseVars: Record<string, string> = { ...envVars };
   // Run-scoped `pm.collectionVariables` backing map — separate from
   // `baseVars`/`allVars` (which fold everything together for `{{var}}`
   // substitution). Mutations carry forward within the run (Postman/Newman
@@ -261,7 +194,17 @@ async function runCollectionWithSessions(
     }
   }
   Object.assign(baseVars, options.overrideVars);
-  const filtered = options.filter ? applyFilters(loaded.requests, options.filter) : loaded.requests;
+  const filtered = httpFile
+    ? httpFile.select(loaded.requests, options.filter ?? {}, {
+        ...baseVars,
+        ...rowText(options.iterations?.[0] ?? {}),
+      })
+    : applyFilters(loaded.requests, options.filter ?? {});
+  const strictRefusal = options.strictImport ? httpFile?.strictRefusal() : undefined;
+  if (strictRefusal !== undefined) {
+    process.stderr.write(strictRefusal.list);
+    throw new Error(strictRefusal.message);
+  }
   // Private names and SecretRef handles refuse the whole run before anything is
   // sent. A blocked request is never sent, and one the filters dropped never
   // runs, so neither one's variables can abort the run. A value a script writes
@@ -333,7 +276,7 @@ async function runCollectionWithSessions(
   // token fetched in iteration 1 is still set in iteration 2.
   const scope = new RunScope({
     policy: CLI_SCOPE_POLICY,
-    environment: options.envVars,
+    environment: envVars,
     collection: collectionVars,
     overrides: options.overrideVars,
   });
@@ -350,6 +293,7 @@ async function runCollectionWithSessions(
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<LoadedRequest> => {
     const iterScope = scope.beginIteration(rowText(row));
+    httpFile?.beginIteration();
 
     const step = async (item: LoadedRequest): Promise<StepOutcome> => {
       if (item.blocked) {
@@ -376,7 +320,9 @@ async function runCollectionWithSessions(
       // Precedence matches the app's runner except where `CLI_SCOPE_POLICY`
       // says otherwise: env + collection < folder vars < `--env-var` < earlier
       // iterations' script writes < iteration row < script writes this iteration.
-      let perRequestVars = iterScope.requestVars(item.folderVariables);
+      let known = iterScope.requestVars(item.folderVariables);
+      let fileSend = httpFile?.variables(item, known);
+      let perRequestVars = fileSend?.vars ?? known;
       let preResult: RunScriptResult | undefined;
       let testResult: RunScriptResult | undefined;
       let preThrown: string | undefined;
@@ -401,6 +347,11 @@ async function runCollectionWithSessions(
           applyVarMutations(runEnvironment, pre.environmentMutations);
           sendItem = applyPreRequestMetadata(item, pre, preVars);
           perRequestVars = pre.variables;
+          if (httpFile) {
+            known = overlayWrites(known, preVars, pre.variables);
+            fileSend = httpFile.variables(item, known);
+            perRequestVars = fileSend.vars;
+          }
           iterScope.absorb([
             {
               before: preVars,
@@ -453,7 +404,10 @@ async function runCollectionWithSessions(
       // executor preflight enforces the same rule; here it is reported "not sent".
       // A pre-request script that put a secret into gRPC metadata blocks the
       // item the same way: it is reported "not sent" and runs no test script.
-      const refusal = sendItem.blocked ?? unavailableVariableRefusal(sendItem, perRequestVars);
+      const refusal =
+        sendItem.blocked ??
+        fileSend?.refusal ??
+        unavailableVariableRefusal(sendItem, perRequestVars);
       if (refusal !== undefined) {
         const result: RequestRunResult = {
           request: item,
@@ -470,6 +424,8 @@ async function runCollectionWithSessions(
         return { failed: true, sent: false };
       }
 
+      if (fileSend) httpFile?.noteUnset(item, fileSend);
+
       // A refusal thrown while resolving a value written at run time fails this
       // item; the rest of the run and its report carry on.
       // Resolves `{{vars}}` in an MCP method name to decide whether it may be resent.
@@ -478,6 +434,7 @@ async function runCollectionWithSessions(
         () =>
           executeRequest(sendItem, {
             vars: perRequestVars,
+            ...(httpFile ? { helper: httpFile.helper } : {}),
             timeoutMs: options.timeoutMs,
             allowLocalhost: options.allowLocalhost,
             ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
@@ -520,8 +477,9 @@ async function runCollectionWithSessions(
         })
       );
       // The proxy core's own verdict (502, 504) is not a status any server sent.
-      const outcome =
+      const answer =
         sent.errorMessage !== undefined && isNoAnswer(sent) ? { ...sent, status: 0 } : sent;
+      const outcome = httpFile?.settle(item, answer) ?? answer;
 
       if (testScript || setsVariables) {
         try {
@@ -662,9 +620,23 @@ async function runCollectionWithSessions(
     ...(skippedItems.length > 0 ? { skippedItems } : {}),
     ...(interrupted ? { interrupted: true } : {}),
     ...(loaded.importReport ? { importReport: loaded.importReport } : {}),
+    ...(httpFile ? { httpFileReport: { entries: httpFile.entries } } : {}),
   };
   await reporter.onEnd(final);
+  if (httpFile) process.stderr.write(httpFile.notes());
   return final;
+}
+
+/** `known` with what a script changed: `before` and `after` are its own view of the variables. */
+function overlayWrites(
+  known: Record<string, string>,
+  before: Record<string, string>,
+  after: Record<string, string>
+): Record<string, string> {
+  const out = { ...known };
+  for (const [name, value] of Object.entries(after)) if (before[name] !== value) out[name] = value;
+  for (const name of Object.keys(before)) if (!Object.hasOwn(after, name)) delete out[name];
+  return out;
 }
 
 /**

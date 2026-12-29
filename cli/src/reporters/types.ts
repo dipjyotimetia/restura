@@ -1,6 +1,7 @@
 import type { ContractCheck } from '@shared/contracts/check';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
 import type { GrpcSchemaDriftCheck } from '../runner/executors/grpc-drift.js';
+import type { HttpFileReportEntry } from '../runner/httpFileRun.js';
 import type { CliPostmanImportReport } from '../runner/postmanImport.js';
 
 export interface RunMeta {
@@ -126,6 +127,8 @@ export interface RunResult {
   skippedItems?: SkippedRunItem[];
   /** Postman inputs only: the shared import report (warnings, skipped symlinks). */
   importReport?: CliPostmanImportReport;
+  /** `.http` files only: what was not followed (`blocks` stopped its request, `note` did not). */
+  httpFileReport?: { entries: HttpFileReportEntry[] };
   /** The run was cancelled (SIGINT / SIGTERM) before every planned request ran. */
   interrupted?: boolean;
 }
