@@ -197,7 +197,7 @@ e2e stays optional on purpose (Docker brokers, xvfb, intermittent Electron
 
 | Workflow | Role |
 | --- | --- |
-| `ci-runner-retry.yml` | One retry when a hosted runner abandons a job (`cancelled` with zero steps) |
+| `ci-runner-retry.yml` | Up to three retries when a hosted runner abandons a job (`cancelled` with zero steps) |
 | `merge-lane.yml` | Keeps one auto-merge PR up to date with `main` |
 | `release.yml` + `release-{desktop,docker,web,feed}.yml` | Versioned release |
 | `release-signing-check.yml` | Weekly/manual macOS Developer ID sign (no notarize/publish) |
@@ -406,7 +406,7 @@ Extension-only recovery: delete release/tag and re-tag
 | Required check never appears / PR stuck | Requiring per-OS pack-smoke matrix names | Require only gate name `Electron pack smoke` |
 | Electron pack smoke red | Packaging/asar/launch regression | Read OS leg logs; reproduce with `npm run electron:pack` + smoke scripts |
 | Electron desktop e2e flake | Missing `path.txt` / Electron download / brokers | Optional check; re-run; prefer pack smoke for launch crashes |
-| Hosted runner abandoned (`cancelled`, zero steps) | Infrastructure | `ci-runner-retry.yml` re-runs once; otherwise re-run manually |
+| Hosted runner abandoned (`cancelled`, zero steps) | Infrastructure | `ci-runner-retry.yml` re-runs up to three times; after that, re-run manually |
 | macOS “App is damaged” / Gatekeeper | Bad signature or notarization | `codesign` / `spctl`; do not strip quarantine on release artifacts ([DISTRIBUTION.md](./DISTRIBUTION.md#troubleshooting)) |
 | Notarization timeout / fail | Apple ID / team / hardened runtime | Check `APPLE_*` secrets; signing-check workflow; 120m timeout in release desktop job |
 | Release mid-flight signing fail (historical) | electron-builder keychain / cert | Signing-check workflow exists because v1.12.0 shipped npm+web while macOS signing failed |
