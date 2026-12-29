@@ -242,6 +242,8 @@ describe('a hostile file', () => {
     const uses = many((i) => `{{$x${i}}}`).slice(0, 900);
     quick(`@r = ${uses.join('')}\n${'###\nGET {{r}}\n'.repeat(60_000)}`);
     quick(`${'@a = 1\n'.repeat(60_000)}${'###\nGET {{a}}\n'.repeat(40_000)}`);
+    quick(`@a = ${'{{b}}'.repeat(80_000)}\n@b = x\n${'###\nGET {{a}}\n'.repeat(30_000)}`);
+    quick(`@a = ${many((i) => `{{b${i}}}`).join('')}\n${'###\nGET {{a}}\n'.repeat(30_000)}`);
     quick(
       ['@v0 = 1', ...many((i) => `@v${i + 1} = {{v${i}}}`), 'GET http://a/{{v20000}}'].join('\n')
     );
@@ -275,4 +277,5 @@ it('blocks variables in the file name or type of an upload', () => {
   expect(kinds('name="f"; filename="{{n}}.txt"')).toEqual(['form-file-variable']);
   expect(kinds('name="{{login.response.body.a}}"; filename="a.txt"')).toEqual(['reference']);
   expect(kinds('name="f"; filename="a.txt"')).toEqual([]);
+  expect(kinds('name=f; filename={{n}}.txt')).toEqual(['form-file-variable']);
 });

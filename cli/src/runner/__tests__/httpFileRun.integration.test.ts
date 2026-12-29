@@ -337,3 +337,32 @@ it('knows with --strict-import what would be refused later, and reports it witho
   const { report } = await run(source);
   expect(report.httpFileReport.entries).toMatchObject([{ line: 3, effect: 'blocks' }]);
 });
+
+describe('--strict-import before the run', () => {
+  const strict = (source: string, options: Partial<RunOptions> = {}) =>
+    run(`DELETE HOST/x\n###\n${source}`, { strictImport: true, ...options });
+
+  it.each([
+    ['GET HOST/x\nAuthorization: AWS id key', 'has to be signed'],
+    ['GET HOST/x\nAuthorization: Basic {{creds}}', 'name and password'],
+    ['GET HOST/{{typo}}', '{{typo}} has no value'],
+  ])('stops for %s', async (source, reason) => {
+    const environmentVars = { creds: 'me pw' };
+    await expect(strict(source, { environmentVars })).rejects.toThrow('1 thing');
+    expect(received).toEqual([]);
+    expect(stderr).toContain(reason);
+  });
+
+  it('leaves open what an earlier response or a script gives', async () => {
+    const login = '# @name login\nPOST HOST/login\n###\n';
+    await strict(`${login}GET HOST/{{login.response.body.$.token}}`);
+    await strict('< {% rs.variables.set("id", "7") %}\nGET HOST/{{id}}');
+    expect(urls()).toContain('/tok1');
+    expect(urls()).toContain('/7');
+  });
+});
+
+it('does not say that a request went out when its host has no value', async () => {
+  const { report } = await run('GET http://{{nope}}/x');
+  expect(JSON.stringify(report.httpFileReport.entries)).not.toContain('goes out');
+});

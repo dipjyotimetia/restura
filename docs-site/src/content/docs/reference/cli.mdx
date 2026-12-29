@@ -107,7 +107,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 | `{{login.response.body.$.token}}`, `{{login.response.headers.X-Id}}` | Supported. `$`, `.name`, `['name']`, `[0]`, and `*` for the whole body |
 | `Authorization: Basic user password` and `Digest user password` | Supported |
 | `# @no-auto-encoding` | Supported |
-| `Authorization: Basic {{x}}` where `x` is `user:password`, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
+| `Authorization: Basic {{x}}` or `Digest {{x}}` where `x` is `user:password`, an empty name or password, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
 | Variables in the `filename` or type of an upload | That request is not sent |
 | `# @no-redirect` | Supported. A 3xx answer then counts as a pass |
 | `# @no-cookie-jar` | Nothing to do: the CLI keeps no cookies. A note says so when a later request would have sent one |
@@ -117,7 +117,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 
 **Values from an earlier response.** `{{login.response.body.$.token}}` reads the last response to the nearest request above named `login`, in the same iteration. With `--line` or `--include`, the requests that the chosen ones read from run first. If the value is missing, the request is not sent: `not sent: login returned no value for $.token (status 401)`.
 
-**A missing value** goes out as written, with a note. It stops the request when it is in the host, or when the file has an `import` or `run` that it could come from. `{{…}}` inside a value is not replaced, also with a note.
+**A variable with no value** goes out as written, with a note. It stops the request when it is in the host, or when the file has an `import` or `run` that it could come from. `{{…}}` inside a value is not replaced, also with a note.
 
 **Variables**, weakest first: `--globals`, `@variables` in the file, `--env`, `--env-var`, data row, scripts. The environment you choose beats the file, as in JetBrains IDEs; the REST Client and Visual Studio do the opposite. A note names each `@variable` this replaces.
 
@@ -129,7 +129,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 
 **Hidden values.** Values from a private environment file or read with `--allow-env` are replaced by `[redacted]` in every report and message, also where they are URL- or Base64-encoded. Values of fewer than 4 characters are not, and a script that changes a value before it logs it can still show it.
 
-The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. A file over 1 MB is not read.
+The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. It can't tell before the run what depends on an earlier response, a script or a later data row. A file over 1 MB is not read.
 
 ## Supported protocols
 

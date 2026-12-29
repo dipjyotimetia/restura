@@ -56,7 +56,9 @@ describe('@variables', () => {
 
   it('name what has no value', () => {
     expect(send('GET https://a.test/{{nope}}')).toMatchObject({
-      warnings: ['{{nope}} has no value and goes out as written'],
+      warnings: [
+        { kind: 'unset-variable', message: '{{nope}} has no value and goes out as written' },
+      ],
     });
   });
 });
@@ -218,7 +220,7 @@ describe('variables that grow', () => {
 describe('what is only known when a request is due', () => {
   it('keeps the values of helpers when a send is worked out again', () => {
     const made = new Map<string, string>();
-    const plan = plansOf('@a = {{$guid}}\n@b = {{$guid}}\nGET http://a/{{a}}/{{b}}')[0];
+    const plan = plansOf('@a = {{$guid}}\n@b = {{%$guid}}\nGET http://a/{{a}}/{{b}}')[0];
     if (!plan) throw new Error('no plan');
     const once = () => resolveHttpFileSend(plan, { known: {}, response: () => undefined, made });
     const first = once().vars;
@@ -235,25 +237,44 @@ describe('what is only known when a request is due', () => {
   });
 
   it.each([
-    ['AWS id key region:x', /signed/],
-    ['Cognito me pw', /signed/],
-    ['Basic {{creds}}', /readable name and password/],
-    ['{{whole}}', /readable name and password/],
+    ['{{aws}}', /signed/],
+    ['Basic {{creds}}', /name and password/],
+    ['Basic {{token}}', /name and password/],
+    ['Basic {{pat}}', /name and password/],
+    ['Digest {{creds}}', /name and password/],
+    ['Digest {{two}}', /name and password/],
+    ['{{whole}}', /name and password/],
+    ['Basic {{ unset }}', undefined],
+    ['Digest {{unset}}', undefined],
+    ['Digest username="{{user}}", response="{{user}}"', undefined],
     ['Basic {{encoded}}', undefined],
     ['Bearer {{creds}}', undefined],
   ])('checks Authorization: %s', (header, reason) => {
-    const variables = '@creds = me:pw\n@whole = Basic me pw\n@encoded = bWU6cHc=\n';
+    const variables =
+      '@aws = AWS id key region:x\n@token = sk:\n@pat = :pat\n@two = me pw\n@user = me\n@creds = me:pw\n@whole = Basic me pw\n@encoded = bWU6cHc=\n';
     const { refusal } = send(`${variables}GET http://a\nAuthorization: ${header}`);
     if (reason) expect(refusal).toMatch(reason);
     else expect(refusal).toBeUndefined();
   });
 
   it('names a missing value inside a variable, and a value that is not expanded', () => {
-    expect(send('@a = {{b}}\nGET http://a/{{a}}').warnings).toEqual([
-      '{{b}} has no value and goes out as written',
+    expect(send('@a = {{b}}\nGET http://a/{{a}}').warnings).toMatchObject([
+      { message: '{{b}} has no value and goes out as written' },
     ]);
-    expect(send('GET http://a/{{a}}', { known: { a: '{{$guid}}' } }).warnings[0]).toContain(
-      '{{a}}'
-    );
+    const kept = [{ kind: 'literal-value', message: expect.stringContaining('{{a}}') }];
+    const literal = { a: '{{$guid}}' };
+    expect(send('GET http://a/{{a}}', { known: literal }).warnings).toEqual(kept);
+    expect(send('GET http://a/{{a}}', { fallback: literal }).warnings).toEqual(kept);
   });
+});
+
+it.each([
+  'AWS id key',
+  'Cognito {{user}} {{password}}',
+  'Basic key:',
+  'Basic {{key}}:',
+  'Basic :{{pat}}',
+])('knows from the text that Authorization: %s is not sent', (header) => {
+  const [plan] = plansOf(`GET http://a\nAuthorization: ${header}`);
+  expect(plan?.issues).toMatchObject([{ kind: 'authorization', effect: 'blocks', line: 1 }]);
 });

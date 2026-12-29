@@ -42,7 +42,7 @@ export async function discoverHttpTests(
 
 /**
  * Runs requests of one file. The answer is by position: dependencies and scripts change
- * the order of the results. Undefined when the user did not let the file read a name.
+ * the order of the results. Undefined when the user said no to a question about them.
  */
 export async function runHttpTests(
   files: HttpFiles,

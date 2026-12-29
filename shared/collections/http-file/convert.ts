@@ -12,6 +12,7 @@ import type {
 } from '../../types';
 import { hasVariableToken } from '../../variables/tokens';
 import { multipartFormRows, parseMultipartText } from '../multipart-text';
+import { authorizationProblem } from './authorization';
 import { type HttpFilePlan, planHttpFileRequest } from './plan';
 import type { HttpFileBodyPart, HttpFileDocument, HttpFileInclude, HttpFileRequest } from './types';
 import { HttpFileVariables } from './variables';
@@ -41,6 +42,16 @@ export function httpFileToCollection(
   for (const parsed of doc.requests) {
     const { request, issues } = toHttpRequest(parsed, options.splitQuery === true);
     items.push({ id: uuid(), name: request.name, type: 'request', request });
+    const authorization = headerValue(request.headers, 'authorization');
+    const problem = authorizationProblem(authorization ?? '');
+    if (problem) {
+      issues.push({
+        effect: 'blocks',
+        kind: 'authorization',
+        line: parsed.lines.request,
+        message: problem,
+      });
+    }
     const plan = planHttpFileRequest(
       request.id,
       { ...parsed, issues: [...parsed.issues, ...issues] },
@@ -50,8 +61,7 @@ export function httpFileToCollection(
       allNames
     );
     if (importLine !== undefined) plan.importLine = importLine;
-    const authorization = headerValue(request.headers, 'authorization');
-    if (authorization !== undefined) plan.authorization = authorization;
+    if (authorization !== undefined && !problem) plan.authorization = authorization;
     plans.push(plan);
     if (parsed.refName) named.set(parsed.refName, plan);
   }

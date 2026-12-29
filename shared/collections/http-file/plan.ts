@@ -7,6 +7,7 @@ import {
   replaceVariableTokens,
   scanVariableTokens,
 } from '../../variables/tokens';
+import { authorizationProblem } from './authorization';
 import {
   type HttpFileEnvironmentRead,
   httpFileHelper,
@@ -46,6 +47,8 @@ export interface HttpFilePlan {
   issues: HttpFileIssue[];
   /** The line of an `import` or `run`: a name without a value may come from that file. */
   importLine?: number;
+  /** It uses too many variables to follow them all, and is blocked for it. */
+  limited?: true;
   /** An `Authorization` header that is sent as text. */
   authorization?: string;
 }
@@ -92,7 +95,23 @@ export function planHttpFileRequest(
   const visited = new Set<string>();
   const unusable = plan.unusable as Map<string, string>;
 
+  const limit = () => {
+    plan.limited = true;
+    plan.issues.push({
+      effect: 'blocks',
+      kind: 'variable-limit',
+      line,
+      message: 'the request uses too many variables, or too many inside each other',
+    });
+  };
+
   const visit = (token: string, at: number, path: readonly string[]) => {
+    if (plan.limited) return;
+    // Every look at a name counts, also at one that was seen before.
+    if (!variables.takeStep()) {
+      limit();
+      return;
+    }
     const name = plain(token);
     const variable = variables.get(name, line);
     const block = (kind: string, message: string) => {
@@ -110,12 +129,8 @@ export function planHttpFileRequest(
       return;
     }
     if (visited.has(name)) return;
-    if (
-      path.length >= MAX_VARIABLE_DEPTH ||
-      visited.size >= MAX_VARIABLES_OF_REQUEST ||
-      !variables.takeStep()
-    ) {
-      block('variable-limit', 'the request uses too many variables, or too many inside each other');
+    if (path.length >= MAX_VARIABLE_DEPTH || visited.size >= MAX_VARIABLES_OF_REQUEST) {
+      limit();
       return;
     }
     visited.add(name);
@@ -129,7 +144,7 @@ export function planHttpFileRequest(
       return;
     }
     if (variable) {
-      for (const inner of names(variable.value)) visit(inner, variable.line, [...path, name]);
+      for (const inner of variables.namesIn(variable)) visit(inner, variable.line, [...path, name]);
       return;
     }
     const parsed = parseHttpFileReference(name);
@@ -156,9 +171,10 @@ export function planHttpFileRequest(
 
 /** Every name the request uses, its `@variables` followed unless `known` has the name. */
 export function httpFileUses(
-  plan: Pick<HttpFilePlan, 'tokens' | 'variables' | 'lines'>,
+  plan: Pick<HttpFilePlan, 'tokens' | 'variables' | 'lines' | 'limited'>,
   known: Readonly<Record<string, string>>
 ): Set<string> {
+  if (plan.limited) return new Set([...plan.tokens].map(plain));
   const uses = new Set<string>();
   const queue = [...plan.tokens];
   for (let token = queue.pop(); token !== undefined; token = queue.pop()) {
@@ -167,14 +183,14 @@ export function httpFileUses(
     uses.add(name);
     const variable = plan.variables.get(name, plan.lines.request);
     if (!variable || Object.hasOwn(known, name)) continue;
-    for (const inner of names(variable.value)) queue.push(inner);
+    for (const inner of plan.variables.namesIn(variable)) queue.push(inner);
   }
   return uses;
 }
 
 /** The `@variables` it uses that `known` replaces. */
 export function httpFileOverridden(
-  plan: Pick<HttpFilePlan, 'tokens' | 'variables' | 'lines'>,
+  plan: Pick<HttpFilePlan, 'tokens' | 'variables' | 'lines' | 'limited'>,
   known: Readonly<Record<string, string>>
 ): HttpFileVariable[] {
   return [...httpFileUses(plan, known)]
@@ -187,8 +203,11 @@ export interface HttpFileSendInput {
   known: Readonly<Record<string, string>>;
   /** The file beats it: `--globals`. */
   fallback?: Readonly<Record<string, string>>;
-  /** The last response to a request, by its plan's id. */
-  response: (id: string) => HttpFileResponse | undefined;
+  /**
+   * The last response to a request, by its plan's id. Leave it out to ask before the run:
+   * what depends on a response is then left open.
+   */
+  response?: (id: string) => HttpFileResponse | undefined;
   readEnvironment?: ReadHttpFileEnvironment;
   /** Names the environment sets to something that can't be used, and why. */
   unusable?: Readonly<Record<string, string>>;
@@ -197,6 +216,14 @@ export interface HttpFileSendInput {
    * a script may have used them.
    */
   made?: Map<string, string>;
+  /** A script may still set what has no value: say nothing about it. */
+  mayBeSet?: boolean;
+}
+
+export interface HttpFileWarning {
+  /** Stable id, for the JSON report. */
+  kind: 'unset-variable' | 'literal-value';
+  message: string;
 }
 
 export interface HttpFileSend {
@@ -204,14 +231,11 @@ export interface HttpFileSend {
   vars: Record<string, string>;
   /** Why the request must not go out: a value it needs is not there. */
   refusal?: string;
+  /** All the reasons, without `not sent: `. */
+  refusals: string[];
   /** What goes out as written: a name without a value, or a value that holds `{{…}}`. */
-  warnings: string[];
+  warnings: HttpFileWarning[];
 }
-
-/** `AWS <id> <key> …` and `Cognito <user> <password> …`: the REST Client signs these. */
-const SIGNED_BY_EDITOR = /^(?:aws|cognito)\s+\S+\s+\S/i;
-/** Encoded credentials have neither a colon nor a space. */
-const READABLE_CREDENTIALS = /^basic\s+[^\s:]+(?:\s+|:)\S/i;
 
 /** The variables of one send. `@variables` are worked out here, with the rest known. */
 export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput): HttpFileSend {
@@ -222,12 +246,19 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     response,
     readEnvironment,
     made = new Map(),
+    mayBeSet = false,
   } = input;
   const unset = new Set<string>();
   const literal = new Set<string>();
   const done = new Map<string, string | undefined>();
   const refusals = new Map<string, string>();
   let expanded = 0;
+
+  /** A value from outside the file, which is not expanded. */
+  const outside = (name: string, value: string | undefined) => {
+    if (hasVariableToken(value ?? '')) literal.add(name);
+    return value;
+  };
 
   const lookup = (token: string, path: readonly string[]): string | undefined => {
     const name = plain(token);
@@ -236,10 +267,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
       return value === undefined ? undefined : encodeURIComponent(value);
     }
     if (name.startsWith('$')) return helper(name);
-    if (Object.hasOwn(known, name)) {
-      if (hasVariableToken(known[name] ?? '')) literal.add(name);
-      return known[name];
-    }
+    if (Object.hasOwn(known, name)) return outside(name, known[name]);
     if (Object.hasOwn(unusable, name)) {
       refusals.set(name, unusable[name] ?? name);
       return undefined;
@@ -262,7 +290,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
         place += 1;
         const key = `${place} ${name}`;
         const found = made.get(key) ?? lookup(inner, [...path, name]);
-        if (found !== undefined && inner.startsWith('$')) made.set(key, found);
+        if (found !== undefined && plain(inner).startsWith('$')) made.set(key, found);
         const text = found ?? raw;
         expanded += text.length;
         if (expanded <= MAX_EXPANDED_LENGTH) return text;
@@ -270,9 +298,9 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
         return '';
       });
     } else if (need) {
-      value = fromResponse(need);
+      value = outside(name, fromResponse(need));
     } else if (Object.hasOwn(fallback, name)) {
-      value = fallback[name];
+      value = outside(name, fallback[name]);
     } else {
       refuse(name);
     }
@@ -294,12 +322,13 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
       return undefined;
     }
     const read = readEnvironment?.(found) ?? { refusal: `{{${name}}} can't be read here` };
-    if ('value' in read) return read.value;
+    if ('value' in read) return outside(name, read.value);
     refusals.set(name, read.refusal);
     return undefined;
   };
 
   const fromResponse = (need: HttpFileNeed): string | undefined => {
+    if (!response) return undefined;
     const { source, reference, token } = need;
     const last = response(source.id);
     const value = last && readHttpFileReference(reference, last);
@@ -328,35 +357,35 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     plan.authorization ?? '',
     (token, raw) => lookup(token, []) ?? raw
   );
-  if (SIGNED_BY_EDITOR.test(authorization)) {
-    refusals.set(
-      'Authorization',
-      'the Authorization header has to be signed, which is not supported'
-    );
-  } else if (READABLE_CREDENTIALS.test(authorization)) {
-    const how = 'Write "Basic {{user}} {{password}}"';
-    refusals.set(
-      'Authorization',
-      `the Authorization header is a readable name and password once its variables are replaced. ${how}`
-    );
-  }
+  const problem = authorizationProblem(authorization);
+  if (problem) refusals.set('Authorization', problem);
+  if (mayBeSet) unset.clear();
   const [missing] = unset;
   if (plan.importLine !== undefined && missing !== undefined) {
     const from = `the file that line ${plan.importLine} names, which is not read`;
     refusals.set(missing, `{{${missing}}} has no value, and may come from ${from}`);
   }
-  const warnings = [
-    ...[...unset].map((name) => `{{${name}}} has no value and goes out as written`),
-    ...[...literal].map(
-      (name) => `the value of {{${name}}} holds {{…}}, which goes out as written`
-    ),
+  const warnings: HttpFileWarning[] = [
+    ...[...unset].map((name) => ({
+      kind: 'unset-variable' as const,
+      message: `{{${name}}} has no value and goes out as written`,
+    })),
+    ...[...literal].map((name) => ({
+      kind: 'literal-value' as const,
+      message: `the value of {{${name}}} holds {{…}}, which goes out as written`,
+    })),
   ];
   // A script reads the rest by name. What they lack is no reason to stop this send.
-  const needed = [...refusals.values()][0];
+  const needed = [...refusals.values()];
   for (const name of variables.names()) {
     const value = lookup(name, []);
     if (value !== undefined) vars[name] = value;
   }
   Object.assign(vars, known);
-  return { vars, warnings, ...(needed === undefined ? {} : { refusal: `not sent: ${needed}` }) };
+  return {
+    vars,
+    warnings,
+    refusals: needed,
+    ...(needed.length > 0 ? { refusal: `not sent: ${needed[0]}` } : {}),
+  };
 }

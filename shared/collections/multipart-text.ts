@@ -58,8 +58,10 @@ function parsePart(chunk: string): MultipartTextPart | undefined {
 
 /** Browsers write `"`, CR and LF in a name as `%22`, `%0D` and `%0A`. */
 function parameter(disposition: string, key: string): string | undefined {
-  const value = new RegExp(`;\\s*${key}="([^"]*)"`, 'i').exec(disposition)?.[1];
-  return value?.replace(/%22/g, '"').replace(/%0D/gi, '\r').replace(/%0A/gi, '\n');
+  const [, quoted, bare] =
+    new RegExp(`;\\s*${key}=(?:"([^"]*)"|([^\\s;"]+))`, 'i').exec(disposition) ?? [];
+  if (bare !== undefined) return bare;
+  return quoted?.replace(/%22/g, '"').replace(/%0D/gi, '\r').replace(/%0A/gi, '\n');
 }
 
 /**

@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
+import { isHttpFile } from '../../../../shared/collections/http-file';
 import { formatAssertion, indexResults, resultKey } from '../offering2_test/cliResult';
 import { classifyOutcome } from '../offering2_test/outcome';
 import { selectRequests } from '../offering2_test/selection';
 import { runViaShell, ShellRunError } from '../offering2_test/shellRunner';
-import { type HttpFiles, isHttpFile, lineOf } from '../offering4_http/httpFiles';
+import { type HttpFiles, lineOf } from '../offering4_http/httpFiles';
 import { getResturaSettings } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
 import { classifyOcFile, REQUEST_CAPABILITIES } from '../workspace/collectionDetector';

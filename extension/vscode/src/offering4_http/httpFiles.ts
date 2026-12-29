@@ -1,6 +1,6 @@
 import { basename, dirname } from 'node:path';
 import * as vscode from 'vscode';
-import { type HttpFilePlan, isHttpFile } from '../../../../shared/collections/http-file';
+import { type HttpFilePlan, httpFileUses } from '../../../../shared/collections/http-file';
 import { formatAssertion } from '../offering2_test/cliResult';
 import { classifyOutcome } from '../offering2_test/outcome';
 import { runViaShell, type ShellRunOptions } from '../offering2_test/shellRunner';
@@ -221,7 +221,7 @@ export class HttpFiles implements vscode.CodeLensProvider {
     const { allowLocalhost, allowPrivateIPs } = getResturaSettings(path);
     const { file, flat, name, workspace } = await this.environment(path);
     const environment = await loadHttpFileEnvironment(file, name, workspace);
-    const all = [...withSources(plans)];
+    const all = [...withSources(plans, environment.variables)];
     if (!(await confirmSend(all))) return undefined;
     const reads = all.flatMap((plan) => machineReads(plan, environment.variables));
     const allowEnv = await this.allowMachineReads(
@@ -320,11 +320,17 @@ async function confirmSend(plans: readonly HttpFilePlan[]): Promise<boolean> {
   return answer === 'Send';
 }
 
-/** `plans` and every request that they read from. */
-function withSources(plans: readonly HttpFilePlan[]): Set<HttpFilePlan> {
+/** `plans` and every request that they read from, with the values of `known` in place. */
+function withSources(
+  plans: readonly HttpFilePlan[],
+  known: Readonly<Record<string, string>>
+): Set<HttpFilePlan> {
   const all = new Set(plans);
   // A set also visits what is added on the way.
-  for (const plan of all) for (const { source } of plan.needs) all.add(source);
+  for (const plan of all) {
+    const uses = httpFileUses(plan, known);
+    for (const { token, source } of plan.needs) if (uses.has(token)) all.add(source);
+  }
   return all;
 }
 
@@ -334,5 +340,3 @@ export function lineOf(document: vscode.TextDocument, arg: unknown): number {
   const editor = vscode.window.activeTextEditor;
   return editor?.document === document ? editor.selection.active.line + 1 : 1;
 }
-
-export { isHttpFile };

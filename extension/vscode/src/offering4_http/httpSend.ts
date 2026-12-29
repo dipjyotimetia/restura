@@ -166,7 +166,7 @@ export async function sendHttpFileRequest(
         : `{{${prepared.unresolvedHost}}} has no value. Set it with @${prepared.unresolvedHost} = … or choose an environment.`
     );
   }
-  warnings.push(...literal);
+  warnings.push(...literal.map(({ message }) => message));
 
   const spec = toRequestSpec(
     prepared,
