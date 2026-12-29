@@ -78,12 +78,54 @@ The loader auto-detects these layouts and sources:
 | **OpenCollection bundled file** | the target path ends in `.yaml` / `.yml` |
 | **Legacy file-collection** (deprecated) | the target directory contains `_collection.yaml` |
 | **Postman collection** | a Postman v2.0 / v2.1 `.json`, or a Postman v3 file, folder or `.zip` (details in the [CLI README](https://github.com/dipjyotimetia/restura/blob/main/cli/README.md#postman-collections)) |
+| **`.http` / `.rest` file** | the target path ends in `.http` or `.rest` (see [.http files](#http-files)) |
 | **Encrypted share link** | the argument is a Restura share link: `https://<host>/#/s/<id>?k=<key>`, or `https://<host>/s/<id>#k=<key>`; with the key in `RESTURA_SHARE_KEY` the link can omit `k=` (see [Remote sources](#remote-sources-share-links-and-s3-buckets)) |
 | **S3 bucket collection** | the argument starts with `s3://`: `s3://<bucket>/[prefix/]<collectionId>`, a collection synced with the app's bucket sync (read-only pull) |
 
 The legacy format prints a stderr deprecation warning the first time it's loaded.
 
 In an OpenCollection directory every request file and `_folder.yaml` must be readable. If one has Git conflict markers, a YAML mistake or a missing field, the run fails before it sends anything, and the error names each file, the line and the reason. The desktop app opens such a folder and lists the file; the CLI does not, because a pipeline must not pass without its requests. YAML files that are not requests are ignored.
+
+## .http files
+
+`restura run api.http` runs a `.http` or `.rest` file from the VS Code REST Client, a JetBrains IDE or Visual Studio as it is. Nothing is written to it.
+
+```bash
+restura run api.http --env http-client.env.json --env-name dev --allow-localhost
+```
+
+The rule is: send what the author's editor would send, or don't send and say why. Something that would change the request stops that request, which is then reported as not sent. Something that only matters afterwards, such as a response handler, is a `note:` on stderr with its line. **All requests in the file run**, `DELETE` included, like in a collection.
+
+| In the file | What the CLI does |
+|---|---|
+| `###`, `# @name`, `#` and `//` comments, `HTTP/1.1`, a query over several lines, a path with a `Host` header | Supported |
+| `@name = value`, also from other variables or an earlier response, in any order; `{{%name}}` for the percent-encoded value | Supported. A cycle stops the requests that use it |
+| Text, form, multipart and GraphQL bodies (`X-REQUEST-TYPE: GraphQL`, or `GRAPHQL` as the method) | Supported |
+| `< ./file` (sent as it is), `<@ ./file` (variables replaced), `<@latin1 ./file` | Supported, see below |
+| `{{$guid}}`, `{{$uuid}}`, `{{$random.uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt min max}}`, `{{$random.integer(a, b)}}`, `{{$datetime iso8601}}`, `{{$datetime rfc1123}}` | Supported; the upper bound is exclusive |
+| `{{$processEnv X}}`, `{{$env.X}}`, `{{$dotenv X}}` | Only with `--allow-env X` |
+| `{{login.response.body.$.token}}`, `{{login.response.headers.X-Id}}` | Supported. `$`, `.name`, `['name']`, `[0]`, and `*` for the whole body |
+| `Authorization: Basic user password` and `Digest user password` | Supported |
+| `# @no-auto-encoding` | Supported |
+| `# @no-redirect` | Supported. A 3xx answer then counts as a pass |
+| `# @no-cookie-jar` | Nothing to do: the CLI keeps no cookies. A note says so when a later request would have sent one |
+| `< {% %}` and `> {% %}` that use `rs.` or `pm.`, and not another tool's `client.`, `request.` or `response.` | Run as pre-request and test script |
+| Any other `> {% %}`, `> ./handler.js`, `>> file`, `# @note`, `# @timeout` and similar, `import`, `run` | Note |
+| `< {% %}` with anything else, `< ./script.js`, `# @prompt`, `# @disabled`, other `{{$…}}`, a path with no `Host`, `TRACE`, `CONNECT`, and other protocols (`GRPC`, `WEBSOCKET`, `MQTT`, `SSE`, …) | That request is not sent |
+
+**Values from an earlier response.** `{{login.response.body.$.token}}` reads the last response to the nearest request above named `login`, in the same iteration. With `--line` or `--include`, the requests that the chosen ones read from run first. If the value is missing, the request is not sent: `not sent: login returned no value for $.token (status 401)`.
+
+**Variables**, weakest first: `--globals`, `@variables` in the file, `--env`, `--env-var`, data row, scripts. The environment you choose beats the file, as in JetBrains IDEs; the REST Client and Visual Studio do the opposite. A note names each `@variable` this replaces.
+
+**Environments.** `http-client.env.json` must hold named environments, with `$shared` under each of them. Choose one with `--env-name`; without it, or with a name that is not there, the run exits `2` and lists the names. `http-client.private.env.json` and `http-client.env.json.user` next to it go on top, and their values are hidden (see below). These files come with a repository, so `${NAME}` in them is not replaced, and a private file that is a link to somewhere outside the project is refused.
+
+**Files in a body** are looked up next to the `.http` file and in the working directory; if both have one and they differ, the request is not sent. They must be inside the working directory, links followed, and at most 20 MB. If the `.http` file is in a Git repository below the working directory, that repository is the limit, and if it is outside the working directory, or that is your home folder, its own folder is. A path can't hold a variable. Files that usually hold credentials are never sent: `.env*`, `*.env`, private environment files, `.npmrc`, `.netrc`, `.git-credentials`, `*.pem`, `*.key`, `id_rsa` and the like, and anything in `.git`, `.ssh`, `.aws`, `.kube` and similar folders.
+
+**`--allow-env`.** A `.http` file could otherwise read any secret of a CI job and send it anywhere. The message for a refused name shows the flag to add.
+
+**Hidden values.** Values from a private environment file or read with `--allow-env` are replaced by `[redacted]` in every report and message, also where they are URL- or Base64-encoded. Values of fewer than 4 characters are not, and a script that changes a value before it logs it can still show it.
+
+The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. What is only known when a request is due, such as a missing value, is in its `errorMessage`. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. A file over 1 MB is not read.
 
 ## Supported protocols
 
@@ -121,13 +163,14 @@ The CLI has no HTTP/2 gRPC transport. Requests on auto / Connect use **Connect-o
 restura run [collection] [options]
 ```
 
-`[collection]` accepts a directory (any supported layout), a bundled `.yaml` / `.yml` file, a Postman file, an encrypted share link, or `s3://<bucket>/[prefix/]<collectionId>` (see [Remote sources](#remote-sources-share-links-and-s3-buckets)). Omit it in a terminal to pick one via the [interactive wizard](#interactive-mode); in CI it is required.
+`[collection]` accepts a directory (any supported layout), a bundled `.yaml` / `.yml` file, a `.http` / `.rest` file, a Postman file, an encrypted share link, or `s3://<bucket>/[prefix/]<collectionId>` (see [Remote sources](#remote-sources-share-links-and-s3-buckets)). Omit it in a terminal to pick one via the [interactive wizard](#interactive-mode); in CI it is required.
 
 ### Flags
 
 | Flag | Default | Description |
 |---|---|---|
-| `-e, --env <file>` | | JSON or YAML env file: a flat `{ "key": "value" }` object (strings; numbers and booleans are read as their string form, numbers in YAML exactly as written (so `zip: 01234` stays `01234`); `null`, objects and arrays are skipped) or a Postman environment export (`*.postman_environment.json`; disabled rows skipped). `${VAR}` placeholders are expanded from `process.env`; an unset one expands to an empty string with a `[restura] WARNING: ${VAR} is not set…` line on stderr (once per name; the exit code is unchanged). A secret or private variable left empty this way counts as missing: a request that uses it is refused, not sent. Only what the request sends counts: disabled rows, descriptions, scripts and inactive auth settings are not checked. Hoppscotch environment exports are not read; import those in the app. |
+| `-e, --env <file>` | | JSON or YAML env file: a flat `{ "key": "value" }` object (strings; numbers and booleans are read as their string form, numbers in YAML exactly as written (so `zip: 01234` stays `01234`); `null`, objects and arrays are skipped) or a Postman environment export (`*.postman_environment.json`; disabled rows skipped), or [`http-client.env.json`](#http-files) with `--env-name`. Except in `http-client.env.json`, `${VAR}` placeholders are expanded from `process.env`; an unset one expands to an empty string with a `[restura] WARNING: ${VAR} is not set…` line on stderr (once per name; the exit code is unchanged). A secret or private variable left empty this way counts as missing: a request that uses it is refused, not sent. Only what the request sends counts: disabled rows, descriptions, scripts and inactive auth settings are not checked. Hoppscotch environment exports are not read; import those in the app. |
+| `--env-name <name>` | | The environment to use from an `http-client.env.json` given with `--env`. |
 | `-g, --globals <file>` | | Postman globals export (or a flat key/value file). Lowest precedence: below `--env`. The app's environment and globals exports write both files; see [Environment and globals export](/guides/import-export/#environment-and-globals-export). |
 | `--env-var <kv...>` | | Set variables, Newman style: `--env-var token=abc base=https://x`. Wins over `--env` and collection / folder variables. |
 | `-n, --iteration-count <n>` | | Number of iterations. Without `--data`, runs the collection `n` times; with `--data`, the last row repeats past the end. |
@@ -143,6 +186,8 @@ restura run [collection] [options]
 | `--folder <path>` | | Only run requests under this folder path (slash-joined). |
 | `--include <pattern...>` | | Substring or glob (e.g. `users/*`). Repeatable. |
 | `--exclude <pattern...>` | | Same syntax as `--include`. Applied after. |
+| `--line <n>` | | `.http` files: run the request at this line. Repeatable, and added to what `--include` chooses. |
+| `--allow-env <names>` | | `.http` files: comma-separated names the file may read from the machine or from `.env`. Repeatable. |
 | `--data <file>` | | CSV (with header row; the delimiter — `,` `;` tab or `\|` — is detected from the header line and values keep their whitespace, as in the app) or JSON array (`.json` is JSON, `.csv` is CSV, other extensions are sniffed: a leading `[` means JSON). Runs the collection once per row. A file with no rows or a ragged CSV row is an error (exit `2`). |
 | `--max-iterations <n>` | | Cap iterations when a `--data` file is large. |
 | `--retry <n>` | `0` | Retry attempts per failing request (a whole number). Backoff doubles from 250 ms, capped at 60 s; a `429` / `503` with `Retry-After` (seconds or HTTP-date) waits that long instead, capped at 60 s. |
@@ -209,7 +254,7 @@ Collection, folder and request scripts of one phase run in order, each in its ow
 
 ## Variables
 
-Layered sources, in order of precedence (later wins):
+Layered sources, in order of precedence (later wins). For `.http` files see [above](#http-files):
 
 1. `--globals` file, then the `--env` file
 2. Collection variables (declared in `opencollection.yml` or `_collection.yaml`, or the Postman collection's variables). A `pm.collectionVariables.set` in a script updates this layer for later requests in the run, as in Newman and the app (the file on disk is not changed). A secret collection variable has no value in the file: supply it with `--env`, `--env-var` or a `--data` row, or set it from an earlier script. A request that is about to be sent while it still has no value (an empty value counts as none) is reported as not sent and fails; the rest of the run carries on.

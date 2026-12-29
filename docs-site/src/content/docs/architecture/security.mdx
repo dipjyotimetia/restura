@@ -164,6 +164,10 @@ Opt-in and off by default ([ADR 0047](/architecture/adrs/0047-collection-sync-an
 - **Main-side gate (desktop).** Electron main starts closed and refuses folder-sync and bucket-sync operations until the renderer reports both the opt-in and the kill switch on; git Sync needs the kill switch. It is defence in depth, not a security boundary.
 - **git Sync secret scan.** git Sync refuses to commit inline secrets, and scans every outgoing commit before it pushes, including commits made outside Restura. It reports a count, never the values.
 
+## `.http` files
+
+`restura run api.http` and the VS Code extension run files that come with a repository, so the file is not trusted ([ADR 0052](/architecture/adrs/0052-http-files/)). It reads a machine variable or a `.env` value only when you allow that name (`--allow-env`, or the question in VS Code). `${NAME}` in `http-client.env.json` is never expanded. A body can only name files inside the project, links followed, and never files that usually hold credentials. Values from private environment files and allowed names are masked in reports and messages, except those of fewer than 4 characters.
+
 ## Worker auth gate
 
 The deployed Cloudflare Worker requires one of:

@@ -76,7 +76,7 @@ Last reviewed 29 December 2026. Bruno is the better pick if you only need HTTP a
 
 | | |
 | --- | --- |
-| **Bring your existing work** | Import Postman (v2.x and v3), Insomnia (v4 and v5), OpenAPI 3.x / Swagger 2.0, OpenCollection, Hoppscotch, Bruno, `.http` files, HAR captures, and cURL commands. Export when you need to move on. |
+| **Bring your existing work** | Import Postman (v2.x and v3), Insomnia (v4 and v5), OpenAPI 3.x / Swagger 2.0, OpenCollection, Hoppscotch, Bruno, `.http` files, HAR captures, and cURL commands. Run a `.http` file as it is with `restura run api.http`, or from VS Code. Export when you need to move on. |
 | **Reuse requests safely** | Organise collections and environments; inherit auth; switch `{{base_url}}` between staging and production without copying requests. |
 | **Automate without a fragile script runner** | Run pre-request and test scripts in a bounded QuickJS WASM sandbox with no DOM or filesystem. `pm.sendRequest` is an explicit host bridge through the same SSRF-guarded proxy as a normal send. Build portable workflows from saved HTTP and GraphQL requests. |
 | **Keep authentication close to the wire** | Send with Basic, Bearer, API Key, OAuth 2.0 (with PKCE and token refresh), OAuth 1.0a, WSSE, Digest, and AWS SigV4. Desktop adds NTLM, mTLS, custom CAs, and SOCKS proxies. |

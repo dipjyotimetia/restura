@@ -58,7 +58,7 @@ Arazzo 1.0 / 1.1 workflows import, validate, run and export ([#1512](https://git
 
 ### CLI runner
 
-`restura-cli` runs OpenCollection collections in CI with JUnit, HTML, and JSON reporters.
+`restura-cli` runs OpenCollection collections in CI with JUnit, HTML, and JSON reporters. It also runs `.http` / `.rest` files as they are, with `http-client.env.json` environments and values from earlier responses ([#1595](https://github.com/dipjyotimetia/restura/issues/1595)).
 
 ### AI
 
@@ -78,7 +78,7 @@ Web app (Cloudflare Pages + Worker), desktop app (Electron — macOS, Windows, L
 
 ### Editor & browser integrations
 
-- **VS Code extension** (`extension/vscode`) — OpenCollection language support (schema diagnostics), a native Test Explorer backed by the `restura` CLI, and inline Send through the shared protocol core. See [ADR 0025](adr/0025-vscode-extension.md).
+- **VS Code extension** (`extension/vscode`) — OpenCollection language support (schema diagnostics), a native Test Explorer backed by the `restura` CLI, and inline Send through the shared protocol core, for OpenCollection and `.http` files. See [ADR 0025](adr/0025-vscode-extension.md).
 - **Browser capture extension** (`extension/chrome`, Phase 1) — captures multi-protocol browser traffic (HTTP, GraphQL, WebSocket, SSE, gRPC-web) via the Chrome DevTools Protocol, redacts secrets, and exports to OpenCollection/HAR or pushes to the desktop app over a loopback bridge. See [ADR 0024](adr/0024-browser-capture-extension.md).
 
 ---

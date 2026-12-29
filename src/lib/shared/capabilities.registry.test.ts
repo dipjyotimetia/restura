@@ -128,6 +128,7 @@ describe('capability registry shape', () => {
         "collections.s3Sync",
         "collections.brokerPresets",
         "collections.streamPresets",
+        "collections.httpFileImport",
         "collections.postmanImport",
         "collections.postmanV3Export",
         "workflows.ows",

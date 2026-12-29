@@ -469,6 +469,10 @@ sync and sharing** toggle, which the `collections.sync` kill switch can veto.
   commits are refused rather than partly scanned
   (`electron/main/handlers/git-sync-handler.ts`).
 
+## `.http` files
+
+`restura run api.http` and the VS Code extension run files that come with a repository, so the file is not trusted ([ADR 0052](adr/0052-http-files.md)). It reads a machine variable or a `.env` value only when you allow that name (`--allow-env`, or the question in VS Code). `${NAME}` in `http-client.env.json` is never expanded. A body can only name files inside the project, links followed, and never files that usually hold credentials. Values from private environment files and allowed names are masked in reports and messages, except those of fewer than 4 characters.
+
 ## Long-lived connection cleanup (Electron)
 
 `electron/main/ipc/connection-cleanup.ts` is the shared bookkeeping for
