@@ -120,6 +120,8 @@ Request entries in `x-restura-grpc` / `x-restura-graphql` / `x-restura-auth` / `
 | `digest`                                                                    | ✅ Mapped to Restura auth | ✅ Answered after the 401 challenge (HTTP)                     |
 | `ntlm`                                                                      | ✅ Mapped to Restura auth | ✅ Desktop only ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)) |
 
+`oauth2` is read in two shapes (`shared/opencollection/oauth2-to-internal.ts`): the flat fields Restura writes (`grantType`, `tokenUrl`, `redirectUri`, `refreshToken`, `expiresAt`, …) and the schema's `flow`, `accessTokenUrl`, `callbackUrl`, `credentials` and `resourceOwner`. Where a file has both, the flat field wins unless it is blank. The implicit flow has no Restura grant, so it imports without one. Schema fields Restura has no setting for (`tokenConfig`, `pkce`, `state`, `refreshTokenUrl`, `additionalParameters`, `settings`) survive while the imported item is unedited, and in a folder collection's request files after an edit too.
+
 OAuth 1.0a signature methods Restura can't sign with (`RSA-*`, `HMAC-SHA512`) import as the signer default; the original block survives verbatim only while the imported item is unedited. On a folder or the collection, an auth type the mapper doesn't know (Bruno's `akamai-edgegrid`, say) is kept in the cached document, and requests that would inherit it are refused.
 
 Collection- and folder-level **default auth** round-trips through OC's native `request.auth` (RequestDefaults) at the document root and on folder items — it imports into Restura's collection/folder auth (where nearest-ancestor inheritance applies) and exports back to the same native fields, with no vendor extension.

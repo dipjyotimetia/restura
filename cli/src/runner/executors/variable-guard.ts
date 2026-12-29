@@ -109,6 +109,28 @@ const AUTH_CONFIG_KEY: Readonly<Record<string, string | null>> = {
   wsse: 'wsse',
 };
 
+/** OAuth2 settings that only the app's token requests use. */
+const UNSENT_OAUTH2_KEYS: ReadonlySet<string> = new Set([
+  'authorizationUrl',
+  'deviceAuthorizationUrl',
+  'redirectUri',
+  'issuer',
+  'username',
+  'password',
+  'scopes',
+]);
+
+/** The refresh token is sent only for a token that can expire. */
+function* oauth2Leaves(oauth2: unknown): Generator<string> {
+  if (!oauth2 || typeof oauth2 !== 'object') return;
+  const { expiresAt } = oauth2 as { expiresAt?: unknown };
+  for (const [key, value] of Object.entries(oauth2)) {
+    if (UNSENT_OAUTH2_KEYS.has(key)) continue;
+    if (key === 'refreshToken' && expiresAt === undefined) continue;
+    yield* stringLeaves(value);
+  }
+}
+
 /** Only the active auth scheme's settings are sent; an unknown type is scanned whole. */
 function* authLeaves(auth: unknown): Generator<string> {
   const type = auth && typeof auth === 'object' ? (auth as { type?: unknown }).type : undefined;
@@ -117,7 +139,8 @@ function* authLeaves(auth: unknown): Generator<string> {
     return;
   }
   const key = AUTH_CONFIG_KEY[type];
-  if (key) yield* stringLeaves((auth as Record<string, unknown>)[key]);
+  if (type === 'oauth2') yield* oauth2Leaves((auth as { oauth2?: unknown }).oauth2);
+  else if (key) yield* stringLeaves((auth as Record<string, unknown>)[key]);
 }
 
 /**

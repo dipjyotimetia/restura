@@ -55,6 +55,7 @@ These are **not** preserved yet:
 - HTTP per-request **settings** (timeout, redirects, TLS verification) and the **contract link** (`contractRef`). The HTTP version preference is the exception: it round-trips through `x-restura-http`.
 - The **secret** marker on individual headers (the header value itself is exported).
 - OAuth 1.0a signature methods Restura can't sign with (`RSA-*`, `HMAC-SHA512`) import as the signer default; the original value survives only while the imported item is unedited.
+- OAuth 2.0 fields Restura has no setting for (`tokenConfig`, `pkce`, `state`, `refreshTokenUrl`, `additionalParameters`, `settings`) survive only while the imported item is unedited, or in a folder collection. The implicit flow imports without a grant type.
 - An `xml` WebSocket message imports as text.
 
 HTTP methods round-trip as written, including extension methods such as `PROPFIND` or `QUERY` (case preserved). An imported request whose method is invalid or refused (`CONNECT`, `TRACE`, `TRACK`) becomes `GET`, and Restura shows a warning naming the request.

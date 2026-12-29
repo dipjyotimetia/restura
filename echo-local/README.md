@@ -149,8 +149,8 @@ These are connection-based or lossy on OpenCollection import — use the manifes
   create topic `echo`, produce, consume from earliest.
 - **OAuth2** — configure client-credentials manually: token URL
   `http://localhost:8080/oauth/token`, client `restura-client`/`restura-secret`,
-  scope `read`; call `GET /oauth/protected`. (OpenCollection import drops the grant
-  type, so this one can't be a click-Send collection entry.)
+  scope `read`; call `GET /oauth/protected`. (The app needs a token first, from
+  **Get access token**, so this one can't be a click-Send collection entry.)
 - **MCP OAuth** (#856) — point an MCP connection at `http://localhost:8093/mcp` with
   OAuth auth and no credentials: the 401 + `resource_metadata` challenge leads the
   client to the authorization server on `:8089`, which accepts dynamic registration,

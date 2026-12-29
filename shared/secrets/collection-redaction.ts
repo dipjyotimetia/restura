@@ -104,9 +104,10 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 /**
  * Nested credential objects inside an OC auth block. The OC schema nests OAuth2
- * secrets (`credentials.clientSecret`, `resourceOwner.password`); Restura's
- * `authToInternal` only reads the flat fields, so nested material is bag-only
- * for EVERY node — typed or opaque. `privateKey` is excluded: it is
+ * secrets (`credentials.clientSecret`, `resourceOwner.password`). A collection
+ * imported up to 1.33 has them only in its bag, so they count for EVERY node.
+ * `authToInternal` reads them now, so a newer import counts them twice (typed +
+ * bag), the safe direction. `privateKey` is excluded: it is
  * `{ type: 'file' | 'text', value }` and a file path is not a secret, so it is
  * handled explicitly.
  */
@@ -320,7 +321,7 @@ function countNestedAuthSecrets(a: Record<string, unknown>): number {
  * field counts regardless of auth type. In a modelled node the flat string
  * credentials of supported types (bearer/basic/oauth1/ntlm/wsse/…) are already
  * counted on the typed model — counting the bag copy too would double-report —
- * so only bag-only material counts: degrade-to-none types, nested OAuth2
+ * so only what may be bag-only counts: degrade-to-none types, nested OAuth2
  * credential objects, and OAuth1 inline RSA keys.
  */
 function countAuthBlockSecrets(a: Record<string, unknown>, opaque: boolean): number {
@@ -337,7 +338,7 @@ function countAuthBlockSecrets(a: Record<string, unknown>, opaque: boolean): num
     // Degrade-to-none (unknown) types: plaintext lives only in the bag.
     n = !TYPED_OC_AUTH_TYPES.has(type) && hasLiteral(a, OC_SECRET_FIELDS) ? 1 : 0;
   }
-  // Nested credential objects never reach the typed model, whatever the node.
+  // Nested credential objects count whatever the node, see nestedAuthObjects.
   n += countNestedAuthSecrets(a);
   // An over-count for a modelled node's OAuth URLs (typed + bag), the safe direction.
   n += countOcUrlKeys(a);

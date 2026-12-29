@@ -1,5 +1,6 @@
 import { NO_AUTH } from '../auth/inheritance';
 import type { AuthConfig } from '../types';
+import { oauth2ToInternal } from './oauth2-to-internal';
 import { withTextScalars } from './spec-body';
 import { unsupportedOcAuth } from './unset-auth';
 
@@ -56,23 +57,7 @@ export function authToInternal(auth: unknown): AuthConfig {
         },
       };
     case 'oauth2':
-      return {
-        type: 'oauth2',
-        oauth2: {
-          accessToken: (a.accessToken as string) ?? '',
-          ...(typeof a.tokenType === 'string' ? { tokenType: a.tokenType } : {}),
-          ...(typeof a.clientId === 'string' ? { clientId: a.clientId } : {}),
-          ...(typeof a.clientSecret === 'string' ? { clientSecret: a.clientSecret } : {}),
-          ...(a.clientAuthentication === 'basic' || a.clientAuthentication === 'body'
-            ? { clientAuthentication: a.clientAuthentication }
-            : {}),
-          ...(typeof a.tokenUrl === 'string' ? { tokenUrl: a.tokenUrl } : {}),
-          ...(typeof a.authorizationUrl === 'string'
-            ? { authorizationUrl: a.authorizationUrl }
-            : {}),
-          ...(typeof a.scope === 'string' ? { scope: a.scope } : {}),
-        },
-      };
+      return { type: 'oauth2', oauth2: oauth2ToInternal(auth) };
     // OAuth1 / NTLM / WSSE: only schema fields are read here. The Restura-only
     // knobs (`addParamsToBody`, `workstation`, `passwordType`) arrive via the
     // `x-restura-auth` extension, applied by ocToInternal (auth-extension.ts).

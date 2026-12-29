@@ -201,8 +201,119 @@ describe('settleFiles', () => {
   });
 
   it('takes a credential along that sits in a key it does not know', () => {
-    const raw = http({ auth: { type: 'oauth2', credentials: { clientSecret: 'LITERAL' } } });
+    const raw = http({ auth: { type: 'oauth2', broker: { clientSecret: 'LITERAL' } } });
     expect(JSON.stringify(saveOver(raw, newUrl).document)).not.toContain('LITERAL');
+  });
+
+  it.each([
+    { type: 'oauth2', clientId: 'x', grantType: 'password', refreshToken: '{{rt}}', username: 'u' },
+    {
+      type: 'oauth2',
+      flow: 'authorization_code',
+      accessTokenUrl: 'https://idp.test/token',
+      credentials: { clientId: 'x', clientSecret: '{{s}}' },
+      pkce: { method: 'S256' },
+    },
+  ])('keeps the OAuth settings that the version which opened the request did not read', (auth) => {
+    const raw = http({ auth });
+    const clientId = 'clientId' in auth ? { clientId: 'x' } : {};
+    const { document } = saveOver(raw, () => ({
+      ...newUrl(),
+      auth: { type: 'oauth2', oauth2: { accessToken: '', ...clientId } },
+    }));
+    const { accessToken: _blank, ...kept } = (document.http as { auth: Doc }).auth;
+    expect(JSON.parse(JSON.stringify(kept))).toEqual(auth);
+    expect(document).toMatchObject({ info: { tags: ['x'] }, http: { url: 'https://b.test' } });
+  });
+
+  it('keeps them too when the edit fills in one that the old version showed as blank', () => {
+    const credentials = { clientId: 'x', clientSecret: '{{s}}' };
+    const auth = { type: 'oauth2', flow: 'client_credentials', credentials, pkce: { a: 1 } };
+    const { document, read } = saveOver(http({ auth }), () => ({
+      auth: { type: 'oauth2', oauth2: { accessToken: '', clientId: 'y' } },
+    }));
+    expect(document).toMatchObject({ info: { tags: ['x'] }, http: { auth: { pkce: { a: 1 } } } });
+    expect(read(document).auth.oauth2).toMatchObject({
+      clientId: 'y',
+      clientSecret: '{{s}}',
+      grantType: 'client_credentials',
+    });
+  });
+
+  it.each(['{{token}}', '{{handle:h}}'])(
+    'keeps unknown keys beside the token %s',
+    (accessToken) => {
+      const auth = { type: 'oauth2', accessToken: 'a', expiresAt: 1, pkce: { a: 1 } };
+      const { document } = saveOver(http({ auth }), () => ({
+        auth: { type: 'oauth2', oauth2: { accessToken, expiresAt: 1 } },
+      }));
+      expect(document).toMatchObject({
+        info: { tags: ['x'] },
+        http: { auth: { accessToken, pkce: { a: 1 } } },
+      });
+    }
+  );
+
+  it.each([
+    // What a save writes for a literal secret typed over the reference.
+    { clientId: 'x', clientSecret: '' },
+    { clientId: '', clientSecret: '{{s}}' },
+    { clientSecret: '{{s}}' },
+  ])('keeps the rest of the file when an OAuth setting becomes blank: %j', (now) => {
+    const credentials = { clientId: 'x', clientSecret: '{{s}}' };
+    const flow = { type: 'oauth2', flow: 'client_credentials', pkce: { a: 1 } };
+    const auth = { ...flow, accessTokenUrl: 'https://idp.test/token', credentials };
+    const { document, read, plain } = saveOver(http({ auth }, { docs: 'd' }), ({ auth: had }) => {
+      const { clientId: _id, clientSecret: _secret, ...rest } = had?.oauth2 ?? {};
+      return { auth: { type: 'oauth2', oauth2: { accessToken: '', ...rest, ...now } } };
+    });
+    expect(document).toMatchObject({
+      info: { tags: ['x'] },
+      docs: 'd',
+      http: { auth: { ...flow, accessTokenUrl: 'https://idp.test/token' } },
+    });
+    expect(read(document)).toEqual(read(plain));
+  });
+
+  it.each([
+    { credentials: { clientId: 'x', clientSecret: '' } },
+    { credentials: { clientId: '', clientSecret: '{{s}}' } },
+    { accessTokenUrl: '', callbackUrl: '', credentials: { clientId: 'x' } },
+    { credentials: { clientId: 'x', clientSecret: null }, resourceOwner: { password: '' } },
+  ])('keeps a file whose OAuth settings are blank already: %j', (fields) => {
+    const auth = { type: 'oauth2', flow: 'client_credentials', pkce: { a: 1 }, ...fields };
+    const raw = http({ auth }, { docs: 'd' });
+    const { document } = saveOver(raw, newUrl);
+    expect(document).toMatchObject({
+      info: { tags: ['x'] },
+      docs: 'd',
+      http: { url: 'https://b.test', auth: { flow: 'client_credentials', pkce: { a: 1 } } },
+    });
+    expect(JSON.stringify(document)).toContain('"credentials":{"clientId"');
+  });
+
+  it('lets an edit remove an OAuth setting', () => {
+    const auth = { type: 'oauth2', accessToken: 'a', grantType: 'password', refreshToken: '{{r}}' };
+    const { document } = saveOver(http({ auth }), () => ({
+      auth: { type: 'oauth2', oauth2: { accessToken: 'b', grantType: 'password' } },
+    }));
+    expect((document.http as { auth: Doc }).auth).not.toHaveProperty('refreshToken');
+  });
+
+  it('blanks a nested OAuth secret that a save leaves out, and keeps the form of the file', () => {
+    const credentials = { clientId: 'x', clientSecret: 'LITERAL' };
+    const auth = { type: 'oauth2', flow: 'client_credentials', pkce: { method: 'S256' } };
+    const { document } = saveOver(http({ auth: { ...auth, credentials } }), (request) => ({
+      ...newUrl(),
+      auth: {
+        type: 'oauth2',
+        oauth2: { accessToken: '', ...request.auth?.oauth2, clientSecret: '' },
+      },
+    }));
+    expect(document).toMatchObject({
+      http: { auth: { ...auth, credentials: { clientId: 'x' }, clientSecret: '' } },
+    });
+    expect(JSON.stringify(document)).not.toContain('LITERAL');
   });
 
   it('writes the plain form over a file that it cannot model', () => {
