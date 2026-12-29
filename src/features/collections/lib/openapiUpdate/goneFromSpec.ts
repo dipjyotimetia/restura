@@ -8,7 +8,8 @@ const cache = new WeakMap<OpenApiImport, ReadonlySet<string>>();
 /** Ids of the requests whose operation the last imported spec does not have. */
 export function goneFromSpec(collection: Collection): ReadonlySet<string> {
   const { openapiImport } = collection;
-  if (!openapiImport) return NONE;
+  // It is read from storage unchecked, and the sidebar must not fail on a damaged one.
+  if (typeof openapiImport !== 'object' || openapiImport === null) return NONE;
   let ids = cache.get(openapiImport);
   if (!ids) {
     const operations = readOpenApiImport(collection)?.operations ?? [];

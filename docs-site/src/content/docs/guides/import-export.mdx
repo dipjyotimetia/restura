@@ -61,17 +61,20 @@ What only the spec changed is taken. What you changed stays:
 
 | In your collection | After the update |
 |---|---|
-| Auth, scripts, tests, settings, descriptions and folders | Not touched. Auth follows the spec only if you never set it. |
-| A parameter, header, form field or variable you filled in or switched off | Keeps your value. New ones are added. One that the spec dropped goes only if you never edited it, and a variable always stays. |
+| Scripts, tests, settings, request descriptions and folders | Not touched. |
+| Auth | Follows the spec only if you never set it, on the request or above it. |
+| A parameter, header, form field or variable you filled in or switched off | Keeps your value. New ones are added. One that the spec dropped stays if you changed anything in it but the switch, and a variable always stays. |
 | A JSON body | Merged field by field: your values stay and new fields are added. A body that isn't plain JSON, such as one with an unquoted `{{variable}}`, stays as it is if you edited it. |
-| A field that you and the spec both changed | Keeps your version. The review names it and shows what the spec has. |
+| A field that you and the spec both changed | Keeps your version, and the review names it. |
 | A URL that starts with another server than `{{baseUrl}}` | Keeps your server and follows the spec's new path. |
 | A request you deleted | Stays deleted. |
 | A request whose operation is not in the new spec | Stays, marked **Not in spec** in the sidebar. Delete it, or choose **Remove "Not in spec"** in its menu to keep it. |
 
-An operation is recognised by its method and path. If the path changed, its `operationId` is used, and the review lists the move. An operation that changes both looks like one dropped and one new operation. New requests go to the folder where the other requests of their tag are now. If the spec's server changes, the review says where your requests will go.
+A request that you wrote or duplicated yourself is left alone. If the spec has an operation at its URL, the update adds a request for it.
 
-To tell your edits from the spec's changes, Restura keeps a copy of what the spec said with the collection. It stays in the app: exports, collection folders, share links and bucket sync do not contain it. Without it (you imported the spec with an older version of Restura, or opened the collection from a file) an update changes nothing that your requests send. New requests are added, new parameters and headers are added switched off, and new body fields are only listed in the review. After that first update the copy is there.
+An operation is recognised by its method and path. If the path changed, its `operationId` is used, and the review lists the move. An operation that changes both looks like one dropped and one new operation. New requests go to the folder where the other requests of their tag are now. If the spec's server changes, or new requests go to a server that the collection did not have, the review says so. New requests to such a server do not get the auth that you set on the collection.
+
+To tell your edits from the spec's changes, Restura keeps a copy of what the spec said with the collection. It stays in the app: exports, collection folders, share links and bucket sync do not contain it. Without it (you imported the spec with an older version of Restura, or opened the collection from a file) an update changes nothing that your requests send. New requests are added, new parameters and headers are added switched off, and new body fields are only listed in the review. A request that you deleted is added again, as Restura cannot know about it. After that first update the copy is there.
 
 An update does not change a [contract spec](/guides/collections/#contract-testing-openapi) attached to the collection.
 

@@ -63,7 +63,10 @@ export function mergeUrl(base: string, mine: string, theirs: string, keep: Keep)
   const newPath = theirs.replace(SERVER_REFERENCE, '');
   if (mine !== base && path.length > 1 && newPath !== path && mine.endsWith(path)) {
     const server = mine.slice(0, -path.length);
-    if (SERVER.test(server)) return server + newPath;
+    if (SERVER.test(server)) {
+      if (serverOf(base) !== serverOf(theirs)) keep('server', SERVER_REFERENCE.exec(theirs)?.[0]);
+      return server + newPath;
+    }
   }
   return mergeText(base, mine, theirs, 'URL', keep);
 }
@@ -123,6 +126,16 @@ function mergeRow<T extends RowWithId>(
   const merged: T = { ...mine };
   const specFields = new Set([...Object.keys(base), ...Object.keys(theirs)]);
   for (const name of ['id', 'enabled']) specFields.delete(name);
+  // What a form field holds is read by its type, a file as base64. So a filled-in
+  // one keeps the type it was filled in for.
+  const [wasType, willType] = [base, theirs].map((row) => Reflect.get(row, 'type') as unknown);
+  if (
+    wasType !== willType &&
+    !(sameContent(mine.value, base.value) && !Reflect.has(mine, 'fileName'))
+  ) {
+    keep(field, `a ${String(willType)} field`);
+    return mine;
+  }
   // A row with a stored secret has its value there, and an empty one here.
   const isSecret = 'secret' in mine || 'secretRef' in mine;
   for (const name of specFields) {
@@ -135,6 +148,13 @@ function mergeRow<T extends RowWithId>(
   }
   return merged;
 }
+
+const isOffOnly = (own: readonly Row[], was: readonly Row[]) =>
+  own.every(({ enabled }) => !enabled) &&
+  sameContent(
+    own,
+    was.map((row) => ({ ...row, enabled: false }))
+  );
 
 export function mergeRows<T extends RowWithId>({
   base,
@@ -166,6 +186,8 @@ export function mergeRows<T extends RowWithId>({
     else if (ownRow && wasRow && willRow) {
       merged.set(key, [mergeRow<T>(wasRow, ownRow, willRow, field, keep)]);
     } else if (will.length === 0 && keepLeftOut) merged.set(key, own);
+    // Switched off and otherwise as imported: it is not sent, and holds nothing of the user.
+    else if (will.length === 0 && isOffOnly(own, was)) merged.set(key, []);
     else if (sameContent(own, was)) {
       merged.set(
         key,
@@ -281,7 +303,11 @@ export function mergeBody(
 ): RequestBody {
   const was = base as RequestBody;
   if (sameBody(was, theirs) || sameBody(mine, theirs)) return mine;
-  if (sameBody(mine, was)) return theirs;
+  if (sameBody(mine, was)) {
+    // Parts of another body type that the user filled in before stay with it.
+    const own = Object.entries(mine).filter(([part]) => !Object.hasOwn(was, part));
+    return { ...Object.fromEntries(own), ...theirs };
+  }
   if (mine.type === was.type && mine.type === theirs.type) {
     if (mine.type === 'json') {
       const [b, m, t] = [was, mine, theirs].map((body) => readJson(body.raw || 'null'));
@@ -302,7 +328,8 @@ export function mergeBody(
       return { ...mine, formData };
     }
   }
-  keep('body');
+  if (mine.type === theirs.type) keep('body');
+  else keep('body', theirs.type === 'none' ? null : theirs.type);
   return mine;
 }
 

@@ -1,34 +1,62 @@
 /** Keeps `baseUrl2`, `baseUrl3`, … pointing at the same servers from one import to the next. */
-import type { Collection, CollectionItem, OpenApiImport } from '@/types';
+import type { Collection, CollectionItem, ImportedRow, OpenApiImport } from '@/types';
+import { httpItems } from './matchOperations';
+import { serverOf } from './mergeValues';
 
 /** The variables an OpenAPI import makes for servers. */
 export const SERVER_VARIABLE = /^baseUrl\d*$/;
 const EXTRA_SERVER = /^baseUrl\d+$/;
 
+/** The variables that requests, folders and the collection's auth refer to. */
+export function referencedNames({ items, auth }: Collection): ReadonlySet<string> {
+  const text = JSON.stringify([items, auth]);
+  return new Set([...text.matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g)].map(([, name = '']) => name));
+}
+
 /**
  * An import numbers the extra servers in the order it meets them. When a new one
  * comes first, the name `baseUrl2` would move to it, and requests would go to
  * another server than the one the user set up, with their credentials. So a
- * server keeps the name it had, and a new one gets a free name.
+ * server keeps the name it had, and a new one gets a name that nothing in the
+ * user's collection has or refers to.
  */
 export function alignServerNames(
   imported: Collection,
-  previous: OpenApiImport | undefined
+  previous: OpenApiImport | undefined,
+  mine: Collection
 ): Collection {
   const spec = imported.openapiImport;
-  if (!spec || !previous) return imported;
-  const extra = (variables: OpenApiImport['variables']) =>
-    variables.filter(({ key }) => EXTRA_SERVER.test(key));
-  const before = new Map(extra(previous.variables).map(({ key, value }) => [value, key]));
-  const servers = extra(spec.variables);
-  const names = new Map<string, string>();
-  const taken = new Set(previous.variables.map(({ key }) => key));
+  if (!spec) return imported;
+  const isExtra = ({ key }: ImportedRow) => EXTRA_SERVER.test(key);
+  const own = mine.variables ?? [];
+  const taken = new Set([...(previous?.variables ?? []), ...own].map(({ key }) => key));
+  for (const name of referencedNames(mine)) taken.add(name);
+
+  // What the last import said comes first: the user may have changed the value.
+  const known = [...(previous?.variables ?? [])];
+  for (const row of own) {
+    if (row.enabled && !known.some(({ key }) => key === row.key)) known.push(row);
+  }
+  const before = new Map(known.filter(isExtra).map(({ key, value }) => [value, key]));
+  const servers = spec.variables.filter(isExtra);
   const stillUsed = new Set(servers.map(({ value }) => before.get(value)));
+  const places = new Set(
+    previous
+      ? previous.operations.map(({ request }) => `${request.method} ${request.url}`)
+      : httpItems(mine.items).map(({ request }) => `${request.method} ${request.url}`)
+  );
+  const names = new Map<string, string>();
   for (const { key, value } of servers) {
-    const known = before.get(value);
-    if (known) names.set(key, known);
-    // The one server of that name got another address.
-    else if (taken.has(key) && !stillUsed.has(key)) names.set(key, key);
+    const name = before.get(value);
+    // The server of an operation that was there already got another address.
+    const isSameServer = () =>
+      !stillUsed.has(key) &&
+      spec.operations.some(
+        ({ request }) =>
+          serverOf(request.url) === key && places.has(`${request.method} ${request.url}`)
+      );
+    if (name) names.set(key, name);
+    else if (isSameServer()) names.set(key, key);
   }
   let next = 2;
   for (const { key } of servers) {

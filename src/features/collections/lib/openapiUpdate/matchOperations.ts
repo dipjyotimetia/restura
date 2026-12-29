@@ -1,6 +1,7 @@
 /** Which request belongs to which operation, across two versions of a spec. */
 import { matchPathTemplate } from '@shared/contracts/operationMatcher';
 import type { CollectionItem, HttpRequest, ImportedOperation } from '@/types';
+import { serverOf } from './mergeValues';
 
 /** `get_1`, `list_2`: numbered by a generator, so the next spec may give it to another path. */
 const NUMBERED_ID = /_\d+$/;
@@ -45,55 +46,117 @@ export function pairOperations(
 
 export type HttpItem = CollectionItem & { request: HttpRequest };
 
-/** The path that a request's URL has below the server, or undefined when it has none. */
-function pathBelowServer(url: string, serverPath: string): string | undefined {
-  const withoutQuery = url.split(/[?#]/)[0] ?? '';
-  const reference = /^\{\{[^{}]+\}\}/.exec(withoutQuery)?.[0];
-  if (reference) return withoutQuery.slice(reference.length) || '/';
-  const path = /^https?:\/\/[^/]+(.*)$/i.exec(withoutQuery)?.[1];
-  if (path === undefined) return undefined;
-  return path.startsWith(`${serverPath}/`) ? path.slice(serverPath.length) : path || '/';
-}
+export const httpItems = (items: readonly CollectionItem[]): HttpItem[] =>
+  items.flatMap((item) => [
+    ...(item.request?.type === 'http' ? [item as HttpItem] : []),
+    ...httpItems(item.items ?? []),
+  ]);
+
+const ABSOLUTE = /^https?:\/\/[^/]+/i;
 
 /**
- * Finds requests for operations that have none, by method and URL: the
- * collection was imported before Restura kept a copy of the spec, or its files
- * came back with other ids. Each request is given to its most exact operation.
+ * The path that a URL has below its server, and whether that is a server of the
+ * spec. Undefined for a URL that starts with neither a variable nor a host.
  */
-export function findRequests(
-  operations: readonly ImportedOperation[],
-  items: readonly HttpItem[],
-  baseUrl: string | undefined
-): Map<ImportedOperation, HttpItem> {
-  const serverPath = (/^https?:\/\/[^/]+(.*)$/i.exec(baseUrl ?? '')?.[1] ?? '').replace(/\/$/, '');
-  const found = new Map<ImportedOperation, HttpItem>();
-  // First the requests that still have the URL of the import, then by path.
-  const byUrl = new Map(
-    operations.map((operation) => [
-      `${operation.request.method} ${operation.request.url}`,
-      operation,
-    ])
+function splitServer(
+  url: string,
+  servers: readonly string[]
+): { path: string; isSpecServer: boolean } | undefined {
+  const withoutQuery = url.split(/[?#]/)[0] ?? '';
+  const reference = /^\{\{[^{}]+\}\}/.exec(withoutQuery)?.[0];
+  if (reference) {
+    const path = withoutQuery.slice(reference.length) || '/';
+    return { path, isSpecServer: serverOf(url) !== undefined };
+  }
+  const host = ABSOLUTE.exec(withoutQuery)?.[0];
+  if (!host) return undefined;
+  const server = servers.find(
+    (base) => withoutQuery === base || withoutQuery.startsWith(`${base}/`)
   );
-  const edited: HttpItem[] = [];
-  for (const item of items) {
-    const operation = byUrl.get(`${item.request.method} ${item.request.url}`);
-    if (!operation) edited.push(item);
-    else if (!found.has(operation) || item.name === operation.request.name) {
-      found.set(operation, item);
+  const path = withoutQuery.slice((server ?? host).length) || '/';
+  return { path, isSpecServer: server !== undefined };
+}
+
+const urlKey = ({ method, url }: { method: string; url: string }) =>
+  `${method.toUpperCase()} ${url}`;
+
+/** Tells which of `operations` a request is for, by its method and URL alone. */
+export class OperationFinder {
+  readonly #byUrl = new Map<string, ImportedOperation[]>();
+  readonly #operations: readonly ImportedOperation[];
+  readonly #servers: readonly string[];
+
+  /** `servers` are the addresses that the operations are at. */
+  constructor(operations: readonly ImportedOperation[], servers: readonly string[]) {
+    this.#operations = operations;
+    this.#servers = [...servers].sort((a, b) => b.length - a.length);
+    for (const operation of operations) {
+      const key = urlKey(operation.request);
+      this.#byUrl.set(key, [...(this.#byUrl.get(key) ?? []), operation]);
     }
   }
-  const open = operations.filter((operation) => !found.has(operation));
-  for (const item of edited) {
-    const path = pathBelowServer(item.request.url, serverPath);
-    if (path === undefined) continue;
+
+  /** The operations it fits best: more than one only when the spec has them at one URL. */
+  operationsFor(item: HttpItem): readonly ImportedOperation[] {
+    const sameUrl = this.#byUrl.get(urlKey(item.request));
+    if (sameUrl) return sameUrl;
+    const place = splitServer(item.request.url, this.#servers);
+    if (!place) return [];
     let best: { operation: ImportedOperation; parameters: number } | undefined;
-    for (const operation of open) {
-      if (operation.request.method !== item.request.method.toUpperCase()) continue;
-      if (!matchPathTemplate(operation.path, path)) continue;
+    for (const operation of this.#operations) {
+      if (!this.#isAt(item, operation, place)) continue;
       const parameters = operation.path.split('{').length;
       if (!best || parameters < best.parameters) best = { operation, parameters };
     }
-    if (best && !found.has(best.operation)) found.set(best.operation, item);
+    return best ? [best.operation] : [];
   }
-  return found;
+
+  /** The request is at another operation of the spec, and not at this one. */
+  isElsewhere(item: HttpItem, operation: ImportedOperation): boolean {
+    if (urlKey(item.request) === urlKey(operation.request)) return false;
+    const place = splitServer(item.request.url, this.#servers);
+    if (!place || this.#isAt(item, operation, { ...place, isSpecServer: true })) return false;
+    return this.operationsFor(item).length > 0;
+  }
+
+  /**
+   * Requests for the operations in `open`. All operations compete for a request,
+   * so that a copy of one is not taken for another.
+   */
+  find(
+    open: ReadonlySet<ImportedOperation>,
+    items: readonly HttpItem[]
+  ): Map<ImportedOperation, HttpItem> {
+    const found = new Map<ImportedOperation, HttpItem>();
+    const used = new Set<HttpItem>();
+    const fits = items.map((item) => ({ item, operations: this.operationsFor(item) }));
+    for (const byName of [true, false]) {
+      for (const { item, operations } of fits) {
+        if (used.has(item)) continue;
+        const operation = operations.find(
+          (candidate) =>
+            open.has(candidate) &&
+            !found.has(candidate) &&
+            (!byName || candidate.request.name === item.name)
+        );
+        if (!operation) continue;
+        found.set(operation, item);
+        used.add(item);
+      }
+    }
+    return found;
+  }
+
+  /** On another server only a request with the operation's name is taken for it. */
+  #isAt(
+    { name, request }: HttpItem,
+    operation: ImportedOperation,
+    { path, isSpecServer }: { path: string; isSpecServer: boolean }
+  ): boolean {
+    return (
+      operation.request.method === request.method.toUpperCase() &&
+      (isSpecServer || operation.request.name === name) &&
+      matchPathTemplate(operation.path, path) !== null
+    );
+  }
 }

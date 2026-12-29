@@ -314,7 +314,7 @@ describe('updating a collection from a newer spec', () => {
       });
       expect(requestNamed(collection, 'Files').url).toBe('{{baseUrl2}}/files');
       expect(requestNamed(collection, 'Audio').url).toBe('{{baseUrl3}}/audio');
-      expect(notes).toEqual([]);
+      expect(notes).toEqual(['New requests to https://audio.test: "Audio"']);
     });
 
     it('says which requests move to another server', async () => {

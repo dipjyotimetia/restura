@@ -5,9 +5,9 @@ import type {
   ImportResult,
   ImportWarning,
 } from '@/features/collections/lib/importers';
+import { occurrenceKeys } from '@/lib/shared/occurrenceKeys';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { countFolders, countRequests } from '../lib/countRequests';
-import { withStableKeys } from '../lib/stableKeys';
 import { ImportClashChoice, type NameClashChoice, updateTarget } from './ImportClashChoice';
 
 const REVIEW_WARNING_PREVIEW = 5;
@@ -102,7 +102,7 @@ export function ImportPendingReview({
             {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
           </p>
           <ul className="mt-1 max-h-32 overflow-y-auto space-y-0.5 pr-1">
-            {withStableKeys(shownWarnings.map(describeWarning)).map(({ key, text }) => (
+            {occurrenceKeys(shownWarnings.map(describeWarning), String).map(([key, text]) => (
               <li key={key} className="flex gap-2">
                 <span>{text}</span>
               </li>

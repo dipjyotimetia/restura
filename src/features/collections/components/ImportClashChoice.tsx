@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo } from 'react';
 import { useCollectionNameIsBucketSynced } from '@/features/sync/useCollectionNameIsBucketSynced';
+import { occurrenceKeys } from '@/lib/shared/occurrenceKeys';
 import { plural } from '@/lib/shared/plural';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -8,7 +9,6 @@ import { uniqueName } from '../lib/names';
 import { updatableCollections } from '../lib/openapiUpdate/applyOpenApiUpdate';
 import { readOpenApiImport } from '../lib/openapiUpdate/importedRequest';
 import { type OpenApiUpdate, updateFromOpenApi } from '../lib/openapiUpdate/openapiUpdate';
-import { withStableKeys } from '../lib/stableKeys';
 
 export type NameClashChoice = 'keep-both' | 'replace' | `update:${string}`;
 
@@ -105,7 +105,7 @@ function UpdateSummary({ target, imported }: { target: Collection; imported: Col
       )}
       {update.notes.length > 0 && (
         <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto pr-1 [overflow-wrap:anywhere]">
-          {withStableKeys(update.notes).map(({ key, text }) => (
+          {occurrenceKeys(update.notes, String).map(([key, text]) => (
             <li key={key}>{text}</li>
           ))}
         </ul>

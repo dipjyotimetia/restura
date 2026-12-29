@@ -2,7 +2,7 @@
  * Brings a new version of an OpenAPI spec into a collection that was imported
  * from an earlier one. Nothing is deleted and no edit is lost: see ADR 0051.
  */
-import { isConfiguredAuth } from '@shared/auth/inheritance';
+import { isConfiguredAuth, NO_AUTH } from '@shared/auth/inheritance';
 import { addItem, updateItem } from '@shared/collections/tree-edit';
 import type {
   AuthConfig,
@@ -13,9 +13,9 @@ import type {
   ImportedRow,
   OpenApiImport,
 } from '@/types';
-import { alignServerNames, SERVER_VARIABLE } from './alignServerNames';
+import { alignServerNames, referencedNames, SERVER_VARIABLE } from './alignServerNames';
 import { readOpenApiImport } from './importedRequest';
-import { findRequests, type HttpItem, pairOperations } from './matchOperations';
+import { type HttpItem, OperationFinder, pairOperations } from './matchOperations';
 import {
   type Keep,
   mergeAuth,
@@ -87,6 +87,12 @@ function describeKept(field: string, spec: string | null | undefined): string {
   return `${field} (the spec has ${spec === '' ? 'no value' : clip(spec)})`;
 }
 
+const isContentType = ({ key }: { key: string }) => key.toLowerCase() === 'content-type';
+
+/** Whether a credential for `a` is one for `b`: an API key goes by its name and place. */
+const isSameScheme = (a: AuthConfig, b: AuthConfig) =>
+  a.type === b.type && a.apiKey?.key === b.apiKey?.key && a.apiKey?.in === b.apiKey?.in;
+
 /** The request after the update, with the edits it keeps against the spec in `keep`. */
 function mergeRequest(
   { item, above }: Placed,
@@ -95,11 +101,27 @@ function mergeRequest(
   keep: Keep
 ): { name: string; request: HttpRequest } {
   const mine = item.request;
+  let bodyStays = false;
+  const body = mergeBody(base.body, mine.body, theirs.body, (field, spec) => {
+    bodyStays ||= field === 'body';
+    keep(field, spec);
+  });
+  // A body that stays needs the Content-Type it was sent with, not that of the spec's body.
+  bodyStays ||= body.type !== theirs.body.type;
+  const headers = bodyStays
+    ? [
+        ...theirs.headers.filter((row) => !isContentType(row)),
+        ...base.headers.filter(isContentType).map((row) => ({ ...row, id: '' })),
+      ]
+    : theirs.headers;
   const name = mergeText(base.name, item.name, theirs.name, 'name', keep);
   // Its auth comes from the folder or the collection. A blank one would end that.
   const inherits = above !== undefined && !isConfiguredAuth(mine.auth);
   const next = inherits && isConfiguredAuth(theirs.auth) ? undefined : theirs.auth;
   if (!next && !sameContent(base.auth, theirs.auth)) keep('auth', theirs.auth.type);
+  // The reverse: without its own blank auth it would start to send the one above.
+  const isPublicNow =
+    above !== undefined && isConfiguredAuth(mine.auth) && !isConfiguredAuth(theirs.auth);
   const request: HttpRequest = {
     ...mine,
     ...(name !== item.name && { name }),
@@ -108,7 +130,7 @@ function mergeRequest(
     headers: mergeRows({
       base: base.headers,
       mine: mine.headers,
-      theirs: theirs.headers,
+      theirs: headers,
       noun: 'header',
       keep,
       ignoreCase: true,
@@ -120,8 +142,8 @@ function mergeRequest(
       noun: 'parameter',
       keep,
     }),
-    body: mergeBody(base.body, mine.body, theirs.body, keep),
-    auth: next ? mergeAuth(base.auth, mine.auth, next, keep) : mine.auth,
+    body,
+    auth: next && !isPublicNow ? mergeAuth(base.auth, mine.auth, next, keep) : mine.auth,
   };
   return { name, request };
 }
@@ -157,7 +179,10 @@ function addMissingRows(mine: HttpRequest, theirs: HttpRequest) {
 /** Finds or makes the folder that a new operation's request goes into. */
 class Folders {
   readonly #byTag = new Map<string, string | undefined>();
-  constructor(theirs: Collection, requestOf: Requests) {
+  readonly #isKnownServer: (url: string) => boolean;
+
+  constructor(theirs: Collection, requestOf: Requests, isKnownServer: (url: string) => boolean) {
+    this.#isKnownServer = isKnownServer;
     // Where most requests of a tag are now, so a renamed or moved folder is found.
     for (const folder of theirs.items) {
       if (folder.type !== 'folder') continue;
@@ -171,12 +196,21 @@ class Folders {
     }
   }
 
-  /** Adds a new request. It inherits its auth when the collection has that kind set already. */
+  /**
+   * Adds a new request. It inherits its auth when the collection has that kind set
+   * already, but never on a server that the credential was not meant for.
+   */
   add(collection: Collection, item: HttpItem, folder: CollectionItem | undefined): Collection {
     const next = this.#place(collection, item, folder);
     const above = placeRequests(next).get(item.id)?.above;
-    if (above?.type !== item.request.auth.type) return next;
-    return updateItem(next, item.id, { request: { ...item.request, auth: { type: 'none' } } });
+    if (!above) return next;
+    const { request } = item;
+    const setAuth = (auth: AuthConfig) =>
+      updateItem(next, item.id, { request: { ...request, auth } });
+    if (!this.#isKnownServer(request.url)) {
+      return isConfiguredAuth(request.auth) ? next : setAuth({ ...NO_AUTH });
+    }
+    return isSameScheme(above, request.auth) ? setAuth({ type: 'none' }) : next;
   }
 
   #place(collection: Collection, item: HttpItem, folder: CollectionItem | undefined): Collection {
@@ -192,6 +226,14 @@ class Folders {
   }
 }
 
+/** A server that the import made up, because the spec names no absolute one. */
+function isStandIn(spec: OpenApiImport, { key, value }: ImportedRow): boolean {
+  if (!spec.placeholderServer || !SERVER_VARIABLE.test(key)) return false;
+  const root = spec.variables.find((row) => row.key === 'baseUrl')?.value ?? '';
+  const [origin, own] = [root, value].map((url) => /^[a-z]+:\/\/[^/]+/i.exec(url)?.[0]);
+  return origin === own;
+}
+
 function mergeVariables(
   collection: Collection,
   base: OpenApiImport | undefined,
@@ -200,23 +242,28 @@ function mergeVariables(
   notes: Notes
 ): Collection['variables'] {
   const mine = collection.variables ?? [];
+  const isMine = (key: string) => mine.some((own) => own.key === key);
+  const isKnown = (key: string) =>
+    isMine(key) || base?.variables.some((row) => row.key === key) === true;
   const kept: string[] = [];
-  const variables = mergeRows({
+  const merged = mergeRows({
     base: base?.variables,
     mine,
-    theirs: (theirs.variables ?? []).filter(
-      // A stand-in server never replaces a real one.
-      ({ key }) =>
-        !(
-          spec.placeholderServer &&
-          SERVER_VARIABLE.test(key) &&
-          mine.some((own) => own.key === key)
-        )
-    ),
+    // A stand-in server never replaces a real one.
+    theirs: (theirs.variables ?? []).filter((row) => !(isStandIn(spec, row) && isMine(row.key))),
     noun: 'variable',
     keep: (field, value) => kept.push(describeKept(field, value)),
     keepLeftOut: true,
   });
+  // A request that uses the name already gets it from an environment, which a
+  // variable of the collection would hide: the request could go to another server.
+  const referenced = referencedNames(collection);
+  const off = merged.filter(({ key }) => !isKnown(key) && referenced.has(key));
+  const variables = merged.map((row) => (off.includes(row) ? { ...row, enabled: false } : row));
+  if (off.length > 0) {
+    const names = off.map(({ key }) => key).join(', ');
+    notes.edits.push(`Added switched off, as your requests use the name already: ${names}`);
+  }
   for (const { key, value } of variables) {
     const before = mine.find((own) => own.key === key);
     if (!SERVER_VARIABLE.test(key) || !before) continue;
@@ -224,13 +271,17 @@ function mergeVariables(
       notes.servers.push(`Requests go to ${value} instead of ${before.value} (${key})`);
     }
     const inSpec = spec.variables.find((own) => own.key === key)?.value;
-    if (!base && !spec.placeholderServer && inSpec !== undefined && inSpec !== value) {
+    const isNews = inSpec !== undefined && !isStandIn(spec, { key, value: inSpec, enabled: true });
+    if (!base && isNews && inSpec !== value) {
       kept.push(describeKept(key, inSpec));
     }
   }
   if (kept.length > 0) notes.edits.push(`Kept your ${kept.join(', ')}`);
   return variables;
 }
+
+/** An operation whose request the user deleted: no item has this id. */
+const DELETED = '';
 
 /** What the next import compares with: the new spec, and what is gone from it. */
 function nextImport(
@@ -242,7 +293,7 @@ function nextImport(
   // A stand-in server is not news: the earlier import knew the real one.
   const knewServer = spec.placeholderServer && base && !base.placeholderServer;
   const known = (row: ImportedRow) =>
-    (SERVER_VARIABLE.test(row.key) && base?.variables.find(({ key }) => key === row.key)) || row;
+    (isStandIn(spec, row) && base?.variables.find(({ key }) => key === row.key)) || row;
   return {
     ...spec,
     ...(knewServer && { placeholderServer: false, variables: spec.variables.map(known) }),
@@ -251,7 +302,7 @@ function nextImport(
         ...operation,
         itemId: itemIds.get(operation) ?? operation.itemId,
       })),
-      ...gone.map((operation) => ({ ...operation, gone: true })),
+      ...gone,
     ],
   };
 }
@@ -263,25 +314,35 @@ interface Notes {
   moved: string[];
 }
 
-/** Which request of the user belongs to each operation of the new spec. */
-function linkRequests(requests: Requests, base: OpenApiImport | undefined, spec: OpenApiImport) {
-  const pairs = pairOperations(base?.operations ?? [], spec.operations);
-  const linked = new Set((base?.operations ?? []).map(({ itemId }) => itemId));
-  const found = findRequests(
-    spec.operations.filter((operation) => !requests.has(pairs.get(operation)?.itemId ?? '')),
-    [...requests.values()].map(({ item }) => item).filter(({ id }) => !linked.has(id)),
-    spec.variables.find(({ key }) => key === 'baseUrl')?.value
-  );
-  const itemIds = new Map<ImportedOperation, string>();
-  for (const operation of spec.operations) {
-    const previous = pairs.get(operation)?.itemId;
-    const itemId =
-      previous !== undefined && requests.has(previous)
-        ? previous
-        : (found.get(operation)?.id ?? previous);
-    if (itemId !== undefined) itemIds.set(operation, itemId);
+/**
+ * The user's request for each operation of the last import, or of the new spec
+ * where there is no copy. An id alone is not enough: a collection folder that is
+ * read again gives it to the request of that name, which may be another one.
+ */
+function linkRequests(
+  collection: Collection,
+  requests: Requests,
+  base: OpenApiImport | undefined,
+  spec: OpenApiImport
+): Map<ImportedOperation, Placed> {
+  const operations = (base ?? spec).operations;
+  const servers = [...spec.variables, ...(base?.variables ?? []), ...(collection.variables ?? [])]
+    .filter(({ key, value }) => SERVER_VARIABLE.test(key) && value)
+    .map(({ value }) => value);
+  const finder = new OperationFinder(operations, servers);
+  const linked = new Map<ImportedOperation, Placed>();
+  for (const operation of base?.operations ?? []) {
+    const placed = requests.get(operation.itemId);
+    if (placed && !finder.isElsewhere(placed.item, operation)) linked.set(operation, placed);
   }
-  return { pairs, itemIds };
+  const taken = new Set([...linked.values()].map(({ item }) => item.id));
+  const open = new Set(operations.filter((entry) => !entry.gone && !linked.has(entry)));
+  const free = [...requests.values()].map(({ item }) => item).filter(({ id }) => !taken.has(id));
+  for (const [operation, { id }] of finder.find(open, free)) {
+    const placed = requests.get(id);
+    if (placed) linked.set(operation, placed);
+  }
+  return linked;
 }
 
 /** The items an import made, with the folder each is in: an import nests one level. */
@@ -335,26 +396,38 @@ function updateRequest(
  */
 export function updateFromOpenApi(mine: Collection, imported: Collection): OpenApiUpdate {
   const base = readOpenApiImport(mine);
-  const theirs = alignServerNames(imported, base);
+  const theirs = alignServerNames(imported, base, mine);
   const spec = readOpenApiImport(theirs);
   if (!spec) throw new Error('This import has no OpenAPI spec to update from');
 
   const notes: Notes = { servers: [], edits: [], moved: [] };
   const variables = mergeVariables(mine, base, spec, theirs, notes);
   const requests = placeRequests(mine);
-  const { pairs, itemIds } = linkRequests(requests, base, spec);
+  const linked = linkRequests(mine, requests, base, spec);
+  const pairs = pairOperations(base?.operations ?? [], spec.operations);
   const items = importedItems(theirs);
   const placedBy = new Map<string, Placed>();
-  for (const [operation, itemId] of itemIds) {
-    const placed = requests.get(itemId);
+  const itemIds = new Map<ImportedOperation, string>();
+  for (const operation of spec.operations) {
+    const previous = pairs.get(operation);
+    const placed = linked.get(previous ?? operation);
     if (placed) placedBy.set(operation.itemId, placed);
+    if (placed || previous) itemIds.set(operation, placed?.item.id ?? DELETED);
   }
-  const folders = new Folders(theirs, placedBy);
+  const servers = new Set([
+    ...(mine.variables ?? []).map(({ key }) => key),
+    ...referencedNames(mine),
+  ]);
+  const isKnownServer = (url: string) => servers.has(serverOf(url) ?? '');
+  const folders = new Folders(theirs, placedBy, isKnownServer);
 
   let collection = mine;
   let changed = 0;
   let added = 0;
   const redirected = new Map<string, string[]>();
+  const elsewhere = new Map<string, string[]>();
+  const note = (at: Map<string, string[]>, server: string, name: string) =>
+    at.set(server, [...(at.get(server) ?? []), name]);
   for (const operation of spec.operations) {
     const source = items.get(operation.itemId);
     const placed = placedBy.get(operation.itemId);
@@ -364,6 +437,10 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
     if (!placed) {
       collection = folders.add(collection, source.item, source.folder);
       added++;
+      const server = serverOf(source.item.request.url);
+      if (server && !isKnownServer(source.item.request.url)) {
+        note(elsewhere, server, source.item.name);
+      }
       continue;
     }
     const { item } = placed;
@@ -376,23 +453,26 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
     );
     const server = serverOf(request.url);
     if (server && server !== serverOf(item.request.url)) {
-      redirected.set(server, [...(redirected.get(server) ?? []), name]);
+      note(redirected, server, name);
     }
     if (name === item.name && sameContent(request, item.request)) continue;
     collection = updateItem(collection, item.id, { name, request });
     changed++;
   }
+  const addressOf = (server: string) =>
+    variables?.find(({ key }) => key === server)?.value ?? server;
   for (const [server, names] of redirected) {
-    const address = variables?.find(({ key }) => key === server)?.value;
-    notes.servers.push(`These go to ${address ?? server} now: ${listNames(names)}`);
+    notes.servers.push(`These go to ${addressOf(server)} now: ${listNames(names)}`);
+  }
+  for (const [server, names] of elsewhere) {
+    notes.servers.push(`New requests to ${addressOf(server)}: ${listNames(names)}`);
   }
 
+  // One that the user deleted is remembered too, so that it stays deleted when it comes back.
   const inSpec = new Set(pairs.values());
-  const gone = (base?.operations ?? []).filter(
-    (operation) => !inSpec.has(operation) && requests.has(operation.itemId)
-  );
+  const gone = (base?.operations ?? []).filter((operation) => !inSpec.has(operation));
   const newlyGone = gone.flatMap((operation) =>
-    operation.gone ? [] : [requests.get(operation.itemId)?.item.name ?? '']
+    operation.gone ? [] : (linked.get(operation)?.item.name ?? [])
   );
   // The sidebar marks each of them.
   if (newlyGone.length > 0) {
@@ -410,7 +490,16 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
       ...rest,
       ...(description !== undefined && { description }),
       ...(variables && variables.length > 0 && { variables }),
-      openapiImport: nextImport(spec, base, itemIds, gone),
+      openapiImport: nextImport(
+        spec,
+        base,
+        itemIds,
+        gone.map((operation) => ({
+          ...operation,
+          itemId: linked.get(operation)?.item.id ?? DELETED,
+          gone: true,
+        }))
+      ),
     },
     added,
     changed,

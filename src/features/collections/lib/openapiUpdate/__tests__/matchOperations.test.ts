@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImportedOperation } from '@/types';
-import { findRequests, type HttpItem, pairOperations } from '../matchOperations';
+import { type HttpItem, OperationFinder, pairOperations } from '../matchOperations';
 
 const operation = (place: string, operationId?: string): ImportedOperation => {
   const [method = '', path = ''] = place.split(' ');
@@ -53,7 +53,7 @@ describe('pairOperations', () => {
   });
 });
 
-describe('findRequests', () => {
+describe('OperationFinder', () => {
   const item = (method: string, url: string, name = url) =>
     ({
       id: `${method} ${url} ${name}`,
@@ -61,27 +61,34 @@ describe('findRequests', () => {
       type: 'request',
       request: { type: 'http', method, url },
     }) as HttpItem;
-  const find = (
-    operations: ImportedOperation[],
-    items: HttpItem[],
-    baseUrl = 'https://a.test/v1'
-  ) => [...findRequests(operations, items, baseUrl)].map(([{ path }, { name }]) => [path, name]);
+  const find = (operations: ImportedOperation[], items: HttpItem[], open = operations) =>
+    [...new OperationFinder(operations, ['https://a.test/v1']).find(new Set(open), items)].map(
+      ([{ path }, { name }]) => [path, name]
+    );
+  const user = operation('GET /users/{id}');
 
   it.each([
     '{{baseUrl}}/users/{{id}}',
-    '{{staging}}/users/42',
+    '{{baseUrl2}}/users/42',
     'https://a.test/v1/users/42?full=1',
-    'https://other.test/users/42#x',
   ])('finds %s', (url) => {
-    expect(find([operation('GET /users/{id}')], [item('GET', url)])).toEqual([
-      ['/users/{id}', url],
-    ]);
+    expect(find([user], [item('GET', url)])).toEqual([['/users/{id}', url]]);
   });
 
   it.each(['{{baseUrl}}/admin/users/42', '{{baseUrl}}/users', 'users/42'])(
     'does not take %s for it',
     (url) => {
-      expect(find([operation('GET /users/{id}')], [item('GET', url)])).toEqual([]);
+      expect(find([user], [item('GET', url)])).toEqual([]);
+    }
+  );
+
+  it.each(['{{staging}}/users/42', 'https://other.test/users/42#x'])(
+    'takes %s, on another server, only by its name',
+    (url) => {
+      expect(find([user], [item('GET', url)])).toEqual([]);
+      expect(find([user], [item('GET', url, user.request.name)])).toEqual([
+        ['/users/{id}', user.request.name],
+      ]);
     }
   );
 
@@ -89,11 +96,11 @@ describe('findRequests', () => {
     expect(find([operation('GET /users')], [item('POST', '{{baseUrl}}/users')])).toEqual([]);
   });
 
-  it('gives a request to the most exact operation', () => {
-    const operations = [operation('GET /users/{id}'), operation('GET /users/me')];
-    expect(find(operations, [item('GET', 'https://a.test/v1/users/me')])).toEqual([
-      ['/users/me', 'https://a.test/v1/users/me'],
-    ]);
+  it('gives a request to the most exact operation, also when that one has a request', () => {
+    const me = operation('GET /users/me');
+    const own = item('GET', 'https://a.test/v1/users/me');
+    expect(find([user, me], [own])).toEqual([['/users/me', own.name]]);
+    expect(find([user, me], [own], [user])).toEqual([]);
   });
 
   it('prefers the request that has the name of the operation', () => {
@@ -102,5 +109,14 @@ describe('findRequests', () => {
     expect(
       find([own], [item('POST', url, 'Create admin'), item('POST', url, own.request.name)])
     ).toEqual([['/users', own.request.name]]);
+  });
+
+  it('gives two operations at one URL a request each', () => {
+    const [one, two] = [operation('PUT /a', 'one'), operation('PUT /a', 'two')];
+    const requests = ['x', 'y'].map((name) => item('PUT', '{{baseUrl}}/a', name));
+    expect(find([one, two], requests)).toEqual([
+      ['/a', 'x'],
+      ['/a', 'y'],
+    ]);
   });
 });

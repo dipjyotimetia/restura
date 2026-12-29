@@ -50,6 +50,12 @@ describe('mergeRows', () => {
     expect(rows(base, base, [row('b', '1')]).merged).toEqual([row('b', '1')]);
   });
 
+  it('drops a row that the user only switched off, but not one with a value of theirs', () => {
+    const off = (value: string) => row('a', value, { enabled: false });
+    expect(rows([row('a', '1')], [off('1')], [])).toEqual({ merged: [], kept: [] });
+    expect(rows([row('a', '1')], [off('2')], []).merged).toEqual([off('2')]);
+  });
+
   it('never replaces a value that is stored as a secret', () => {
     const secret = row('a', '', { secret: true });
     const { merged, kept } = rows([row('a', '')], [secret], [row('a', 'example')]);
@@ -215,7 +221,30 @@ describe('mergeBody', () => {
     const mine = jsonBody('{"a":2}');
     const { body, kept } = merge(jsonBody('{"a":1}'), mine, { type: 'xml', raw: '<a/>' });
     expect(body).toBe(mine);
-    expect(kept).toEqual(['body']);
+    expect(kept).toEqual(['body: xml']);
+  });
+
+  it('keeps what the user filled in for another body type', () => {
+    const own = [{ id: '1', key: 'a', value: 'b', enabled: true, type: 'text' as const }];
+    const mine = { ...jsonBody('{"a":1}'), formData: own };
+    expect(merge(jsonBody('{"a": 1}'), mine, jsonBody('{"a":1,"b":2}')).body).toEqual({
+      type: 'json',
+      raw: '{"a":1,"b":2}',
+      formData: own,
+    });
+  });
+
+  it('keeps the type that a form field was filled in for', () => {
+    const field = (type: 'text' | 'file', value = '', more = {}): RequestBody => ({
+      type: 'form-data',
+      formData: [{ id: '1', key: 'doc', value, enabled: true, type, ...more }],
+    });
+    const typed = merge(field('text'), field('text', 'ABC'), field('file'));
+    expect(typed.body).toEqual(field('text', 'ABC'));
+    expect(typed.kept).toEqual(['form field doc: a file field']);
+    const picked = field('file', 'QUJD', { fileName: 'a.pdf' });
+    expect(merge(field('file'), picked, field('text')).body).toEqual(picked);
+    expect(merge(field('text'), field('text'), field('file')).body).toEqual(field('file'));
   });
 
   type Json = string | Json[] | { [key: string]: Json };
