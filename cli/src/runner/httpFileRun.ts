@@ -106,14 +106,16 @@ export class HttpFileRun {
     const blocked = new Map<LoadedRequest, string>();
     // From the end: a request only reads from ones above it.
     for (const item of [...requests].reverse()) {
-      if (!chosen.has(item)) continue;
+      // One that won't be sent reads nothing, so nothing is sent for it.
+      if (!chosen.has(item) || item.blocked !== undefined) continue;
       const plan = planOf(item);
       const uses = plan && httpFileUses(plan, known);
       if (!plan || !uses) continue;
+      const sources: LoadedRequest[] = [];
       for (const { source, token } of plan.needs) {
         if (!uses.has(token)) continue;
         const wanted = requests.find((other) => other.request.id === source.id);
-        if (wanted && all.includes(wanted)) chosen.add(wanted);
+        if (wanted && all.includes(wanted)) sources.push(wanted);
         else {
           const message = `it needs a response from ${source.name}, left out here`;
           this.add(
@@ -123,6 +125,7 @@ export class HttpFileRun {
           blocked.set(item, `not sent: ${message}`);
         }
       }
+      if (!blocked.has(item)) for (const source of sources) chosen.add(source);
     }
     const selected = requests.filter((item) => chosen.has(item));
     let scripted = false;

@@ -256,6 +256,15 @@ describe('values from an earlier response', () => {
     expect(errors).toEqual([undefined, 'not sent: it needs a response from login, left out here']);
   });
 
+  it('are not fetched for a request that is not sent', async () => {
+    const login = '# @name login\nGET HOST/login\n###\n';
+    const signed = `${login}GET HOST/{{login.response.body.token}}\nAuthorization: AWS id key`;
+    await run(signed, { httpFile: { lines: [4] } });
+    const both = `${login}# @name other\nGET HOST/other\n###\nGET HOST/{{login.response.body.token}}/{{other.response.body.*}}`;
+    await run(both, { filter: { exclude: ['other'] }, httpFile: { lines: [7] } });
+    expect(urls()).toEqual([]);
+  });
+
   it('need no login when the variable is set', async () => {
     const source = '@t = {{a.response.body.*}}\n# @name a\nGET HOST/a\n###\nGET HOST/{{t}}';
     await run(source, { overrideVars: { t: 'mine' }, httpFile: { lines: [5] } });
