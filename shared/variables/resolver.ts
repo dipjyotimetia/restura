@@ -39,16 +39,21 @@ export interface SubstituteOptions {
    * Throw to refuse the request (the CLI does for handles and private names).
    */
   onToken?: (name: string, found: boolean) => void;
+  /**
+   * A format's own `{{$helper}}`s, tried before the dynamic stage. `undefined` leaves
+   * the token to it.
+   */
+  helper?: (name: string) => string | undefined;
 }
 
-/** One pass over `text`. `$` names are left for the dynamic stage. */
+/** One pass over `text`. `$` names are left for the dynamic stage, unless `helper` knows them. */
 export function substituteVariables(
   text: string,
   scopes: readonly VariableScope[],
   options: SubstituteOptions = {}
 ): string {
   return replaceVariableTokens(text, (name, raw) => {
-    if (name.startsWith('$')) return raw;
+    if (name.startsWith('$')) return options.helper?.(name) ?? raw;
     const value = lookupVariable(scopes, name);
     options.onToken?.(name, value !== undefined);
     return value ?? raw;

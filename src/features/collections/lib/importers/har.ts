@@ -1,10 +1,14 @@
 import { bodyFromBase64 } from '@shared/capture/cdp-normalizer';
 import { redactExchange } from '@shared/capture/secret-extractor';
 import type { CapturedExchange } from '@shared/capture/types';
+import {
+  type MultipartTextPart,
+  multipartFormRows,
+  parseMultipartText,
+} from '@shared/collections/multipart-text';
 import { MAX_HTTP_METHOD_LENGTH, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuid } from 'uuid';
 import type { Collection, FormDataItem, HttpRequest, KeyValue } from '@/types';
-import { type MultipartTextPart, multipartFormRows, parseMultipartText } from './multipartText';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;

@@ -1,6 +1,6 @@
-import { bytesToBase64 } from '@shared/protocol/base64';
 import { v4 as uuid } from 'uuid';
-import type { FormDataItem } from '@/types';
+import { bytesToBase64 } from '../protocol/base64';
+import type { FormDataItem } from '../types';
 
 /**
  * Reads a `multipart/form-data` body written as text: Chrome's HAR export lists no

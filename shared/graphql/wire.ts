@@ -119,7 +119,12 @@ export function parseGraphQLVariables(
   try {
     parsed = parseJsonLossless(text);
   } catch (err) {
-    throw new GraphQLVariablesError(err instanceof Error ? err.message : String(err));
+    // The engine quotes the text around the error, which can be part of a secret.
+    const reason = (err instanceof Error ? err.message : String(err)).replace(
+      /, (?:\.{3})?".*$/s,
+      ''
+    );
+    throw new GraphQLVariablesError(reason);
   }
   if (parsed === null) return undefined;
   if (typeof parsed !== 'object' || Array.isArray(parsed)) {

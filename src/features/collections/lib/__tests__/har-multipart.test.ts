@@ -1,6 +1,6 @@
+import { parseMultipartText } from '@shared/collections/multipart-text';
 import { describe, expect, it } from 'vitest';
 import { parseHarImport } from '../importers/har';
-import { parseMultipartText } from '../importers/multipartText';
 
 const B = '----WebKitFormBoundaryX';
 const part = (head: string, body: string) => `--${B}\r\n${head}\r\n\r\n${body}\r\n`;

@@ -91,18 +91,17 @@ PURGE https://api.example.com/cache
       expect(result.warnings.some((w) => w.kind === 'unsupported-method')).toBe(false);
     });
 
-    it('flags {{$dynamicVar}} system variables but preserves the literal token', () => {
-      const source = `### With guid
+    it('flags {{$helpers}} the app has no value for, and keeps every token', () => {
+      const source = `### With helpers
 GET https://api.example.com/items/{{$guid}}
+X-When: {{$datetime "dd-MM-yyyy"}}
 `;
       const result = importHttpFile(source);
       const req = asHttpRequest(itemAt(result.collection.items, 0).request);
       expect(req.url).toBe('https://api.example.com/items/{{$guid}}');
-      expect(result.warnings).toContainEqual({
-        kind: 'unknown-dynamic-var',
-        varName: 'guid',
-        count: 1,
-      });
+      expect(result.warnings).toEqual([
+        { kind: 'unknown-dynamic-var', varName: 'datetime "dd-MM-yyyy"', count: 1 },
+      ]);
     });
 
     it('synthesizes an Environment from file-level @var declarations', () => {
