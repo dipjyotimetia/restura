@@ -10,8 +10,8 @@ import type {
   KeyValue,
   RequestBody,
 } from '../types';
-import { AUTH_EXTENSION_KEY, buildAuthExtension, stripAuthExtras } from './auth-extension';
-import { authFromInternal, unwrapAuthForCompare } from './auth-from-internal';
+import { AUTH_EXTENSION_KEY, buildAuthExtension } from './auth-extension';
+import { authFromInternal, isSameOcAuth } from './auth-from-internal';
 import { authToInternal } from './auth-to-internal';
 import { KAFKA_EXTENSION_KEY, MQTT_EXTENSION_KEY } from './broker-items';
 import {
@@ -480,7 +480,8 @@ function bodyFromInternal(body: RequestBody): unknown {
  * The JSON comparison is order-sensitive, which is safe by construction: a
  * false "changed" verdict merely costs byte-stability (we rebuild), while
  * false "unchanged" would require structurally different auth to serialize
- * identically — impossible.
+ * identically — impossible, but for OAuth 2.0 settings that versions up to 1.33
+ * did not read: a node without any of them counts as imported there.
  *
  * With no configured auth on either side, `unset` (what the node's lack of one
  * means, see unset-auth.ts) is compared instead. A document imported before
@@ -505,11 +506,7 @@ function authUnchanged(
     if (JSON.stringify(cachedUnset) === JSON.stringify(unset)) return true;
     return !unset && !!unsupported && node.auth?.inherit === undefined;
   }
-  // Compare only the schema-visible part: the OC auth block never carries the
-  // x-restura-auth knobs, so they are gated by authExtensionUnchanged instead.
-  const cachedInternal = unwrapAuthForCompare(stripAuthExtras(cached));
-  const currentInternal = unwrapAuthForCompare(stripAuthExtras(node.auth ?? { type: 'none' }));
-  return JSON.stringify(cachedInternal) === JSON.stringify(currentInternal);
+  return isSameOcAuth(cachedAuth, cached, node.auth ?? { type: 'none' });
 }
 
 /**

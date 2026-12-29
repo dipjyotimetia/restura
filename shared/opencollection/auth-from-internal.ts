@@ -2,6 +2,8 @@ import { writeKey } from '../object-keys';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from '../secrets/auth-fields';
 import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig } from '../types';
+import { stripAuthExtras } from './auth-extension';
+import { isSuppliedToken, oauth2ToInternalBefore134 } from './oauth2-to-internal';
 
 /**
  * Internal `AuthConfig` → OpenCollection auth block (export side). Inverse of
@@ -71,6 +73,7 @@ export function authFromInternal(a?: AuthConfig): unknown {
         if (v === undefined) continue;
         out[k] = OAUTH2_SECRET_FIELDS.has(k) ? secretToString(v as SecretValue) : v;
       }
+      if (isSuppliedToken(out)) delete out.expiresAt;
       return out;
     }
     // OAuth1 / NTLM / WSSE use the spec's field names (#869). The schema's
@@ -139,4 +142,18 @@ export function unwrapAuthForCompare(a: AuthConfig): AuthConfig {
     writeKey(out, block, copy);
   }
   return out;
+}
+
+/**
+ * Whether `current` still says what the OC block `raw`, imported as `cached`, said.
+ * Compares only the schema-visible part: the block never carries the
+ * x-restura-auth knobs, so those are gated by authExtensionUnchanged instead.
+ */
+export function isSameOcAuth(raw: unknown, cached: AuthConfig, current: AuthConfig): boolean {
+  const comparable = (auth: AuthConfig) =>
+    JSON.stringify(unwrapAuthForCompare(stripAuthExtras(auth)));
+  const now = comparable(current);
+  if (comparable(cached) === now) return true;
+  if (cached.type !== 'oauth2') return false;
+  return comparable({ type: 'oauth2', oauth2: oauth2ToInternalBefore134(raw as object) }) === now;
 }

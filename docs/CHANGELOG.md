@@ -205,6 +205,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **Importing an OpenCollection file keeps its OAuth 2.0 settings.** The grant type,
+  redirect URI, refresh token, expiry, device authorization URL, issuer, and username
+  and password were in Restura's own exports but were lost on import. Files from other
+  tools, which use the schema's `flow`, `accessTokenUrl`, `callbackUrl` and
+  `credentials`, now fill in the same settings. `restura run` reads them too: it
+  refreshes an expired token. A request without a token whose file names another
+  grant than client credentials is now refused with a message, where the CLI used to
+  ask for a client-credentials token: set its access token from a variable.
 - **Get access token works with the grant type shown by default.** A new OAuth 2.0
   setup showed **Authorization code**, but the button asked for a client ID and a
   token URL that were already filled in until the grant type was picked again.

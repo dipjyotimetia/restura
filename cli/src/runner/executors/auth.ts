@@ -232,10 +232,11 @@ function tokenCacheKey(tokenUrl: string, clientId: string, scope = ''): string {
  * fetch one via the **client_credentials** grant — the only non-interactive
  * grant appropriate for CI — and return a copy of the auth carrying the token.
  *
- * Everything else is returned unchanged: a non-oauth2 auth, an oauth2 config
- * that already has a token, or one declaring an interactive grant
- * (authorization_code / password / device_code). OpenCollection import drops
- * `grantType`, so an unset grantType with a token endpoint is treated as
+ * Everything else is returned unchanged: a non-oauth2 auth, or an oauth2 config
+ * that already has a token. One without a token that names another grant
+ * (authorization_code / password / device_code) is refused, since it would go
+ * out without credentials. A file need not name its
+ * grant, so an unset grantType with a token endpoint is treated as
  * client_credentials. Tokens are cached in the run's cache (per token-url +
  * client + scope, reused only for the same secret) so a run of N requests hits the token endpoint
  * once, not N times.
@@ -260,7 +261,9 @@ export async function resolveOAuth2Token(
       return auth;
     }
   } else if (o.grantType && o.grantType !== 'client_credentials') {
-    return auth;
+    throw new CliRefusalError(
+      `OAuth2 has no access token, and the CLI cannot get one with the ${o.grantType} grant. Set the access token from a variable, or use the client_credentials grant`
+    );
   }
 
   // Callers resolve `{{vars}}` once with the shared `resolveAuthVariables`
