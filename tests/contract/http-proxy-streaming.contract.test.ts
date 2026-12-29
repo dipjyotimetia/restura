@@ -7,15 +7,15 @@
  * and Electron (undici) rails would go uncaught until e2e.
  *
  * Both fetchers MUST surface `response.body` as a web ReadableStream (undici's
- * Node Readable is adapted via Readable.toWeb). We drain the handle to
+ * Node Readable is adapted via readableToWeb). We drain the handle to
  * completion on each rail and assert the status + reconstructed bytes match.
  */
 
-import { Readable } from 'node:stream';
 import { request as undiciRequest } from 'undici';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { executeHttpProxyStreaming } from '../../shared/protocol/http-proxy';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '../../shared/protocol/types';
+import { readableToWeb } from '../../shared/protocol/web-stream';
 import { startUpstream, type Upstream } from './upstream';
 
 let upstream: Upstream;
@@ -68,7 +68,7 @@ const electronStreamingFetcher: Fetcher = async (req: FetcherRequest): Promise<F
     headers: headersOut,
     text: async () => res.body.text(),
     contentLengthHeader: null,
-    body: Readable.toWeb(res.body) as unknown as ReadableStream<Uint8Array>,
+    body: readableToWeb(res.body),
   };
 };
 
