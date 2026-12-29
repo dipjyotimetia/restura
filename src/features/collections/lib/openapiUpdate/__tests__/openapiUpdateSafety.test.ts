@@ -241,11 +241,47 @@ describe('credentials', () => {
     expect(notes).toEqual(['Kept your edits in "Orders": auth (the spec has none)']);
   });
 
+  it.each([true, false])(
+    'takes a scheme that a new server gets later (collection auth: %s)',
+    async (hasAuth) => {
+      const v1 = await imported(spec(o, components));
+      const mine = hasAuth ? { ...v1, auth: secret } : v1;
+      const other = (more: object) =>
+        imported(spec({ ...o, 'GET /pub': at('https://other.test', 'Pub', more) }, components));
+      const first = updateFromOpenApi(mine, await other({})).collection;
+      const next = updateFromOpenApi(first, await other({ security: [{ bearer: [] }] }));
+      expect(requestNamed(next.collection, 'Pub').auth.type).toBe('bearer');
+      expect(next.notes).toEqual([]);
+    }
+  );
+
+  it('keeps a "No Auth" that the user set', async () => {
+    const mine = edited(
+      { ...(await imported(spec(o, components))), auth: secret },
+      'Orders',
+      (r) => {
+        r.auth = { type: 'none', inherit: false };
+      }
+    );
+    const v2 = spec({ 'GET /o': op('Orders', { security: [{ bearer: [] }] }) }, components);
+    const { collection, notes } = updateFromOpenApi(mine, await imported(v2));
+    expect(sent(collection, 'Orders')).toEqual({ type: 'none', inherit: false });
+    expect(notes).toEqual(['Kept your edits in "Orders": auth (the spec has bearer)']);
+  });
+
   it('does not start to send it when the spec makes an operation public', async () => {
     const v1 = spec({ 'GET /o': op('Orders', { security: [{ bearer: [] }] }) }, components);
     const mine = { ...(await imported(v1)), auth: secret };
-    const { collection } = updateFromOpenApi(mine, await imported(spec(o, components)));
-    expect(JSON.stringify(sent(collection, 'Orders'))).not.toContain('SECRET');
+    const next = await imported(spec(o, components));
+    const { collection } = updateFromOpenApi(mine, next);
+    expect(sent(collection, 'Orders')).toEqual({ type: 'none', inherit: false });
+    const again = updateFromOpenApi(collection, next);
+    expect(again.isCurrent).toBe(true);
+
+    // The "No Auth" was the update's, so the scheme is taken when it comes back.
+    const back = updateFromOpenApi(again.collection, await imported(v1));
+    expect(requestNamed(back.collection, 'Orders').auth.type).toBe('bearer');
+    expect(back.notes).toEqual([]);
   });
 });
 

@@ -134,6 +134,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   no longer become headers or end them, `> ./handler.js` is no longer sent as the body,
   `# @no-redirect` and `# @no-cookie-jar` are kept, `GRAPHQL` requests import as GraphQL,
   and `GRPC` or `WEBSOCKET` requests are named instead of imported as an HTTP method.
+- **OpenCollection files hold OAuth 2.0 settings under the standard names** (`flow`,
+  `accessTokenUrl`, `callbackUrl`, `credentials`, `resourceOwner`), so other tools
+  can read them. Files that Restura exported before still import, and a folder
+  collection's request file changes only when its auth is edited, or when a save
+  takes a plain-text secret out of it. Restura and `restura-cli`
+  1.33 and earlier don't read these names: update them before they open a new file.
 - **The public echo server has firmer limits**, which make it harder
   for one visitor to use it up: on body and reply size, WebSocket and Socket.IO messages, and how long a
   connection stays open (`echo/README.md` lists them). It no longer logs requests.

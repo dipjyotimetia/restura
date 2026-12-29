@@ -148,7 +148,12 @@ function restoreRows(
     const original = index >= 0 ? saved?.[index] : undefined;
     if (!original) return refuse(`${field} “${row.key}”`);
     used.add(index);
-    out.push({ ...row, value: original.value });
+    // Still secret, so a later edit that moves it is asked.
+    out.push({
+      ...row,
+      value: original.value,
+      ...(original.secret === true ? { secret: true } : {}),
+    });
   }
   return { ok: true, value: out };
 }

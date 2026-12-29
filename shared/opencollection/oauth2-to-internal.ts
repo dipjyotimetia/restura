@@ -5,12 +5,10 @@ import { withTextScalars } from './spec-body';
 type OAuth2 = NonNullable<AuthConfig['oauth2']>;
 
 /**
- * OpenCollection `oauth2` block → internal settings. Two shapes are read:
- * Restura's own export, which has the internal names flat on the block, and the
- * schema's `flow` / `accessTokenUrl` / `credentials`, which other tools write.
- * A flat field wins: it is what an edit in Restura adds to a file of the schema's shape.
- * A blank one does not: a save without secrets writes it beside the schema's field,
- * which may be filled in again by hand.
+ * OpenCollection `oauth2` block → internal settings, inverse of `oauth2ToOC`. Two
+ * shapes are read: the schema's `flow` / `accessTokenUrl` / `credentials`, and the
+ * internal names flat on the block, as Restura wrote them up to 1.33. A flat field
+ * wins, unless it is blank.
  */
 export function oauth2ToInternal(auth: object): OAuth2 {
   const a = withTextScalars(auth);
@@ -19,7 +17,7 @@ export function oauth2ToInternal(auth: object): OAuth2 {
   const grantType = isGrantType(a.grantType) ? a.grantType : spec.grantType;
   if (grantType) oauth2.grantType = grantType;
   for (const key of ADDED_TEXT_FIELDS) {
-    const value = a[key] || spec[key] || a[key];
+    const value = a[key] || (spec[key] ?? a[key]);
     if (typeof value === 'string') oauth2[key] = value;
   }
   const expiresAt = typeof a.expiresAt === 'string' && a.expiresAt ? Number(a.expiresAt) : NaN;
@@ -57,36 +55,6 @@ export function isSuppliedToken(oauth2: { accessToken?: unknown; refreshToken?: 
 
 const STORED_SECRET = /^\{\{(?:handle|external):/;
 
-/** Where the schema has a setting that Restura writes flat; a group is a nested object. */
-const SPEC_FIELD_OF: ReadonlyArray<[flat: string, field: string, group?: string]> = [
-  ['clientId', 'clientId', 'credentials'],
-  ['clientSecret', 'clientSecret', 'credentials'],
-  ['tokenUrl', 'accessTokenUrl'],
-  ['redirectUri', 'callbackUrl'],
-  ['username', 'username', 'resourceOwner'],
-  ['password', 'password', 'resourceOwner'],
-];
-
-/**
- * The `onDisk` block without the schema fields whose setting is blank in `edited`,
- * so that they do not bring back what an edit cleared or a save left out. One that
- * is blank there too says the same as `edited`, and stays.
- */
-export function withoutBlankedSpecFields(
-  onDisk: Record<string, unknown>,
-  edited: Record<string, unknown>
-): Record<string, unknown> {
-  const result = { ...onDisk };
-  for (const [flat, field, group] of SPEC_FIELD_OF) {
-    const holder = group ? result[group] : result;
-    if (edited[flat] || !isRecord(holder) || holder[field] === '') continue;
-    const { [field]: _blanked, ...rest } = holder;
-    if (group) result[group] = rest;
-    else delete result[field];
-  }
-  return result;
-}
-
 /** The schema's values for the settings that `a` leaves out or blank. */
 function overlay(a: Record<string, unknown>, spec: Partial<OAuth2>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(spec).filter(([key]) => !a[key]));
@@ -101,9 +69,8 @@ const ADDED_TEXT_FIELDS = [
   'password',
 ] as const;
 
-/** The keys of an exported block whose settings all come from {@link oauth2ToInternalBefore134}. */
-export const OAUTH2_KEYS_BEFORE_134: ReadonlySet<string> = new Set([
-  'type',
+/** The settings that {@link oauth2ToInternalBefore134} can give. */
+export const OAUTH2_SETTINGS_BEFORE_134: ReadonlySet<string> = new Set([
   'accessToken',
   'tokenType',
   'clientId',
@@ -130,7 +97,10 @@ function flatFields(a: Record<string, unknown>): OAuth2 {
 }
 
 /** The schema's `flow` names. Restura has no implicit grant, so that one stays unset. */
-const GRANT_OF_FLOW = new Map<unknown, OAuth2['grantType']>([
+export const GRANT_OF_FLOW: ReadonlyMap<unknown, OAuth2['grantType']> = new Map<
+  unknown,
+  OAuth2['grantType']
+>([
   ['client_credentials', 'client_credentials'],
   ['resource_owner_password_credentials', 'password'],
   ['authorization_code', 'authorization_code'],

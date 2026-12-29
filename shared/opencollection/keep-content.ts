@@ -11,11 +11,11 @@ import type { Collection, CollectionItem } from '../types';
 import { internalToOC } from './from-internal';
 import type { PlacedItem } from './item-files';
 import { type CollectionLayout, compact } from './layout';
+import { mergeOAuth2Block, oauth2ToOC } from './oauth2-from-internal';
 import {
-  isSuppliedToken,
-  OAUTH2_KEYS_BEFORE_134,
+  OAUTH2_SETTINGS_BEFORE_134,
+  oauth2ToInternal,
   oauth2ToInternalBefore134,
-  withoutBlankedSpecFields,
 } from './oauth2-to-internal';
 import type { OpenCollection } from './schemas';
 import { ocText } from './spec-body';
@@ -138,42 +138,54 @@ function withSplitQuery(onDisk: Document, before: Document, after: Document): Do
  * `edited` with the OAuth 2.0 settings that versions up to 1.33 did not read. A
  * request opened there and saved here never had them, so they were not removed.
  */
-function withUnreadOAuth2(onDisk: Document, before: Document, edited: Document): Document {
-  const [own, was, holder] = [onDisk, before, edited].map(authHolder);
-  const [file, full, auth] = [own?.auth, was?.auth, holder?.auth];
-  if (!isRecord(file) || !isRecord(full) || !isRecord(auth)) return edited;
-  if (full.type !== 'oauth2' || auth.type !== 'oauth2') return edited;
-  const readBefore = { type: '', ...oauth2ToInternalBefore134(file) };
-  if (!Object.keys(auth).every((key) => OAUTH2_KEYS_BEFORE_134.has(key))) return edited;
-  const unread = Object.entries(full).filter(([key]) => !(key in readBefore) && !(key in auth));
+function withUnreadOAuth2(onDisk: Document, edited: Document): Document {
+  const file = oauth2BlockOf(onDisk);
+  const block = oauth2BlockOf(edited);
+  if (!file || !block) return edited;
+  const settings = oauth2ToInternal(block);
+  if (!Object.keys(settings).every((key) => OAUTH2_SETTINGS_BEFORE_134.has(key))) return edited;
+  const readBefore = oauth2ToInternalBefore134(file);
+  const unread = Object.entries(oauth2ToInternal(file)).filter(
+    ([key]) => !(key in readBefore) && !(key in settings)
+  );
   if (unread.length === 0) return edited;
   const { auth: kept } = redactOcBag({ auth: Object.fromEntries(unread) }) as { auth: Document };
-  const kind = Object.keys(edited).find((key) => edited[key] === holder) ?? '';
-  const restored: Document = { ...auth, ...kept };
-  if (isSuppliedToken(restored)) delete restored.expiresAt;
-  return { ...edited, [kind]: { ...holder, auth: restored } };
+  return withAuth(edited, oauth2ToOC({ ...settings, ...kept }));
 }
 
-/** `merged` with an OAuth 2.0 block that says no more than the one of `edited`. */
-function withoutBlankedOAuth2(merged: Document, edited: Document): Document {
-  const [own, holder] = [authHolder(merged), authHolder(edited)];
-  const [file, auth] = [own?.auth, holder?.auth];
-  if (!isRecord(file) || !isRecord(auth)) return merged;
-  if (file.type !== 'oauth2' || auth.type !== 'oauth2') return merged;
-  const kind = Object.keys(merged).find((key) => merged[key] === own) ?? '';
-  return { ...merged, [kind]: { ...own, auth: withoutBlankedSpecFields(file, auth) } };
+/** The OAuth 2.0 block of a request document. */
+function oauth2BlockOf(document: Document): Document | undefined {
+  const auth = authHolder(document)?.auth;
+  return isRecord(auth) && auth.type === 'oauth2' ? auth : undefined;
+}
+
+/** `document` with another `auth` in its protocol block. */
+function withAuth(document: Document, auth: Document): Document {
+  const holder = authHolder(document);
+  const kind = Object.keys(document).find((key) => document[key] === holder);
+  return holder && kind ? { ...document, [kind]: { ...holder, auth } } : document;
+}
+
+/** `merged` with its OAuth 2.0 block, if that was edited, in the shape that Restura writes. */
+function withEditedOAuth2(
+  merged: Document,
+  { onDisk, before, edited }: Record<'onDisk' | 'before' | 'edited', Document>
+): Document {
+  const [file, was, now] = [onDisk, before, edited].map(oauth2BlockOf);
+  if (!file || !now || isSame(was, now)) return merged;
+  return withAuth(merged, mergeOAuth2Block(file, now));
 }
 
 /** An edited request, with the keys its file has and Restura does not model. */
 function keepUnknownKeys(onDisk: Document, request: Document): Document {
   const before = asResturaWritesIt(onDisk);
   if (!before) return request;
-  const edited = withUnreadOAuth2(onDisk, before, request);
+  const edited = withUnreadOAuth2(onDisk, request);
   // The rest of the file may hold a credential in a key Restura does not know.
   const merged = redactOcBag(
-    withoutBlankedOAuth2(
+    withEditedOAuth2(
       applyEdit(withSplitQuery(onDisk, before, edited), before, edited) as Document,
-      edited
+      { onDisk, before, edited }
     )
   ) as Document;
   const read = asResturaWritesIt(merged);

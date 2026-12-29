@@ -31,19 +31,13 @@ import { useWorkflowStore } from '@/store/useWorkflowStore';
 import type { Collection, CollectionItem } from '@/types';
 import { isBrokerRequest } from '@/types';
 import { type CardText, cardUrl, line } from '../cardText';
-import {
-  authAt,
-  collectionHasAuth,
-  credentialLine,
-  effectiveAuth,
-  redirectedCredentialLines,
-  subtreeInheritsAuth,
-  urlOriginKey,
-} from '../credentialGuard';
+import { newCredentialLines } from '../credentialGuard';
+import { collectionHasAuth } from '../credentialUses';
 import { applyRequestPatch, buildRequestFromInput } from '../requestInput';
 import { containsPlaceholder, restoreRedactedPatch } from '../savedRedaction';
+import { savedContent } from '../sendPreview';
 import { collectItemIds, isDescendant, locateItem, someItem } from '../tree';
-import { fingerprint, grant, UndoConflictError } from './editShared';
+import { fingerprint, grant, sendContext, UndoConflictError } from './editShared';
 import { scriptsIn } from './scriptsIn';
 import { refuse, SETTINGS_HINT, scriptDetails, type ToolEnv, type ToolImpl } from './types';
 
@@ -122,8 +116,6 @@ function describeRequestLine(request: { type: string; method?: string; url?: str
   return line`${verb} ${cardUrl(request.url ?? '')}`;
 }
 
-const requestUrl = (request: unknown) => (request as { url?: string } | undefined)?.url;
-
 // ---------------------------------------------------------------------------
 // Collections, folders, requests
 // ---------------------------------------------------------------------------
@@ -193,25 +185,30 @@ const createRequest: ToolImpl<ControlToolInput<'create_request'>> = (input, env)
     ...scriptDetails(line`Pre-request script`, input.request.preRequestScript),
     ...scriptDetails(line`Test script`, input.request.testScript),
   ];
-  // Own or folder/collection credentials would go to a URL the agent chose.
-  const auth = effectiveAuth({ request }, authAt(collection, input.parentFolderId));
+  // Minted per prepare, so the approval is bound to the input, not to it.
+  const item: CollectionItem = { id: uuidv4(), name: request.name, type: 'request', request };
+  const credentials = newCredentialLines(
+    undefined,
+    { collection, folderId: input.parentFolderId, items: [item] },
+    sendContext()
+  );
   return {
     title: line`Create request “${request.name}”`,
     details: [
       line`In collection “${collection.name}”`,
       describeRequestLine(request as { type: string; method?: string; url?: string }),
-      ...(auth ? [credentialLine(auth, urlOriginKey(requestUrl(request)))] : []),
+      ...credentials.top,
+      // Before the content, so a long body cannot push a script out of view.
       ...scripts,
+      ...savedContent(request),
     ],
     // A script runs with full script powers (variables, vault, cookies,
     // network) on every later send: always shown in full and always asked.
     // So are credentials sent to an agent-written URL.
-    alwaysAsk: scripts.length > 0 || auth !== undefined,
-    // Request ids are minted per prepare; bind to the collection instead.
+    alwaysAsk: scripts.length > 0 || credentials.top.length > 0,
     fingerprint: fingerprint([collection, input]),
     run: () => {
       const snapshot = structuredClone(collection);
-      const item: CollectionItem = { id: uuidv4(), name: request.name, type: 'request', request };
       useCollectionStore.getState().addItemToCollection(collection.id, item, input.parentFolderId);
       return {
         data: { requestId: item.id },
@@ -262,28 +259,24 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
     safePatch.value
   );
   if (!patched.ok) return refuse(patched.error);
-  const inherited = authAt(located.collection, located.parentId);
-  const { request } = patched;
-  const credentialLines = redirectedCredentialLines(
-    { auth: effectiveAuth(located.item, inherited), url: requestUrl(saved) },
-    {
-      auth: effectiveAuth({ ...located.item, request }, inherited),
-      url: requestUrl(request),
-      request,
-    }
+  const place = { collection: located.collection, folderId: located.parentId };
+  const credentials = newCredentialLines(
+    { ...place, items: [located.item] },
+    { ...place, items: [{ ...located.item, request: patched.request }] },
+    sendContext()
   );
   const shown = describePatch(input.patch);
   return {
     title: line`Update request “${located.item.name}”`,
     details: [
       line`In collection “${located.collection.name}”`,
-      ...credentialLines,
+      ...credentials.top,
       ...shown.fields,
       // Last, so a long script cannot push the lines above out of view.
       ...shown.scripts,
     ],
     alwaysAsk:
-      credentialLines.length > 0 ||
+      credentials.top.length > 0 ||
       input.patch.preRequestScript !== undefined ||
       input.patch.testScript !== undefined,
     fingerprint: fingerprint(located.collection),
@@ -338,23 +331,23 @@ const moveItem: ToolImpl<ControlToolInput<'move_item'>> = (input, env) => {
   ) {
     return refuse('Cannot move a folder into itself.');
   }
-  // Requests without their own auth pick up the target's folder/collection auth.
-  const targetAuth = authAt(located.collection, input.targetFolderId);
-  const gainsAuth =
-    targetAuth !== undefined &&
-    subtreeInheritsAuth(located.item) &&
-    fingerprint(targetAuth) !== fingerprint(authAt(located.collection, located.parentId));
+  // The auth and the variables of the target can change what its requests send, and where.
+  const { collection, item, parentId } = located;
+  const credentials = newCredentialLines(
+    { collection, folderId: parentId, items: [item] },
+    { collection, folderId: input.targetFolderId, items: [item] },
+    sendContext()
+  );
   return {
     title: line`Move “${located.item.name}”`,
     fingerprint: fingerprint(located.collection),
     details: [
       line`In collection “${located.collection.name}”`,
       input.targetFolderId ? line`Into another folder` : line`To the collection root`,
-      ...(gainsAuth && targetAuth
-        ? [line`Its requests will send the ${targetAuth.type} credentials set there`]
-        : []),
+      ...credentials.top,
+      ...credentials.rest,
     ],
-    alwaysAsk: gainsAuth,
+    alwaysAsk: credentials.top.length > 0,
     run: () => {
       const snapshot = structuredClone(located.collection);
       useCollectionStore
@@ -443,12 +436,17 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
   const name = input.name ?? result.collection.name;
   // Its auth may name the user's {{variables}}, sent to hosts the agent wrote.
   const hasAuth = collectionHasAuth(result.collection);
+  const credentials = newCredentialLines(
+    undefined,
+    { collection: result.collection, items: result.collection.items },
+    sendContext()
+  );
   const moreWarnings = result.warnings.length - MAX_CARD_WARNINGS;
   return {
     title: line`Import ${input.format} collection “${name}”`,
     details: [
       line`${countRequests(result.collection.items)} request(s)`,
-      ...(hasAuth ? [line`Contains auth that is sent with its requests`] : []),
+      ...(hasAuth && credentials.top.length === 0 ? [line`Contains auth`] : credentials.top),
       ...(scripts.length > 0 ? [] : [line`No scripts`]),
       ...result.warnings
         .slice(0, MAX_CARD_WARNINGS)
@@ -456,8 +454,9 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
       ...(moreWarnings > 0 ? [line`+${moreWarnings} more import warning(s)`] : []),
       // Last, so a long script cannot push the lines above out of view.
       ...scripts.flatMap(({ label, code }) => scriptDetails(label, code)),
+      ...credentials.rest,
     ],
-    alwaysAsk: scripts.length > 0 || hasAuth,
+    alwaysAsk: scripts.length > 0 || hasAuth || credentials.top.length > 0,
     // Imports mint fresh ids per parse; bind to the document itself.
     fingerprint: fingerprint(['import', input.format, input.content, input.name]),
     run: async () => {

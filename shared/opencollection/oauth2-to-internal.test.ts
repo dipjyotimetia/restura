@@ -4,6 +4,11 @@ import { authFromInternal } from './auth-from-internal';
 import { authToInternal } from './auth-to-internal';
 import { internalToOC } from './from-internal';
 import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from './serializer';
+import type {
+  OAuth2AuthorizationCodeFlow,
+  OAuth2ClientCredentialsFlow,
+  OAuth2ResourceOwnerPasswordFlow,
+} from './spec-types';
 import { ocToInternal } from './to-internal';
 
 type OAuth2 = NonNullable<AuthConfig['oauth2']>;
@@ -64,6 +69,16 @@ describe('OAuth 2.0 settings on import', () => {
     expect(loaded.auth?.oauth2).toEqual(EVERY_SETTING);
     expect(loaded.items[0]?.auth?.oauth2).toEqual(EVERY_SETTING);
     expect(request && 'auth' in request && request.auth?.oauth2).toEqual(EVERY_SETTING);
+  });
+
+  it('brings blank settings back as blank', () => {
+    const text = Object.keys(EVERY_SETTING).filter(
+      (key) => !['expiresAt', 'scopes', 'grantType', 'clientAuthentication'].includes(key)
+    );
+    const blank = Object.fromEntries(text.map((key) => [key, ''])) as unknown as OAuth2;
+    expect(authToInternal(authFromInternal({ type: 'oauth2', oauth2: blank })).oauth2).toEqual(
+      blank
+    );
   });
 
   it.each(['authorization_code', 'client_credentials', 'password', 'device_code'] as const)(
@@ -159,8 +174,77 @@ describe('OAuth 2.0 settings on import', () => {
   });
 });
 
+describe('OAuth 2.0 settings on export', () => {
+  const written = (oauth2: Partial<OAuth2>) =>
+    authFromInternal({ type: 'oauth2', oauth2: { accessToken: '', ...oauth2 } });
+  const client = { clientId: 'id', clientSecret: 'cs', tokenUrl: 'https://idp.test/token' };
+
+  it('writes only names of the schema when there is no stored token', () => {
+    const credentials = { clientId: 'id', clientSecret: 'cs' };
+    const accessTokenUrl = 'https://idp.test/token';
+    expect(
+      written({ ...client, grantType: 'client_credentials', clientAuthentication: 'basic' })
+    ).toEqual({
+      type: 'oauth2',
+      flow: 'client_credentials',
+      accessTokenUrl,
+      credentials: { ...credentials, placement: 'basic_auth_header' },
+    } satisfies OAuth2ClientCredentialsFlow);
+    expect(
+      written({ ...client, grantType: 'password', username: 'u', password: 'p', scope: 's' })
+    ).toEqual({
+      type: 'oauth2',
+      flow: 'resource_owner_password_credentials',
+      accessTokenUrl,
+      credentials,
+      resourceOwner: { username: 'u', password: 'p' },
+      scope: 's',
+    } satisfies OAuth2ResourceOwnerPasswordFlow);
+    expect(
+      written({
+        ...client,
+        grantType: 'authorization_code',
+        authorizationUrl: 'https://idp.test/authorize',
+        redirectUri: 'http://127.0.0.1/cb',
+        clientAuthentication: 'body',
+      })
+    ).toEqual({
+      type: 'oauth2',
+      flow: 'authorization_code',
+      authorizationUrl: 'https://idp.test/authorize',
+      accessTokenUrl,
+      callbackUrl: 'http://127.0.0.1/cb',
+      credentials: { ...credentials, placement: 'body' },
+    } satisfies OAuth2AuthorizationCodeFlow);
+  });
+
+  it('writes what the schema has no field for flat in the block', () => {
+    expect(
+      written({ grantType: 'device_code', deviceAuthorizationUrl: 'https://d', accessToken: 'at' })
+    ).toEqual({
+      type: 'oauth2',
+      grantType: 'device_code',
+      deviceAuthorizationUrl: 'https://d',
+      accessToken: 'at',
+    });
+  });
+
+  it('writes a placeholder for a secret in the keychain', () => {
+    const clientSecret = { kind: 'handle', id: 'h', label: 'cs' } as const;
+    expect(written({ clientSecret })).toMatchObject({
+      credentials: { clientSecret: '{{handle:cs}}' },
+    });
+  });
+});
+
 describe('a collection imported before these settings were read', () => {
-  const document = internalToOC(collectionWith(EVERY_SETTING));
+  // The file as 1.33 wrote it, with the settings flat.
+  const flat = { type: 'oauth2', ...EVERY_SETTING };
+  const document = JSON.parse(
+    JSON.stringify(internalToOC(collectionWith(EVERY_SETTING)), (key, value) =>
+      key === 'auth' ? flat : value
+    )
+  );
   const { accessToken, tokenType, clientId, clientSecret, clientAuthentication } = EVERY_SETTING;
   const { tokenUrl, authorizationUrl, scope } = EVERY_SETTING;
   const partial: OAuth2 = {

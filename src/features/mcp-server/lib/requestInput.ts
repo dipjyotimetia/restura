@@ -23,13 +23,17 @@ import type {
   SseRequest,
 } from '@/types';
 
-export function toKeyValues(pairs: readonly KeyValueInput[] | undefined): KeyValue[] {
+/** `secret` comes from a saved row that is kept, never from an agent: the schema has no such field. */
+export function toKeyValues(
+  pairs: ReadonlyArray<KeyValueInput & { secret?: boolean }> | undefined
+): KeyValue[] {
   return (pairs ?? []).map((p) => ({
     id: uuidv4(),
     key: p.key,
     value: p.value,
     enabled: p.enabled ?? true,
     ...(p.description !== undefined ? { description: p.description } : {}),
+    ...(p.secret === true ? { secret: true } : {}),
   }));
 }
 
