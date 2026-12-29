@@ -216,6 +216,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **A response over the size limit no longer ends `restura run`** with
+  `Controller is already closed`. The request fails with its message, and the run goes on.
+  The desktop app had the same fault.
 - **Importing an OpenCollection file keeps its OAuth 2.0 settings.** The grant type,
   redirect URI, refresh token, expiry, device authorization URL, issuer, and username
   and password were in Restura's own exports but were lost on import. Files from other

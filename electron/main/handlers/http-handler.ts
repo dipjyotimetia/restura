@@ -1,5 +1,5 @@
 import { STATUS_CODES } from 'node:http';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 import {
   arrayBuffer as readStreamArrayBuffer,
   text as readStreamText,
@@ -19,6 +19,7 @@ import type {
   RedirectPolicy,
   ProtocolSecretValue as SecretValue,
 } from '@shared/protocol/types';
+import { readableToWeb } from '@shared/protocol/web-stream';
 import { createLogger } from '@shared/runtime/logger';
 import type { HttpVersionPreference } from '@shared/types';
 import type { ProxyAuthScheme } from '@shared/types/security';
@@ -557,9 +558,8 @@ export function buildElectronFetcher(
       contentLengthHeader: decoded
         ? null
         : ((response.headers['content-length'] as string | undefined) ?? null),
-      // Web stream interop — undici body is a Node Readable, expose as a web ReadableStream
-      // so streaming consumers (StreamingResponseViewer) can read incrementally if desired.
-      body: Readable.toWeb(cappedBody) as ReadableStream<Uint8Array>,
+      // For streaming consumers (StreamingResponseViewer), which read it bit by bit.
+      body: readableToWeb(cappedBody),
     };
     if (negotiatedAlpn) result.negotiatedAlpn = negotiatedAlpn;
     if (bodyNotice) result.bodyNotice = bodyNotice;

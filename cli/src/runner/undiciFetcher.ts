@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
-import { Readable } from 'node:stream';
 import { text as streamText } from 'node:stream/consumers';
 import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { flattenHeaders } from '@shared/protocol/header-utils';
@@ -8,6 +7,7 @@ import { checkHttpMethod } from '@shared/protocol/http-method';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import { assertResolvedAddressAllowed, loopbackName } from '@shared/protocol/url-validation';
+import { readableToWeb } from '@shared/protocol/web-stream';
 import { Agent, type Dispatcher, request as undiciRequest } from 'undici';
 import {
   envProxyConfigured,
@@ -355,7 +355,7 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
       headers: responseHeaders,
       text: () => streamText(decodedBody),
       contentLengthHeader: (responseHeaders['content-length'] as string | undefined) ?? null,
-      body: Readable.toWeb(decodedBody) as ReadableStream<Uint8Array>,
+      body: readableToWeb(decodedBody),
     };
   };
 }
