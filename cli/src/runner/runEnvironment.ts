@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import {
   type HttpEnvironment,
@@ -21,13 +21,14 @@ const SHARED_FILE = /^http-client\.env\.json$/i;
 
 /**
  * `http-client.env.json` with the private files next to it; undefined for another format.
- * `workspace` is given when the user did not name the file: it must be in there then,
+ * `workspace` is given when the user did not name the file: whatever its format, it must be in there then,
  * links followed. That goes for the private files in any case.
  */
 export async function loadHttpEnvironmentFiles(
   path: string,
   workspace?: string
 ): Promise<{ file: EnvironmentFile; privateFiles: Array<[string, EnvironmentFile]> } | undefined> {
+  if (workspace !== undefined) await insideRoot(path, await realpath(workspace));
   if (!/\.json$/i.test(path)) return undefined;
   const { root } = await httpFileFolder(path, workspace ?? process.cwd());
   if (workspace !== undefined) await insideRoot(path, root);

@@ -381,3 +381,9 @@ it('looks ahead at a large file quickly', async () => {
   await expect(run(source, { strictImport: true })).rejects.toThrow('5000 things');
   expect(performance.now() - start).toBeLessThan(8000);
 });
+
+it('does not say that a refused request went out', async () => {
+  const { report } = await run('GET HOST/{{id}}', { allowLocalhost: false });
+  expect(received).toEqual([]);
+  expect(report.httpFileReport.entries).toEqual([]);
+});

@@ -17,7 +17,7 @@ The three tools share a core and disagree outside it. The file also comes with t
 5. **The file gets nothing from the machine by itself.**
    - A name from the process environment or `.env` needs `--allow-env`, or a yes in VS Code for that file and name.
    - `http-client.env.json` never expands `${NAME}`, and no other shape is accepted under that name. A file chosen with `restura.env` can, after a yes for each name: a workspace can set that itself.
-   - A body can only name files inside the project, links followed, and never files that usually hold credentials. The project is the working directory or workspace folder, or a Git repository below it. The same limit goes for private environment files, `.env`, and an environment file that VS Code finds by itself.
+   - A body can only name files inside the project, links followed, and never files that usually hold credentials. The project is the working directory or workspace folder, or a Git repository below it. The same limit goes for private environment files, `.env`, and an environment file that VS Code finds by itself or that the workspace settings choose.
    - Values from a private file or the machine are masked in reports, messages and the response panel's title, also URL- or Base64-encoded.
 6. **Limits for a hostile file.** VS Code reads every `.http` file of a trusted workspace. A file over 1 MB is not parsed, parsing takes linear time, and variables have a limit on depth, number and size.
 

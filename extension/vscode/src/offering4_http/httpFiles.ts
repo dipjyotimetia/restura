@@ -245,7 +245,7 @@ export class HttpFiles implements vscode.CodeLensProvider {
     };
   }
 
-  /** `restura.env` when set, else the nearest environment file, which must be in `workspace`. */
+  /** `restura.env` when set, else the nearest environment file. It must be in `workspace`, if given. */
   private async environment(path: string): Promise<{
     file: string | undefined;
     /** It has no environments to choose from: its values always apply. */
@@ -254,10 +254,11 @@ export class HttpFiles implements vscode.CodeLensProvider {
     name: string | undefined;
     workspace?: string;
   }> {
-    const chosen = getResturaSettings(path).envFile;
+    const { envFile: chosen, envFileFromWorkspace } = getResturaSettings(path);
     const file = chosen || findHttpEnvironmentFile(path, folderOf(path));
     if (!file) return { file: undefined, names: [], name: undefined };
-    const workspace = chosen ? undefined : folderOf(path);
+    // Only the user can choose a file outside the workspace.
+    const workspace = chosen && !envFileFromWorkspace ? undefined : folderOf(path);
     const listed = await listHttpEnvironments(file, workspace).catch((): string[] => []);
     const names = listed ?? [];
     const picked = this.context.workspaceState.get<string>(environmentKey(file));

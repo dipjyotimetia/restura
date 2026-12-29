@@ -424,8 +424,6 @@ async function runCollectionWithSessions(
         return { failed: true, sent: false };
       }
 
-      if (fileSend) httpFile?.noteWarnings(item, fileSend);
-
       // A refusal thrown while resolving a value written at run time fails this
       // item; the rest of the run and its report carry on.
       // Resolves `{{vars}}` in an MCP method name to decide whether it may be resent.
@@ -480,6 +478,9 @@ async function runCollectionWithSessions(
       const answer =
         sent.errorMessage !== undefined && isNoAnswer(sent) ? { ...sent, status: 0 } : sent;
       const outcome = httpFile?.settle(item, answer) ?? answer;
+      // Of the refusals, only a too large answer (413) is one of a request that went out.
+      if (fileSend && (!sent.refused || sent.status === 413))
+        httpFile?.noteWarnings(item, fileSend);
 
       if (testScript || setsVariables) {
         try {

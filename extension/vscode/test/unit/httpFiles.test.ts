@@ -276,3 +276,15 @@ it('reads nothing from the machine for a flat environment file before it is allo
     vi.unstubAllEnvs();
   }
 });
+
+it.each(['json', 'yaml'])(
+  'refuses a flat .%s environment file outside the workspace that chose it',
+  async (type) => {
+    const file = write(`outside/flat.${type}`, '{"t": "x"}');
+    write('inside/a.http', '');
+    const load = (workspace?: string) => loadHttpFileEnvironment(file, undefined, workspace);
+    await expect(load(join(root, 'inside'))).rejects.toThrow('outside');
+    expect((await load(root)).variables).toEqual({ t: 'x' });
+    expect((await load()).variables).toEqual({ t: 'x' });
+  }
+);
