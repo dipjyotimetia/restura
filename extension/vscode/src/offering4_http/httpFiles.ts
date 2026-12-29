@@ -9,6 +9,7 @@ import { getHttpFilesSetting, getResturaSettings, workspaceFolderOf } from '../u
 import { resolveCliCommand } from '../workspace/cliResolver';
 import { openHttpDocument, planAtLine, readHttpDocument } from './httpDocument';
 import {
+  expandHttpFileEnvironment,
   findHttpEnvironmentFile,
   HTTP_ENVIRONMENT_FILE,
   listHttpEnvironments,
@@ -124,10 +125,10 @@ export class HttpFiles implements vscode.CodeLensProvider {
       showError(this.context, plan.name, `Environment file: ${(err as Error).message}`, []);
       return;
     }
-    const allowedNames = await this.allowMachineReads(
-      path,
-      machineReads(plan, environment.variables).map(({ name }) => name)
-    );
+    const allowedNames = await this.allowMachineReads(path, [
+      ...(environment.machineNames ?? []),
+      ...machineReads(plan, environment.variables).map(({ name }) => name),
+    ]);
     if (!allowedNames) return;
     const responses = this.responses.get(path) ?? new ResponseMemory();
     this.responses.set(path, responses);
@@ -143,7 +144,7 @@ export class HttpFiles implements vscode.CodeLensProvider {
         token.onCancellationRequested(() => controller.abort());
         const sent = await sendHttpFileRequest(read, plan, {
           ...getResturaSettings(path),
-          environment,
+          environment: expandHttpFileEnvironment(environment),
           allowedNames,
           responses,
           signal: controller.signal,
@@ -224,10 +225,11 @@ export class HttpFiles implements vscode.CodeLensProvider {
     const all = [...withSources(plans, environment.variables)];
     if (!(await confirmSend(all))) return undefined;
     const reads = all.flatMap((plan) => machineReads(plan, environment.variables));
-    const allowEnv = await this.allowMachineReads(
-      path,
-      reads.map((read) => read.name)
-    );
+    // The CLI replaces `${NAME}` in the flat file it is given.
+    const allowEnv = await this.allowMachineReads(path, [
+      ...(environment.machineNames ?? []),
+      ...reads.map((read) => read.name),
+    ]);
     if (!allowEnv) return undefined;
     return {
       cliCommand: resolveCliCommand(path),

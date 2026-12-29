@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { loadEnv } from '../../../../cli/src/runner/envLoader';
+import { envVarNames, expandEnvVars, loadEnv } from '../../../../cli/src/runner/envLoader';
 import { loadHttpEnvironmentFiles } from '../../../../cli/src/runner/runEnvironment';
 import {
   type HttpEnvironment,
@@ -34,20 +34,43 @@ export async function listHttpEnvironments(
     : undefined;
 }
 
+export interface LoadedHttpEnvironment extends HttpEnvironment {
+  /**
+   * Names that a flat file reads from the machine with `${NAME}`. Its values hold them as
+   * written until `expandHttpFileEnvironment`: a workspace can choose the file itself, so
+   * the user is asked first.
+   */
+  machineNames?: string[];
+  warnings?: string[];
+}
+
+/** The values with each `${NAME}` replaced, once the user allowed the names. */
+export function expandHttpFileEnvironment(loaded: LoadedHttpEnvironment): LoadedHttpEnvironment {
+  const { machineNames = [], variables } = loaded;
+  if (machineNames.length === 0) return loaded;
+  const unset = new Set<string>();
+  return {
+    ...loaded,
+    variables: Object.fromEntries(
+      Object.entries(variables).map(([name, value]) => [name, expandEnvVars(value, unset)])
+    ),
+    secrets: [...loaded.secrets, ...machineNames.flatMap((name) => process.env[name] ?? [])],
+    warnings: [...unset].map((name) => `\${${name}} is not set in the environment, so it is empty`),
+  };
+}
+
 /** The values for Send. A file of named environments gives none until one is chosen. */
 export async function loadHttpFileEnvironment(
   file: string | undefined,
   name: string | undefined,
   workspace?: string
-): Promise<HttpEnvironment & { warnings?: string[] }> {
+): Promise<LoadedHttpEnvironment> {
   const empty: HttpEnvironment = { variables: {}, secrets: [], unusable: {} };
   if (!file) return empty;
   const named = await loadHttpEnvironmentFiles(file, workspace);
   if (!named) {
-    const warnings: string[] = [];
-    const onUnset = (unset: string) =>
-      warnings.push(`\${${unset}} is not set in the environment, so it is empty`);
-    return { ...empty, variables: await loadEnv(file, { expandEnvVars: true, onUnset }), warnings };
+    const variables = await loadEnv(file);
+    return { ...empty, variables, machineNames: envVarNames(Object.values(variables)) };
   }
   if (name === undefined) return empty;
   return readHttpEnvironment(

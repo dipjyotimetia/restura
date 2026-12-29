@@ -11,7 +11,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runViaShell } from '../../src/offering2_test/shellRunner';
 import {
   httpDocumentIssues,
@@ -19,6 +19,7 @@ import {
   planAtLine,
 } from '../../src/offering4_http/httpDocument';
 import {
+  expandHttpFileEnvironment,
   findHttpEnvironmentFile,
   listHttpEnvironments,
   loadHttpFileEnvironment,
@@ -257,4 +258,21 @@ it('contributes the language, the activation and the setting', () => {
   ]);
   expect(manifest.activationEvents).toContain('workspaceContains:**/*.{http,rest}');
   expect(manifest.contributes.configuration.properties['restura.httpFiles'].default).toBe('auto');
+});
+
+it('reads nothing from the machine for a flat environment file before it is allowed', async () => {
+  const file = write('flat/ci.json', '{"t": "a-${RESTURA_TEST_TOKEN}-${RESTURA_TEST_UNSET}"}');
+  vi.stubEnv('RESTURA_TEST_TOKEN', 'sekrit');
+  try {
+    const loaded = await loadHttpFileEnvironment(file, undefined);
+    expect(JSON.stringify(loaded)).not.toContain('sekrit');
+    expect(loaded.machineNames).toEqual(['RESTURA_TEST_TOKEN', 'RESTURA_TEST_UNSET']);
+    expect(expandHttpFileEnvironment(loaded)).toMatchObject({
+      variables: { t: 'a-sekrit-' },
+      secrets: ['sekrit'],
+      warnings: [expect.stringContaining('RESTURA_TEST_UNSET')],
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
