@@ -4,13 +4,14 @@ import {
   fetchRefreshToken,
   tokenExpiresAt,
 } from '@shared/auth/oauth2';
+import { toProtocolAuthConfig } from '@shared/protocol/protocol-auth';
 import {
   type AuthCredentialOptions,
   buildAuthCredential,
   type CredentialHost,
   mergeAuthHeaders,
 } from '@shared/protocol/request-spec';
-import type { ProtocolAuthConfig, ProtocolAuthType } from '@shared/protocol/types';
+import type { ProtocolAuthConfig } from '@shared/protocol/types';
 import { validateURL } from '@shared/protocol/url-validation';
 import type { AuthConfig } from '@shared/types';
 import { type Dispatcher, request as undiciRequest } from 'undici';
@@ -64,7 +65,7 @@ export function secretString(v: unknown): string | undefined {
   return undefined;
 }
 
-const CLI_CREDENTIAL_HOST: CredentialHost = {
+export const CLI_CREDENTIAL_HOST: CredentialHost = {
   // The CLI has nothing to defer to: `secretString` reads the value or throws.
   readSecret: secretString,
   encodeBasic: encodeBasicCredentials,
@@ -441,70 +442,7 @@ function withAccessToken(
   return { ...auth, oauth2: { ...o, accessToken, tokenType } };
 }
 
-/**
- * Project an `AuthConfig` into the `ProtocolAuthConfig` the shared HTTP proxy
- * expects. Wire-signed schemes carry their config. Header/query schemes (basic,
- * bearer, api-key, oauth2) are already applied by `applyAuthHeaders`, so they
- * go as the bare type: the shared core's `applyAuth` adds nothing for them, but
- * it still sees that auth is configured and so never turns `user:pass@` in the
- * URL into `Authorization: Basic` — as for the app, which always sends
- * `spec.auth` for any configured type. Undefined only for no auth / `none`.
- */
+/** `toProtocolAuthConfig` with the CLI's rules for secrets. */
 export function toProtocolAuth(auth: AuthConfig | undefined): ProtocolAuthConfig | undefined {
-  if (!auth || auth.type === 'none') return undefined;
-  const wireTypes: ProtocolAuthType[] = ['aws-signature', 'oauth1', 'ntlm', 'wsse', 'digest'];
-  if (!wireTypes.includes(auth.type as ProtocolAuthType)) return { type: auth.type };
-  const out: ProtocolAuthConfig = { type: auth.type as ProtocolAuthType };
-  if (auth.awsSignature) {
-    out.awsSignature = {
-      accessKey: auth.awsSignature.accessKey,
-      secretKey: secretString(auth.awsSignature.secretKey) ?? '',
-      region: auth.awsSignature.region,
-      service: auth.awsSignature.service,
-      ...(auth.awsSignature.sessionToken !== undefined
-        ? { sessionToken: secretString(auth.awsSignature.sessionToken) ?? '' }
-        : {}),
-    };
-  }
-  if (auth.oauth1) {
-    out.oauth1 = {
-      consumerKey: auth.oauth1.consumerKey,
-      consumerSecret: secretString(auth.oauth1.consumerSecret) ?? '',
-      ...(auth.oauth1.accessToken !== undefined
-        ? { accessToken: secretString(auth.oauth1.accessToken) ?? '' }
-        : {}),
-      ...(auth.oauth1.accessTokenSecret !== undefined
-        ? { accessTokenSecret: secretString(auth.oauth1.accessTokenSecret) ?? '' }
-        : {}),
-      ...(auth.oauth1.signatureMethod ? { signatureMethod: auth.oauth1.signatureMethod } : {}),
-      ...(auth.oauth1.realm ? { realm: auth.oauth1.realm } : {}),
-      ...(auth.oauth1.nonce ? { nonce: auth.oauth1.nonce } : {}),
-      ...(auth.oauth1.timestamp ? { timestamp: auth.oauth1.timestamp } : {}),
-      ...(auth.oauth1.addParamsToBody !== undefined
-        ? { addParamsToBody: auth.oauth1.addParamsToBody }
-        : {}),
-    };
-  }
-  if (auth.ntlm) {
-    out.ntlm = {
-      username: auth.ntlm.username,
-      password: secretString(auth.ntlm.password) ?? '',
-      ...(auth.ntlm.domain ? { domain: auth.ntlm.domain } : {}),
-      ...(auth.ntlm.workstation ? { workstation: auth.ntlm.workstation } : {}),
-    };
-  }
-  if (auth.digest) {
-    out.digest = {
-      username: auth.digest.username,
-      password: secretString(auth.digest.password) ?? '',
-    };
-  }
-  if (auth.wsse) {
-    out.wsse = {
-      username: auth.wsse.username,
-      password: secretString(auth.wsse.password) ?? '',
-      ...(auth.wsse.passwordType ? { passwordType: auth.wsse.passwordType } : {}),
-    };
-  }
-  return out;
+  return toProtocolAuthConfig(auth, secretString);
 }
