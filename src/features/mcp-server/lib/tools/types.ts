@@ -39,6 +39,8 @@ export interface SecretPromptSpec {
   environmentName: CardText;
   key: CardText;
   reason: CardText;
+  /** Requests that send the secret once it is set. */
+  uses: CardText[];
 }
 
 export interface PreparedCall {

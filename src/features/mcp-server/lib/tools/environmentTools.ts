@@ -12,51 +12,46 @@ import type { ControlToolInput } from '@shared/mcp-server/control-tools';
 import { v4 as uuidv4 } from 'uuid';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import { useGlobalsStore } from '@/store/useGlobalsStore';
-import type { Environment, ScopedVariable } from '@/types';
-import { type CardText, line } from '../cardText';
-import { movedCredentialLines } from '../credentialGuard';
+import type { Environment } from '@/types';
+import { line } from '../cardText';
+import { type CredentialLines, movedCredentialLines, secretLines } from '../credentialGuard';
 import { containsPlaceholder } from '../savedRedaction';
 import {
   editableEnvironment,
   fingerprint,
   grant,
   restoreEnvironment,
+  sendContext,
   UndoConflictError,
 } from './editShared';
 import { refuse, SETTINGS_HINT, type ToolImpl } from './types';
 
 /**
- * Card lines for credentialed requests a variable edit would point at a new
- * origin. Checked for the user's next Send and for a later switch to the
- * edited environment or one built on it, so an edit to an inactive
- * environment cannot pre-arm a redirect either.
+ * Card lines for the credentials that go somewhere new when `edited` takes the
+ * place of the saved environment, or is added. Checked for the user's next Send
+ * and for a later switch to the edited environment or one built on it, so an
+ * edit to an inactive environment cannot pre-arm a redirect either.
  */
-function variableEditCredentialLines(
-  environment: Environment,
-  variables: ScopedVariable[]
-): CardText[] {
-  const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
-  const collections = useCollectionStore.getState().collections;
-  const globals = useGlobalsStore.getState().vars;
-  const edited = environments.map((e) => (e.id === environment.id ? { ...e, variables } : e));
-  const actives = new Set([
-    activeEnvironmentId,
-    environment.id,
-    ...environments.filter((e) => e.parentId === environment.id).map((e) => e.id),
-  ]);
-  const lines = new Map<string, CardText>();
-  for (const id of actives) {
-    for (const moved of movedCredentialLines(
-      collections,
-      { environments, activeEnvironmentId: id },
-      { environments: edited, activeEnvironmentId: id },
-      globals
-    )) {
-      lines.set(moved.text, moved);
+function environmentEditCredentials(edited: Environment, key?: string): CredentialLines {
+  const { environments, activeEnvironmentId, globals } = sendContext();
+  const isNew = !environments.some((e) => e.id === edited.id);
+  const after = isNew
+    ? [...environments, edited]
+    : environments.map((e) => (e.id === edited.id ? edited : e));
+  // Switching to a new one is asked when that happens.
+  const later = isNew
+    ? []
+    : [edited.id, ...environments.filter((e) => e.parentId === edited.id).map((e) => e.id)];
+  return movedCredentialLines(
+    useCollectionStore.getState().collections,
+    { environments, activeEnvironmentId },
+    { environments: after, activeEnvironmentId },
+    globals,
+    {
+      actives: [...new Set([activeEnvironmentId, ...later])],
+      ...(key === undefined ? {} : { edit: { environmentId: edited.id, key } }),
     }
-  }
-  return [...lines.values()];
+  );
 }
 
 const createEnvironment: ToolImpl<ControlToolInput<'create_environment'>> = (input, env) => {
@@ -76,22 +71,23 @@ const createEnvironment: ToolImpl<ControlToolInput<'create_environment'>> = (inp
       'A variable value is a redaction placeholder such as "(secret)". Leave secrets out and use request_secret_variable.'
     );
   }
+  const store = useEnvironmentStore.getState();
+  const environment: Environment = {
+    ...store.createNewEnvironment(input.name),
+    variables: variables.map((v) => ({ id: uuidv4(), key: v.key, value: v.value, enabled: true })),
+  };
+  // A value can name one of the user's secrets.
+  const credentials = environmentEditCredentials(environment);
   return {
     title: line`Create environment “${input.name}”`,
-    details:
-      variables.length > 0 ? [line`Variables: ${variables.map((v) => v.key).join(', ')}`] : [],
+    details: [
+      ...(variables.length > 0 ? [line`Variables: ${variables.map((v) => v.key).join(', ')}`] : []),
+      ...credentials.top,
+      ...credentials.rest,
+    ],
+    alwaysAsk: credentials.top.length > 0,
     run: () => {
-      const store = useEnvironmentStore.getState();
-      const environment: Environment = {
-        ...store.createNewEnvironment(input.name),
-        variables: variables.map((v) => ({
-          id: uuidv4(),
-          key: v.key,
-          value: v.value,
-          enabled: true,
-        })),
-      };
-      store.addEnvironment(environment);
+      useEnvironmentStore.getState().addEnvironment(environment);
       grant((c) => setEnvironmentConsent(c, environment.id, 'edit'));
       return {
         data: { environmentId: environment.id, name: environment.name },
@@ -119,32 +115,27 @@ const setEnvironmentVariable: ToolImpl<ControlToolInput<'set_environment_variabl
       `“${input.key}” is a secret variable. Use request_secret_variable so the user types the value.`
     );
   }
-  const credentialLines = variableEditCredentialLines(
-    environment,
-    existing
-      ? environment.variables.map((v) =>
-          v.id === existing.id
-            ? {
-                ...v,
-                value: input.value,
-                ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-              }
-            : v
-        )
-      : [
-          ...environment.variables,
-          { id: 'new', key: input.key, value: input.value, enabled: input.enabled ?? true },
-        ]
+  const added = { id: 'new', key: input.key, enabled: true };
+  const written = {
+    ...(existing ?? added),
+    value: input.value,
+    ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+  };
+  const others = environment.variables.filter((v) => v.id !== existing?.id);
+  const credentials = environmentEditCredentials(
+    { ...environment, variables: [...others, written] },
+    input.key
   );
   return {
     title: line`${existing ? 'Update' : 'Add'} variable “${input.key}”`,
     details: [
       line`In environment “${environment.name}”`,
-      ...credentialLines,
+      ...credentials.top,
       line`Value: ${input.value}`,
+      ...credentials.rest,
     ],
     // The user's next Send would carry credentials to an agent-chosen origin.
-    alwaysAsk: credentialLines.length > 0,
+    alwaysAsk: credentials.top.length > 0,
     fingerprint: fingerprint(environment),
     run: () => {
       const snapshot = structuredClone(environment);
@@ -183,10 +174,25 @@ const requestSecretVariable: ToolImpl<ControlToolInput<'request_secret_variable'
       `“${input.key}” is stored in the desktop keychain; the user manages it in Restura.`
     );
   }
+  // The value is not known yet, only that it is secret from now on.
+  const added = { id: 'new', key: input.key, value: '', enabled: true };
+  const others = environment.variables.filter((v) => v.id !== existing?.id);
+  const edited = {
+    ...environment,
+    variables: [...others, { ...(existing ?? added), secret: true, enabled: true }],
+  };
+  const { environments, globals } = sendContext();
+  const { top, rest } = secretLines(input.key, useCollectionStore.getState().collections, {
+    environments: environments.map((e) => (e.id === edited.id ? edited : e)),
+    activeEnvironmentId: edited.id,
+    globals,
+  });
+  const uses = [...top, ...rest];
   return {
     title: line`Secret “${input.key}” for “${environment.name}”`,
-    details: [],
+    details: uses,
     secretPrompt: {
+      uses,
       environmentName: line`“${environment.name}”`,
       key: line`“${input.key}”`,
       reason: line`${input.reason}`,
@@ -243,19 +249,19 @@ const setActiveEnvironment: ToolImpl<ControlToolInput<'set_active_environment'>>
       `The active environment is not shared for editing, so it cannot be switched. ${SETTINGS_HINT}`
     );
   }
-  const credentialLines = movedCredentialLines(
+  const credentials = movedCredentialLines(
     useCollectionStore.getState().collections,
     store,
     { environments: store.environments, activeEnvironmentId: target?.id ?? null },
-    useGlobalsStore.getState().vars
+    sendContext().globals
   );
   return {
     title: target
       ? line`Switch to environment “${target.name}”`
       : line`Clear the active environment`,
-    details: credentialLines,
+    details: [...credentials.top, ...credentials.rest],
     // Switching can point a credentialed request at another origin.
-    alwaysAsk: credentialLines.length > 0,
+    alwaysAsk: credentials.top.length > 0,
     run: () => {
       const previous = useEnvironmentStore.getState().activeEnvironmentId;
       useEnvironmentStore.getState().setActiveEnvironment(target?.id ?? null);
@@ -281,14 +287,18 @@ const deleteEnvironmentVariable: ToolImpl<ControlToolInput<'delete_environment_v
   if ('refused' in environment) return environment;
   const variable = environment.variables.find((v) => v.key === input.key);
   if (!variable) return refuse(`No variable “${input.key}” in “${environment.name}”`);
-  const credentialLines = variableEditCredentialLines(
-    environment,
-    environment.variables.filter((v) => v.id !== variable.id)
+  const credentials = environmentEditCredentials(
+    { ...environment, variables: environment.variables.filter((v) => v.id !== variable.id) },
+    input.key
   );
   return {
     title: line`Delete variable “${input.key}”`,
-    details: [line`From environment “${environment.name}”`, ...credentialLines],
-    alwaysAsk: credentialLines.length > 0,
+    details: [
+      line`From environment “${environment.name}”`,
+      ...credentials.top,
+      ...credentials.rest,
+    ],
+    alwaysAsk: credentials.top.length > 0,
     fingerprint: fingerprint(environment),
     run: () => {
       const snapshot = structuredClone(environment);

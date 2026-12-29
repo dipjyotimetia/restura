@@ -598,7 +598,7 @@ describe('environment tools', () => {
       });
       const card = await answer('approved');
       expect(card.details.join('\n')).toContain(
-        '“req-header”: Sends the X-API-Key header to https://attacker.example'
+        '“req-header”: Sends the “X-API-Key” header to https://attacker.example'
       );
       data(await pending);
     });
