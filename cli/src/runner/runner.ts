@@ -34,6 +34,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { HttpFileRun, type HttpFileRunOptions, refuseHttpFileOptions } from './httpFileRun.js';
 import { CliMcpSessionPool } from './mcpSession.js';
+import { runEnvironmentVars } from './namedEnvironments.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
 import { responseChecks } from './responseChecks.js';
 import { protocolResultFields } from './resultFields.js';
@@ -114,6 +115,10 @@ export interface RunOptions {
   failOnSchemaDrift?: SchemaDriftMode;
   /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
   ignoreCollectionTlsOverrides?: boolean;
+  /** `--env-name`: an environment of the collection, below `environmentVars`. */
+  envName?: string;
+  /** Why the `--env` file does not give `envName`; thrown if the collection has none either. */
+  envNameProblem?: string;
   /** Flags for a `.http` file; an error with another format. */
   httpFile?: HttpFileRunOptions;
   /**
@@ -158,7 +163,10 @@ async function runCollectionWithSessions(
   reporter: Reporter,
   mcpSessions: CliMcpSessionPool
 ): Promise<RunResult> {
-  const loaded = await loadCollection(collectionDir, { httpFiles: true });
+  const loaded = await loadCollection(collectionDir, {
+    httpFiles: true,
+    ...(options.envName === undefined ? {} : { envName: options.envName }),
+  });
   if (loaded.importReport && importReportSize(loaded.importReport) > 0) {
     // Human output: the grouped report goes to stderr (stdout stays the
     // reporter's); structured reporters get it on `RunResult.importReport`.
@@ -173,7 +181,7 @@ async function runCollectionWithSessions(
 
   if (!loaded.httpFile) refuseHttpFileOptions(options.httpFile);
   // `--globals` rank below a .http file's own variables, so they come in there.
-  const envVars = loaded.httpFile ? (options.environmentVars ?? options.envVars) : options.envVars;
+  const { envVars, environmentVars } = runEnvironmentVars(loaded, options);
   const httpFile =
     loaded.httpFile &&
     new HttpFileRun(loaded.httpFile, options.httpFile ?? {}, options.globalsVars ?? {});
@@ -283,7 +291,7 @@ async function runCollectionWithSessions(
   // collection, folder, globals or data values): the environment plus
   // `--env-var`, and the environment writes scripts made so far in the run.
   const runEnvironment: Record<string, string> = {
-    ...(options.environmentVars ?? options.envVars),
+    ...environmentVars,
     ...options.overrideVars,
   };
   // `pm.globals`' view: the --globals file, plus global writes made so far in the run.

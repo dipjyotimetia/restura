@@ -113,6 +113,12 @@ export async function runViaShell(options: ShellRunOptions): Promise<CliRunResul
         'the installed restura CLI is too old for .http files. Update it with: npm install -g restura-cli@latest'
       );
     }
+    // Before it could choose one of a collection, the CLI wanted an env file with the flag.
+    if (options.envName && /unknown option '--env-name|--env-name needs --env/.test(stderr)) {
+      throw new ShellRunError(
+        'the installed restura CLI is too old to use the picked environment. Update it with: npm install -g restura-cli@latest'
+      );
+    }
     if (code === 2) {
       throw new ShellRunError(stderr.trim() || 'restura CLI exited with code 2 (internal error)');
     }

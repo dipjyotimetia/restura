@@ -8,6 +8,7 @@ import { infoName, ROOT_FILENAMES } from '../util/oc';
 import { getResturaSettings } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
 import { type ScannedRequest, scanCollection } from '../workspace/collectionScanner';
+import type { EnvironmentChoice } from '../workspace/environmentChoice';
 import { type CliRequestRunResult, formatAssertion, indexResults, resultKey } from './cliResult';
 import { classifyOutcome } from './outcome';
 import { selectRequests } from './selection';
@@ -47,7 +48,8 @@ async function collectionLabel(rootDir: string): Promise<string> {
  */
 export function registerTestController(
   context: vscode.ExtensionContext,
-  httpFiles: HttpFiles
+  httpFiles: HttpFiles,
+  environment: EnvironmentChoice
 ): void {
   const controller = vscode.tests.createTestController('restura', 'Restura Collections');
   context.subscriptions.push(controller);
@@ -103,7 +105,7 @@ export function registerTestController(
   const runProfile = controller.createRunProfile(
     'Run',
     vscode.TestRunProfileKind.Run,
-    (request, token) => runHandler(controller, meta, httpFiles, request, token),
+    (request, token) => runHandler(controller, meta, httpFiles, environment, request, token),
     true
   );
   context.subscriptions.push(runProfile);
@@ -178,6 +180,7 @@ async function runHandler(
   controller: vscode.TestController,
   meta: Map<string, RequestMeta>,
   httpFiles: HttpFiles,
+  environment: EnvironmentChoice,
   request: vscode.TestRunRequest,
   token: vscode.CancellationToken
 ): Promise<void> {
@@ -256,6 +259,7 @@ async function runHandler(
       if (token.isCancellationRequested) break;
 
       const { allowLocalhost, allowPrivateIPs, envFile } = getResturaSettings(collectionDir);
+      const envName = environment.picked(collectionDir);
       const inCollection = (m: RequestMeta | undefined) =>
         m && 'collectionDir' in m && m.collectionDir === collectionDir ? [m] : [];
       const all = [...known.values()].flatMap(inCollection);
@@ -270,6 +274,7 @@ async function runHandler(
           allowPrivateIPs,
           ...selection,
           ...(envFile ? { envFile } : {}),
+          ...(envName === undefined ? {} : { envName }),
           signal: abort.signal,
         });
         return indexResults(result.requests);

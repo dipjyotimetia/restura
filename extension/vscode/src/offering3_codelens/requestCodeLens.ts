@@ -10,46 +10,10 @@ import { resolveCliCommand } from '../workspace/cliResolver';
 import { classifyOcFile, REQUEST_CAPABILITIES } from '../workspace/collectionDetector';
 import { findCollectionRoot } from '../workspace/collectionLocate';
 import { scanCollection } from '../workspace/collectionScanner';
+import type { EnvironmentChoice } from '../workspace/environmentChoice';
 import { listEnvironments } from '../workspace/environments';
 import { showError, showResponse } from './responsePanel';
 import { sendRequest } from './sendInspect';
-
-/** The environment picked for Send, per collection. Kept with the workspace. */
-class EnvironmentChoice {
-  private readonly changed = new vscode.EventEmitter<void>();
-  readonly onDidChange = this.changed.event;
-  private readonly state: vscode.Memento;
-
-  constructor(state: vscode.Memento) {
-    this.state = state;
-  }
-
-  private key(root: string): string {
-    return `restura.environment:${root}`;
-  }
-
-  /** The picked environment while the collection still has it, else its first. */
-  current(root: string, names = listEnvironments(root)): string | undefined {
-    const picked = this.state.get<string>(this.key(root));
-    return picked !== undefined && names.includes(picked) ? picked : names[0];
-  }
-
-  async pick(root: string): Promise<void> {
-    const names = listEnvironments(root);
-    if (names.length === 0) {
-      void vscode.window.showInformationMessage('Restura: this collection has no environments.');
-      return;
-    }
-    const current = this.current(root, names);
-    const picked = await vscode.window.showQuickPick(
-      names.map((label) => ({ label, ...(label === current ? { description: 'current' } : {}) })),
-      { title: 'Environment for Send', placeHolder: 'Tests use the first environment' }
-    );
-    if (!picked) return;
-    await this.state.update(this.key(root), picked.label);
-    this.changed.fire();
-  }
-}
 
 class RequestCodeLensProvider implements vscode.CodeLensProvider {
   readonly onDidChangeCodeLenses: vscode.Event<void>;
@@ -78,12 +42,14 @@ class RequestCodeLensProvider implements vscode.CodeLensProvider {
       );
     }
     const root = caps.sendable ? findCollectionRoot(document.uri.fsPath) : undefined;
-    const environments = root ? listEnvironments(root) : [];
-    if (root && environments.length > 1) {
+    const environments = root ? listEnvironments(root) : undefined;
+    // With only the one that applies anyway there is nothing to pick.
+    const canPick = environments?.names.some((name) => name !== environments.fallback);
+    if (root && environments && canPick) {
       lenses.push(
         new vscode.CodeLens(range, {
-          title: `$(server-environment) ${this.environment.current(root, environments)}`,
-          tooltip: 'Environment for Send',
+          title: `$(server-environment) ${this.environment.current(root, environments) ?? 'No environment'}`,
+          tooltip: 'Environment for Send and Run test',
           command: 'restura.selectEnvironment',
           arguments: [document.uri],
         })
@@ -110,10 +76,9 @@ async function resolveTargetUri(arg: unknown): Promise<vscode.TextDocument | und
 export function registerCodeLens(
   context: vscode.ExtensionContext,
   output: vscode.OutputChannel,
-  httpFiles: HttpFiles
+  httpFiles: HttpFiles,
+  environment: EnvironmentChoice
 ): void {
-  const environment = new EnvironmentChoice(context.workspaceState);
-
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
       { language: 'yaml', scheme: 'file' },
@@ -157,7 +122,7 @@ export function registerCodeLens(
           const root = findCollectionRoot(doc.uri.fsPath);
           const outcome = await sendRequest(doc.uri.fsPath, doc.getText(), {
             ...getResturaSettings(doc.uri.fsPath),
-            environment: root ? environment.current(root) : undefined,
+            environment: root ? environment.picked(root) : undefined,
             signal: controller.signal,
           });
           if (token.isCancellationRequested) return;
@@ -197,6 +162,7 @@ export function registerCodeLens(
         }
 
         const { allowLocalhost, allowPrivateIPs, envFile } = getResturaSettings(root);
+        const envName = environment.picked(root);
         const targetKey = resultKey(target.folderPath, target.name);
         const occurrence = scanned
           .filter((r) => resultKey(r.folderPath, r.name) === targetKey)
@@ -213,6 +179,7 @@ export function registerCodeLens(
                 allowPrivateIPs,
                 ...selectRequests([target], scanned),
                 ...(envFile ? { envFile } : {}),
+                ...(envName === undefined ? {} : { envName }),
               });
               const match = indexResults(result.requests).get(targetKey)?.[occurrence];
               if (!match) {

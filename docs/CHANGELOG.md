@@ -15,6 +15,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Choose a collection's environment by name** (#1592). `restura run ./api --env-name staging`
+  uses an environment saved in the collection, after the one it extends. It ranks above
+  `--globals` and below `--env`. In VS Code, the picked environment now goes to **Run test**
+  and the Test Explorer too, and the collection's own variables still apply.
 - **Run `.http` files as they are** (ADR 0052). `restura run api.http` runs a REST Client,
   JetBrains or Visual Studio file in CI, and the VS Code extension shows **Send** and
   **Run test** above each request. Both read `http-client.env.json` environments
@@ -227,6 +231,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **OpenCollection export keeps environment variables as they are.** A variable that was
+  switched off came back switched on, and its description was lost. One whose value is
+  left out because of its name, such as `password`, is now marked secret. The export also
+  no longer changes the open collection.
 - **A response over the size limit no longer ends `restura run`** with
   `Controller is already closed`. The request fails with its message, and the run goes on.
   The desktop app had the same fault.

@@ -1,7 +1,7 @@
 import { exportPostmanV21, type PostmanV21Export } from '@shared/collections/postman';
-import { redactVariableValue } from '@shared/collections/postman/text-redaction';
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { internalToOC, serializeOpenCollectionYAML } from '@shared/opencollection';
+import { withEnvironments } from '@shared/opencollection/environments';
 import { v4 as uuidv4 } from 'uuid';
 import type {
   Collection,
@@ -216,54 +216,8 @@ export function exportToOpenCollection(
   collection: Collection,
   environments: Environment[] = []
 ): string {
-  const oc = internalToOC(collection);
-  const owned = environments.filter((environment) => environment.collectionId === collection.id);
-  if (owned.length > 0 || hasPrivateVariables(collection.variables)) {
-    const names = new Map(owned.map((environment) => [environment.id, environment.name]));
-    const existing = oc.config?.environments?.[0] ?? { name: 'default' };
-    const exported = owned.map((environment) => ({
-      name: environment.name,
-      ...(environment.parentId && names.get(environment.parentId)
-        ? { extends: names.get(environment.parentId) }
-        : {}),
-      ...(portableVariables(environment.variables).length > 0
-        ? { variables: portableVariables(environment.variables) }
-        : {}),
-    }));
-    oc.config = { ...(oc.config ?? {}), environments: [existing, ...exported] };
-    const privateVariables = [
-      privateVariableEntry('default', collection.variables),
-      ...owned.map((environment) => privateVariableEntry(environment.name, environment.variables)),
-    ].filter((entry): entry is { environment: string; names: string[] } => entry !== undefined);
-    const extensions = { ...oc.extensions };
-    if (privateVariables.length > 0) extensions['x-restura-private-variables'] = privateVariables;
-    else delete extensions['x-restura-private-variables'];
-    if (Object.keys(extensions).length > 0) oc.extensions = extensions;
-  }
+  const oc = withEnvironments(internalToOC(collection), collection, environments);
   return serializeOpenCollectionYAML({ ...oc, bundled: true });
-}
-
-function portableVariables(
-  variables: Collection['variables']
-): Array<{ name: string; value?: string; secret?: true }> {
-  return (variables ?? [])
-    .filter((variable) => !variable.private)
-    .map((variable) =>
-      variable.secret || variable.secretRef
-        ? { name: variable.key, secret: true as const }
-        : { name: variable.key, value: redactVariableValue(variable.key, variable.value) }
-    );
-}
-
-function hasPrivateVariables(variables: Collection['variables']): boolean {
-  return (variables ?? []).some((variable) => variable.private);
-}
-
-function privateVariableEntry(environment: string, variables: Collection['variables']) {
-  const names = (variables ?? [])
-    .filter((variable) => variable.private)
-    .map((variable) => variable.key);
-  return names.length > 0 ? { environment, names } : undefined;
 }
 
 export function downloadText(content: string, filename: string, mimeType = 'text/plain'): void {
