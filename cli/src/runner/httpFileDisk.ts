@@ -21,6 +21,9 @@ const isInside = (root: string, path: string): boolean => {
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 };
 
+/** In a container it may not exist. */
+const homeFolder = () => realpath(homedir()).catch(() => homedir());
+
 /**
  * `workspace` is the limit if the file is in it, else the file's own folder is. A
  * repository below the workspace is the limit for its own files: started from the home
@@ -33,7 +36,7 @@ export async function httpFileFolder(file: string, workspace: string): Promise<H
   for (let dir = directory; dir !== root; dir = dirname(dir)) {
     if (existsSync(join(dir, '.git'))) return { directory, root: dir };
   }
-  return { directory, root: root === (await realpath(homedir())) ? directory : root };
+  return { directory, root: root === (await homeFolder()) ? directory : root };
 }
 
 /** The real path, or undefined when nothing is there. Throws when it is outside the root. */
@@ -84,11 +87,21 @@ function holdsCredentials(inRoot: string): boolean {
   );
 }
 
+/** With the home folder as the root, its hidden files and folders hold settings and tokens. */
+async function isHiddenInHome(path: string, root: string): Promise<boolean> {
+  const home = await homeFolder();
+  return isInside(root, home) && isInside(home, path) && relative(home, path).startsWith('.');
+}
+
 async function readInside(path: string, root: string): Promise<Buffer | undefined> {
   if (!isInside(root, path)) throw new Error(`is outside ${root}, so it is not read`);
   const real = await realPathInside(path, root);
   if (real === undefined) return undefined;
-  if (holdsCredentials(relative(root, path)) || holdsCredentials(relative(root, real))) {
+  if (
+    holdsCredentials(relative(root, path)) ||
+    holdsCredentials(relative(root, real)) ||
+    (await isHiddenInHome(real, root))
+  ) {
     throw new Error('can hold credentials, so it is not sent');
   }
   const file = await open(real, 'r');

@@ -56,6 +56,19 @@ describe('files a body may name', () => {
     await expect(read('../two')).rejects.toThrow('outside');
   });
 
+  it('are not hidden ones of the home folder', async () => {
+    await mkdir(join(base, 'work/api/.config/gh'), { recursive: true });
+    await writeFile(join(base, 'work/api/.config/gh/hosts.yml'), 'token');
+    await writeFile(join(base, 'work/api/body'), 'b');
+    expect(await read('.config/gh/hosts.yml')).toBe('token');
+    vi.stubEnv('HOME', join(base, 'work/api'));
+    await expect(read('.config/gh/hosts.yml', 'work/api')).rejects.toThrow('can hold credentials');
+    expect(await read('body', 'work/api')).toBe('b');
+    vi.stubEnv('HOME', join(base, 'missing'));
+    expect(await read('body')).toBe('b');
+    vi.unstubAllEnvs();
+  });
+
   it('hold no credentials and are not too large', async () => {
     await mkdir(join(base, 'work/.git'));
     await writeFile(join(base, 'work/.git/config'), 'token');
