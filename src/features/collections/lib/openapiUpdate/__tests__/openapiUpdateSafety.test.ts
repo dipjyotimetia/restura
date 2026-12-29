@@ -244,8 +244,10 @@ describe('credentials', () => {
   it('does not start to send it when the spec makes an operation public', async () => {
     const v1 = spec({ 'GET /o': op('Orders', { security: [{ bearer: [] }] }) }, components);
     const mine = { ...(await imported(v1)), auth: secret };
-    const { collection } = updateFromOpenApi(mine, await imported(spec(o, components)));
-    expect(JSON.stringify(sent(collection, 'Orders'))).not.toContain('SECRET');
+    const next = await imported(spec(o, components));
+    const { collection } = updateFromOpenApi(mine, next);
+    expect(sent(collection, 'Orders')).toEqual({ type: 'none', inherit: false });
+    expect(updateFromOpenApi(collection, next).isCurrent).toBe(true);
   });
 });
 

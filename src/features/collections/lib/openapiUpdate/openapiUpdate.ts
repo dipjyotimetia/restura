@@ -118,12 +118,10 @@ function mergeRequest(
   const inherits = above !== undefined && !isConfiguredAuth(mine.auth);
   const next = inherits && isConfiguredAuth(theirs.auth) ? undefined : theirs.auth;
   if (!next && !sameContent(base.auth, theirs.auth)) keep('auth', theirs.auth.type);
-  // The reverse: without its own blank auth it would start to send the one above.
+  // The reverse: a request without auth of its own would start to send the one above.
   const isPublicNow =
-    above !== undefined && isConfiguredAuth(mine.auth) && !isConfiguredAuth(theirs.auth);
-  if (isPublicNow && !sameContent(base.auth, theirs.auth) && !sameContent(base.auth, mine.auth)) {
-    keep('auth', theirs.auth.type);
-  }
+    above !== undefined && isConfiguredAuth(base.auth) && !isConfiguredAuth(theirs.auth);
+  const theirAuth = isPublicNow ? { ...NO_AUTH } : next;
   const request: HttpRequest = {
     ...mine,
     ...(name !== item.name && { name }),
@@ -145,7 +143,7 @@ function mergeRequest(
       keep,
     }),
     body,
-    auth: next && !isPublicNow ? mergeAuth(base.auth, mine.auth, next, keep) : mine.auth,
+    auth: theirAuth ? mergeAuth(base.auth, mine.auth, theirAuth, keep) : mine.auth,
   };
   return { name, request };
 }
