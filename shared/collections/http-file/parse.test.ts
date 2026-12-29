@@ -226,27 +226,48 @@ describe('any text', () => {
 });
 
 describe('a hostile file', () => {
-  const quick = (source: string) => {
-    const start = performance.now();
-    const { plans } = httpFileToCollection(parseHttpFile(source), { name: 'x' });
-    expect(performance.now() - start).toBeLessThan(2000);
-    return plans;
-  };
+  const many = (line: (i: number) => string) => Array.from({ length: 20_000 }, (_, i) => line(i));
+  const lines = (...parts: string[]) => parts.join('\n');
 
-  it('is parsed in linear time', () => {
-    quick(`GET${' '.repeat(500_000)}x y`);
-    quick(`POST http://a\nX-REQUEST-TYPE: GraphQL\n\nquery { a }${'\n'.repeat(500_000)}x`);
-    quick('# @prompt a\n'.repeat(80_000));
-    const many = (line: (i: number) => string) => Array.from({ length: 20_000 }, (_, i) => line(i));
-    quick([...many((i) => `@v${i} = 1`), ...many((i) => `###\nGET http://a/{{v${i}}}`)].join('\n'));
-    const uses = many((i) => `{{$x${i}}}`).slice(0, 900);
-    quick(`@r = ${uses.join('')}\n${'###\nGET {{r}}\n'.repeat(60_000)}`);
-    quick(`${'@a = 1\n'.repeat(60_000)}${'###\nGET {{a}}\n'.repeat(40_000)}`);
-    quick(`@a = ${'{{b}}'.repeat(80_000)}\n@b = x\n${'###\nGET {{a}}\n'.repeat(30_000)}`);
-    quick(`@a = ${many((i) => `{{b${i}}}`).join('')}\n${'###\nGET {{a}}\n'.repeat(30_000)}`);
-    quick(
-      ['@v0 = 1', ...many((i) => `@v${i + 1} = {{v${i}}}`), 'GET http://a/{{v20000}}'].join('\n')
-    );
+  it.each<[string, () => string]>([
+    ['a long gap in the request line', () => `GET${' '.repeat(500_000)}x y`],
+    [
+      'blank lines in a GraphQL body',
+      () => `POST http://a\nX-REQUEST-TYPE: GraphQL\n\nquery { a }${'\n'.repeat(500_000)}x`,
+    ],
+    ['many prompts', () => '# @prompt a\n'.repeat(80_000)],
+    [
+      'many variables and requests',
+      () => lines(...many((i) => `@v${i} = 1`), ...many((i) => `###\nGET http://a/{{v${i}}}`)),
+    ],
+    [
+      'a variable with many system variables',
+      () => {
+        const uses = many((i) => `{{$x${i}}}`).slice(0, 900);
+        return `@r = ${uses.join('')}\n${'###\nGET {{r}}\n'.repeat(60_000)}`;
+      },
+    ],
+    [
+      'a variable defined many times',
+      () => `${'@a = 1\n'.repeat(60_000)}${'###\nGET {{a}}\n'.repeat(40_000)}`,
+    ],
+    [
+      'a variable that uses another many times',
+      () => `@a = ${'{{b}}'.repeat(80_000)}\n@b = x\n${'###\nGET {{a}}\n'.repeat(30_000)}`,
+    ],
+    [
+      'a variable that uses many others',
+      () => `@a = ${many((i) => `{{b${i}}}`).join('')}\n${'###\nGET {{a}}\n'.repeat(30_000)}`,
+    ],
+    [
+      'a long chain of variables',
+      () => lines('@v0 = 1', ...many((i) => `@v${i + 1} = {{v${i}}}`), 'GET http://a/{{v20000}}'),
+    ],
+  ])('is parsed in linear time: %s', (_, build) => {
+    const source = build();
+    const start = performance.now();
+    httpFileToCollection(parseHttpFile(source), { name: 'x' });
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it('is not read above 1 MB', () => {
