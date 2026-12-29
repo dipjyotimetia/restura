@@ -138,8 +138,8 @@ class Cursor {
     return this.lines[this.at++];
   }
 
-  /** The text of a `{% … %}` block whose first line was just taken, up to its `%}`. */
-  script(opening: string): string {
+  /** The text of a `{% … %}` block whose first line was just taken, up to its `%}` or the end. */
+  script(opening: string, onNoEnd?: () => void): string {
     const closed = opening.indexOf('%}');
     if (closed !== -1) return opening.slice(0, closed).trim();
     const collected = [opening];
@@ -147,10 +147,11 @@ class Cursor {
       const end = line.text.indexOf('%}');
       if (end !== -1) {
         collected.push(line.text.slice(0, end));
-        break;
+        return collected.join('\n').trim();
       }
       collected.push(line.text);
     }
+    onNoEnd?.();
     return collected.join('\n').trim();
   }
 }
@@ -176,7 +177,9 @@ function parseBlock(
   const prelude = parsePrelude(cursor, doc);
 
   const requestLine = cursor.next();
-  if (!requestLine) {
+  // A script without an end took in the request line. The request stays, so that a run fails.
+  const lost = prelude.issues.find(({ kind }) => kind === 'script-end');
+  if (!requestLine && !lost) {
     // A comment-only block still reports what it couldn't do.
     for (const issue of prelude.issues) if (issue.effect === 'blocks') doc.issues.push(issue);
     return undefined;
@@ -186,11 +189,12 @@ function parseBlock(
   const base = {
     name: refName ?? (title || `Request ${index}`),
     ...(refName !== undefined && /^[\w-]+$/.test(refName) ? { refName } : {}),
-    lines: { start, request: requestLine.number, end },
+    lines: { start, request: requestLine?.number ?? lost?.line ?? start, end },
     scripts,
     settings,
     issues,
   };
+  if (!requestLine) return { ...base, method: 'GET', url: '', headers: [], body: [] };
   const target = parseRequestLine(requestLine.trimmed);
   if (!target) {
     issues.push({
@@ -221,7 +225,11 @@ function parsePrelude(cursor: Cursor, doc: HttpFileDocument): Prelude {
     const variable = FILE_VARIABLE.exec(trimmed);
     if (script?.[1] === '<') {
       cursor.next();
-      addScript(prelude.scripts, 'pre', cursor.script(script[2] ?? ''), number, prelude.issues);
+      const text = cursor.script(script[2] ?? '', () => {
+        const message = 'the pre-request script has no closing "%}", so its request is not read';
+        prelude.issues.push({ effect: 'blocks', kind: 'script-end', line: number, message });
+      });
+      addScript(prelude.scripts, 'pre', text, number, prelude.issues);
       continue;
     }
     if (include) {
