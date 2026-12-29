@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # ──────────────────────────────────────────────────────────────────────────────
 # Restura self-hosted image — single Node 24 process serving the SPA and the
 # /api/* Worker endpoints from one port. Multi-stage build keeps the runtime
@@ -10,7 +10,7 @@
 # the esbuild server bundle, which keeps packages external) is plain JS, so a
 # multi-arch build compiles it once natively instead of under emulation. Only
 # the runtime stage installs target-platform node_modules.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 WORKDIR /app
 
 # Copy lockfile + manifest only so this layer caches across source changes.
@@ -24,7 +24,7 @@ RUN npm ci --ignore-scripts
 
 
 # ──────── Stage 2: build ─────────────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 ENV NODE_ENV=production
 ENV VITE_IS_DOCKER_BUILD=true
@@ -52,7 +52,7 @@ RUN npm run build:server
 
 
 # ──────── Stage 3: runtime ───────────────────────────────────────────────────
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
