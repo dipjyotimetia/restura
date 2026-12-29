@@ -155,13 +155,15 @@ The rule is: send what the author's editor would send, or don't send and say why
 |---|---|
 | `###`, `# @name`, `#` and `//` comments, `HTTP/1.1`, a query over several lines, a path with a `Host` header | Supported |
 | `@name = value`, also from other variables or an earlier response, in any order; `{{%name}}` for the percent-encoded value | Supported. A cycle stops the requests that use it |
-| Text, form, multipart and GraphQL bodies (`X-REQUEST-TYPE: GraphQL`, or `GRAPHQL` as the method) | Supported |
+| Text, form, multipart and GraphQL bodies (`X-REQUEST-TYPE: GraphQL`, or `GRAPHQL` as the method) | Supported. A body without a `Content-Type` header is sent as `text/plain` |
 | `< ./file` (sent as it is), `<@ ./file` (variables replaced), `<@latin1 ./file` | Supported, see below |
 | `{{$guid}}`, `{{$uuid}}`, `{{$random.uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt min max}}`, `{{$random.integer(a, b)}}`, `{{$datetime iso8601}}`, `{{$datetime rfc1123}}` | Supported; the upper bound is exclusive |
 | `{{$processEnv X}}`, `{{$env.X}}`, `{{$dotenv X}}` | Only with `--allow-env X` |
 | `{{login.response.body.$.token}}`, `{{login.response.headers.X-Id}}` | Supported. `$`, `.name`, `['name']`, `[0]`, and `*` for the whole body |
 | `Authorization: Basic user password` and `Digest user password` | Supported |
 | `# @no-auto-encoding` | Supported |
+| `Authorization: Basic {{x}}` where `x` is `user:password`, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
+| Variables in the `filename` or type of an upload | That request is not sent |
 | `# @no-redirect` | Supported. A 3xx answer then counts as a pass |
 | `# @no-cookie-jar` | Nothing to do: the CLI keeps no cookies. A note says so when a later request would have sent one |
 | `< {% %}` and `> {% %}` that use `rs.` or `pm.`, and not another tool's `client.`, `request.` or `response.` | Run as pre-request and test script |
@@ -169,6 +171,8 @@ The rule is: send what the author's editor would send, or don't send and say why
 | `< {% %}` with anything else, `< ./script.js`, `# @prompt`, `# @disabled`, other `{{$…}}`, a path with no `Host`, `TRACE`, `CONNECT`, and other protocols (`GRPC`, `WEBSOCKET`, `MQTT`, `SSE`, …) | That request is not sent |
 
 **Values from an earlier response.** `{{login.response.body.$.token}}` reads the last response to the nearest request above named `login`, in the same iteration. With `--line` or `--include`, the requests that the chosen ones read from run first. If the value is missing, the request is not sent: `not sent: login returned no value for $.token (status 401)`.
+
+**A missing value** goes out as written, with a note. It stops the request when it is in the host, or when the file has an `import` or `run` that it could come from. `{{…}}` inside a value is not replaced, also with a note.
 
 **Variables**, weakest first: `--globals`, `@variables` in the file, `--env`, `--env-var`, data row, scripts. The environment you choose beats the file, as in JetBrains IDEs; the REST Client and Visual Studio do the opposite. A note names each `@variable` this replaces.
 
@@ -180,7 +184,7 @@ The rule is: send what the author's editor would send, or don't send and say why
 
 **Hidden values.** Values from a private environment file or read with `--allow-env` are replaced by `[redacted]` in every report and message, also where they are URL- or Base64-encoded. Values of fewer than 4 characters are not, and a script that changes a value before it logs it can still show it.
 
-The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. What is only known when a request is due, such as a missing value, is in its `errorMessage`. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. A file over 1 MB is not read.
+The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. A file over 1 MB is not read.
 
 ## Supported protocols
 

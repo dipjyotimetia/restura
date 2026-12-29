@@ -45,6 +45,7 @@ CodeLens actions above each request:
 
 - **▶ Send** sends the text in the editor, saved or not. A request that uses the response of an earlier one, such as `{{login.response.body.$.token}}`, asks you to send that one first; responses are kept in memory until the file is closed. A request with a pre-request script is only run by **Run test**.
 - **▶ Run test** saves the file and runs that request through the CLI, with the ones it reads from.
+- A request marked `# @note` asks before it is sent, also in the Test Explorer and when another one needs it.
 - **Environments** come from `http-client.env.json` in the folder of the file or the nearest one above it. Choose one on the first line of the file. None is used until you do. The file must be inside the workspace, links followed. `restura.env` takes its place when set.
 - **Test Explorer** shows each file with its requests. The **Problems** panel lists what is not sent (warning) or left out (information) in files you have open. Problems with files that a body names show when you send.
 - Before a file reads a name from your environment or `.env` for the first time, you are asked. Once allowed, you are not asked again for that file and name.

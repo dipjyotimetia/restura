@@ -141,7 +141,7 @@
     },
     "httpFileReport": {
       "type": "object",
-      "description": "`.http` and `.rest` inputs only: what the file and the requests of this run say that was not followed. A reason that is only known when a request is due is in its errorMessage.",
+      "description": "`.http` and `.rest` inputs only: what the file and the requests of this run say that was not followed.",
       "required": ["entries"],
       "properties": {
         "entries": {

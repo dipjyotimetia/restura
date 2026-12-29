@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isConfiguredAuth, resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { flattenCollection } from '@shared/collection-run/flatten';
-import { httpFileBlock } from '@shared/collections/http-file';
+import { httpFileBlock, isHttpFile } from '@shared/collections/http-file';
 import { getPostmanSidecar } from '@shared/collections/postman';
 import { isGraphQLSubscriptionRequest, SUBSCRIPTION_SKIP_REASON } from '@shared/graphql/wire';
 import {
@@ -26,7 +26,7 @@ import {
   folderVariableValues,
   splitCollectionVariables,
 } from './collectionVariables.js';
-import { isHttpFile, type LoadedHttpFile, loadHttpFile } from './httpFileCollection.js';
+import { type LoadedHttpFile, loadHttpFile } from './httpFileCollection.js';
 import { loadLegacyFileCollection, warnLegacyOnce } from './legacyCollection.js';
 import {
   type CliPostmanImportReport,

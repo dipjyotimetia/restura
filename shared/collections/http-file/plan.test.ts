@@ -55,7 +55,9 @@ describe('@variables', () => {
   });
 
   it('name what has no value', () => {
-    expect(send('GET https://a.test/{{nope}}')).toMatchObject({ unset: ['nope'] });
+    expect(send('GET https://a.test/{{nope}}')).toMatchObject({
+      warnings: ['{{nope}} has no value and goes out as written'],
+    });
   });
 });
 
@@ -210,5 +212,48 @@ describe('variables that grow', () => {
     const [plan] = plansOf(`@c0 = 1\n${chain}\nGET http://a/{{c60}}`);
     expect(plan?.issues).toMatchObject([{ kind: 'variable-limit', effect: 'blocks' }]);
     expect(send(`@c0 = 1\n${chain}\nGET http://a/{{c60}}`).refusal).toContain('inside each other');
+  });
+});
+
+describe('what is only known when a request is due', () => {
+  it('keeps the values of helpers when a send is worked out again', () => {
+    const made = new Map<string, string>();
+    const plan = plansOf('@a = {{$guid}}\n@b = {{$guid}}\nGET http://a/{{a}}/{{b}}')[0];
+    if (!plan) throw new Error('no plan');
+    const once = () => resolveHttpFileSend(plan, { known: {}, response: () => undefined, made });
+    const first = once().vars;
+    expect(first.a).not.toBe(first.b);
+    expect(once().vars).toEqual(first);
+  });
+
+  it('blocks a request whose missing value may come from an imported file', () => {
+    const source = 'import ./x.http\n###\nGET http://a/{{b}}';
+    expect(send(source).refusal).toContain(
+      '{{b}} has no value, and may come from the file that line 1'
+    );
+    expect(send(source, { known: { b: '1' } }).refusal).toBeUndefined();
+  });
+
+  it.each([
+    ['AWS id key region:x', /signed/],
+    ['Cognito me pw', /signed/],
+    ['Basic {{creds}}', /readable name and password/],
+    ['{{whole}}', /readable name and password/],
+    ['Basic {{encoded}}', undefined],
+    ['Bearer {{creds}}', undefined],
+  ])('checks Authorization: %s', (header, reason) => {
+    const variables = '@creds = me:pw\n@whole = Basic me pw\n@encoded = bWU6cHc=\n';
+    const { refusal } = send(`${variables}GET http://a\nAuthorization: ${header}`);
+    if (reason) expect(refusal).toMatch(reason);
+    else expect(refusal).toBeUndefined();
+  });
+
+  it('names a missing value inside a variable, and a value that is not expanded', () => {
+    expect(send('@a = {{b}}\nGET http://a/{{a}}').warnings).toEqual([
+      '{{b}} has no value and goes out as written',
+    ]);
+    expect(send('GET http://a/{{a}}', { known: { a: '{{$guid}}' } }).warnings[0]).toContain(
+      '{{a}}'
+    );
   });
 });

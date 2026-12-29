@@ -13,11 +13,12 @@ export {
   readHttpEnvironment,
 } from './environment-file';
 export { MAX_HTTP_FILE_BODY_BYTES, readFileBodies } from './files';
-export { parseHttpFile } from './parse';
+export { isHttpFile, parseHttpFile } from './parse';
 export {
   type HttpFilePlan,
   type HttpFileSend,
   httpFileBlock,
+  httpFileOverridden,
   httpFileUses,
   resolveHttpFileSend,
 } from './plan';

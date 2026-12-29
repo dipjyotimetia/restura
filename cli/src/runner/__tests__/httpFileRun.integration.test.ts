@@ -310,3 +310,30 @@ describe('the environment of the machine', () => {
     expect(errors[0]).toBe("not sent: KEY_A is not set in this machine's environment");
   });
 });
+
+describe('one pass', () => {
+  it('sends a value as it came, and the query as the editor would', async () => {
+    const { report } = await run('@q = a=1&b=2\nGET HOST/x?{{q}}{{more}}#top\nX-V: {{v}}', {
+      environmentVars: { v: '{{$timestamp}}', more: '&c=3' },
+    });
+    expect(received[0]).toMatchObject({ url: '/x?a=1&b=2&c=3' });
+    expect(received[0]?.headers['x-v']).toBe('{{$timestamp}}');
+    expect(report.httpFileReport.entries[0].message).toContain('the value of {{v}}');
+  });
+
+  it('gives a script and the request the same generated value', async () => {
+    await run(
+      '@id = {{$guid}}\n< {% rs.variables.set("sig", "s-" + rs.variables.get("id")) %}\nGET HOST/x\nX-Id: {{id}}\nX-Sig: {{sig}}'
+    );
+    expect(received[0]?.headers['x-sig']).toBe(`s-${received[0]?.headers['x-id']}`);
+  });
+});
+
+it('knows with --strict-import what would be refused later, and reports it without', async () => {
+  const source = 'DELETE HOST/x\n###\nGET HOST/{{$processEnv KEY_A}}';
+  await expect(run(source, { strictImport: true })).rejects.toThrow('1 thing');
+  expect(received).toEqual([]);
+  expect(stderr).toContain('blocked: line 3: the file reads KEY_A');
+  const { report } = await run(source);
+  expect(report.httpFileReport.entries).toMatchObject([{ line: 3, effect: 'blocks' }]);
+});

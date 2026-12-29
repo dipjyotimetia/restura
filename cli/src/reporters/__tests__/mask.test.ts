@@ -37,9 +37,13 @@ it('hides the values in everything a reporter is given', () => {
 });
 
 it('leaves the shape of the report alone', () => {
-  let seen: unknown;
+  const seen: RunResult[] = [];
   const reporter = new MaskingReporter(
-    { onEnd: (result) => void (seen = result) },
+    {
+      onEnd: (result) => {
+        seen.push(result);
+      },
+    },
     new Set(['requests', 'passed', 'http', 'note'])
   );
   const report = {
@@ -48,7 +52,7 @@ it('leaves the shape of the report alone', () => {
     httpFileReport: { entries: [{ effect: 'note', kind: 'note', message: 'note' }] },
   };
   reporter.onEnd(report as unknown as RunResult);
-  expect(seen).toEqual({
+  expect(seen[0]).toEqual({
     requests: [{ request: { type: 'http', request: { url: '[redacted]://a' } } }],
     summary: { passed: 1 },
     httpFileReport: { entries: [{ effect: 'note', kind: 'note', message: '[redacted]' }] },

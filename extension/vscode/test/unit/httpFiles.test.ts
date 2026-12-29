@@ -124,6 +124,14 @@ describe('Send', () => {
     expect(received.at(-1)?.headers['x-t']).toBe('t1');
   });
 
+  it('forgets an answer when the next try gets none', async () => {
+    const responses = new ResponseMemory();
+    const text = '# @name a\nGET HOST/a\n###\nGET HOST/{{a.response.body.token}}';
+    await send(text, 2, { responses });
+    await send(text.replace('HOST', 'http://127.0.0.1:1'), 2, { responses });
+    expect(await send(text, 4, { responses })).toMatchObject({ sendFirst: { name: 'a' } });
+  });
+
   it.each([
     ['WEBSOCKET HOST', /^line 1: WEBSOCKET/],
     ['< {% pm.variables.set("a", "1") %}\nGET HOST', /pre-request script/],

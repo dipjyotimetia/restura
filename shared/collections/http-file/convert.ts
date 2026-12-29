@@ -22,10 +22,14 @@ export interface HttpFileCollection {
   plans: HttpFilePlan[];
 }
 
-/** Never throws. A request that must not be sent has a blocking issue in its plan. */
+/**
+ * Never throws. A request that must not be sent has a blocking issue in its plan.
+ * `splitQuery` gives the query as rows, to edit in the app. A send keeps it whole: a value
+ * can hold more than one parameter.
+ */
 export function httpFileToCollection(
   doc: HttpFileDocument,
-  options: { name: string }
+  options: { name: string; splitQuery?: boolean }
 ): HttpFileCollection {
   const items: CollectionItem[] = [];
   const plans: HttpFilePlan[] = [];
@@ -33,8 +37,9 @@ export function httpFileToCollection(
   /** The nearest request above with each name. */
   const named = new Map<string, HttpFilePlan>();
   const variables = new HttpFileVariables(doc.variables);
+  const importLine = doc.issues.find(({ kind }) => kind === 'import')?.line;
   for (const parsed of doc.requests) {
-    const { request, issues } = toHttpRequest(parsed);
+    const { request, issues } = toHttpRequest(parsed, options.splitQuery === true);
     items.push({ id: uuid(), name: request.name, type: 'request', request });
     const plan = planHttpFileRequest(
       request.id,
@@ -44,6 +49,9 @@ export function httpFileToCollection(
       named,
       allNames
     );
+    if (importLine !== undefined) plan.importLine = importLine;
+    const authorization = headerValue(request.headers, 'authorization');
+    if (authorization !== undefined) plan.authorization = authorization;
     plans.push(plan);
     if (parsed.refName) named.set(parsed.refName, plan);
   }
@@ -52,12 +60,15 @@ export function httpFileToCollection(
 
 /** Every text of the request in which a `{{token}}` is replaced. */
 function sentText({ url, params, headers, body, auth }: HttpRequest): string[] {
-  const rows = [...params, ...headers, ...(body.formData ?? []).filter((r) => r.type === 'text')];
+  const rows = [...params, ...headers];
   const credentials =
     auth.type === 'basic' ? auth.basic : auth.type === 'digest' ? auth.digest : {};
   return [
     url,
     ...rows.flatMap(({ key, value }) => [key, value]),
+    ...(body.formData ?? []).flatMap(({ type, key, value }) =>
+      type === 'text' ? [key, value] : key
+    ),
     ...(body.type === 'binary' ? [] : [body.raw ?? '', body.graphqlVariables ?? '']),
     ...Object.values(credentials ?? {}).filter((value) => typeof value === 'string'),
   ];
@@ -65,11 +76,15 @@ function sentText({ url, params, headers, body, auth }: HttpRequest): string[] {
 
 type Issues = HttpFileRequest['issues'];
 
-function toHttpRequest(parsed: HttpFileRequest): { request: HttpRequest; issues: Issues } {
+function toHttpRequest(
+  parsed: HttpFileRequest,
+  splitQuery: boolean
+): { request: HttpRequest; issues: Issues } {
   const issues: Issues = [];
   const line = parsed.lines.request;
   const headers: KeyValue[] = parsed.headers.map(({ name, value }) => row(name, value));
-  const { url, params } = splitUrlAndParams(absoluteUrl(parsed, headers, issues));
+  const fullUrl = absoluteUrl(parsed, headers, issues);
+  const { url, params } = splitQuery ? splitUrlAndParams(fullUrl) : { url: fullUrl, params: [] };
 
   const graphql = takeGraphqlMark(headers) || parsed.method.toUpperCase() === 'GRAPHQL';
   const method = parsed.method.toUpperCase() === 'GRAPHQL' ? 'POST' : parsed.method;
@@ -287,6 +302,14 @@ function formRows(
   const rows = multipartFormRows(form, () => {});
   return rows.map((base, i) => {
     const { content = '', fileName } = form[i] ?? {};
+    if (hasVariableToken(`${base.fileName ?? ''} ${base.contentType ?? ''}`)) {
+      issues.push({
+        effect: 'blocks',
+        kind: 'form-file-variable',
+        line,
+        message: `variables in the file name or type of the part "${base.key}" can't be replaced`,
+      });
+    }
     const only = /^\uE000(\d+)\uE001$/.exec(content)?.[1];
     const file = only === undefined ? undefined : files[Number(only)];
     if (file) return fileRow(base, file, issues);

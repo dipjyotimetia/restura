@@ -14,8 +14,6 @@ import {
   readFileBodies,
 } from '../../../../shared/collections/http-file';
 
-export const isHttpFile = (path: string): boolean => /\.(http|rest)$/i.test(path);
-
 export interface HttpDocument extends HttpFileCollection {
   doc: HttpFileDocument;
 }

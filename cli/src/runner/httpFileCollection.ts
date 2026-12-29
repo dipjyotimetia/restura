@@ -10,8 +10,6 @@ import {
 import type { Collection } from '@shared/types';
 import { type HttpFileFolder, httpFileFolder, readHttpFileBody } from './httpFileDisk.js';
 
-export const isHttpFile = (path: string): boolean => /\.(http|rest)$/i.test(path);
-
 /** What a run needs from the file besides its collection. */
 export interface LoadedHttpFile {
   folder: HttpFileFolder;

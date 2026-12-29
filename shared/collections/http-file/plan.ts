@@ -2,7 +2,11 @@
  * What one request of a `.http` file needs before it can be sent, worked out from its
  * text, and the variables of one send, worked out from everything else known by then.
  */
-import { replaceVariableTokens, scanVariableTokens } from '../../variables/tokens';
+import {
+  hasVariableToken,
+  replaceVariableTokens,
+  scanVariableTokens,
+} from '../../variables/tokens';
 import {
   type HttpFileEnvironmentRead,
   httpFileHelper,
@@ -14,7 +18,7 @@ import {
   parseHttpFileReference,
   readHttpFileReference,
 } from './references';
-import type { HttpFileIssue, HttpFileRequest } from './types';
+import type { HttpFileIssue, HttpFileRequest, HttpFileVariable } from './types';
 import type { HttpFileVariables } from './variables';
 
 export interface HttpFileNeed {
@@ -40,6 +44,10 @@ export interface HttpFilePlan {
   /** Tokens that can't be given a value, and why. */
   unusable: ReadonlyMap<string, string>;
   issues: HttpFileIssue[];
+  /** The line of an `import` or `run`: a name without a value may come from that file. */
+  importLine?: number;
+  /** An `Authorization` header that is sent as text. */
+  authorization?: string;
 }
 
 /** The first reason never to send, with its line. */
@@ -102,7 +110,11 @@ export function planHttpFileRequest(
       return;
     }
     if (visited.has(name)) return;
-    if (path.length >= MAX_VARIABLE_DEPTH || visited.size >= MAX_VARIABLES_OF_REQUEST) {
+    if (
+      path.length >= MAX_VARIABLE_DEPTH ||
+      visited.size >= MAX_VARIABLES_OF_REQUEST ||
+      !variables.takeStep()
+    ) {
       block('variable-limit', 'the request uses too many variables, or too many inside each other');
       return;
     }
@@ -160,6 +172,16 @@ export function httpFileUses(
   return uses;
 }
 
+/** The `@variables` it uses that `known` replaces. */
+export function httpFileOverridden(
+  plan: Pick<HttpFilePlan, 'tokens' | 'variables' | 'lines'>,
+  known: Readonly<Record<string, string>>
+): HttpFileVariable[] {
+  return [...httpFileUses(plan, known)]
+    .filter((name) => Object.hasOwn(known, name))
+    .flatMap((name) => plan.variables.get(name, plan.lines.request) ?? []);
+}
+
 export interface HttpFileSendInput {
   /** Beats the file: environment, `--env-var`, data row, scripts. */
   known: Readonly<Record<string, string>>;
@@ -170,6 +192,11 @@ export interface HttpFileSendInput {
   readEnvironment?: ReadHttpFileEnvironment;
   /** Names the environment sets to something that can't be used, and why. */
   unusable?: Readonly<Record<string, string>>;
+  /**
+   * Values that helpers in `@variables` made. Pass the same map to work a send out again:
+   * a script may have used them.
+   */
+  made?: Map<string, string>;
 }
 
 export interface HttpFileSend {
@@ -177,13 +204,27 @@ export interface HttpFileSend {
   vars: Record<string, string>;
   /** Why the request must not go out: a value it needs is not there. */
   refusal?: string;
-  /** Plain names with no value; they go out as written. */
-  unset: string[];
+  /** What goes out as written: a name without a value, or a value that holds `{{…}}`. */
+  warnings: string[];
 }
+
+/** `AWS <id> <key> …` and `Cognito <user> <password> …`: the REST Client signs these. */
+const SIGNED_BY_EDITOR = /^(?:aws|cognito)\s+\S+\s+\S/i;
+/** Encoded credentials have neither a colon nor a space. */
+const READABLE_CREDENTIALS = /^basic\s+[^\s:]+(?:\s+|:)\S/i;
 
 /** The variables of one send. `@variables` are worked out here, with the rest known. */
 export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput): HttpFileSend {
-  const { known, fallback = {}, unusable = {}, response, readEnvironment } = input;
+  const {
+    known,
+    fallback = {},
+    unusable = {},
+    response,
+    readEnvironment,
+    made = new Map(),
+  } = input;
+  const unset = new Set<string>();
+  const literal = new Set<string>();
   const done = new Map<string, string | undefined>();
   const refusals = new Map<string, string>();
   let expanded = 0;
@@ -195,7 +236,10 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
       return value === undefined ? undefined : encodeURIComponent(value);
     }
     if (name.startsWith('$')) return helper(name);
-    if (Object.hasOwn(known, name)) return known[name];
+    if (Object.hasOwn(known, name)) {
+      if (hasVariableToken(known[name] ?? '')) literal.add(name);
+      return known[name];
+    }
     if (Object.hasOwn(unusable, name)) {
       refusals.set(name, unusable[name] ?? name);
       return undefined;
@@ -213,8 +257,13 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     const need = needs.get(name);
     let value: string | undefined;
     if (variable) {
+      let place = 0;
       value = replaceVariableTokens(variable.value, (inner, raw) => {
-        const text = lookup(inner, [...path, name]) ?? raw;
+        place += 1;
+        const key = `${place} ${name}`;
+        const found = made.get(key) ?? lookup(inner, [...path, name]);
+        if (found !== undefined && inner.startsWith('$')) made.set(key, found);
+        const text = found ?? raw;
         expanded += text.length;
         if (expanded <= MAX_EXPANDED_LENGTH) return text;
         refusals.set(name, `@${name} is larger than 20 MB with its variables replaced`);
@@ -234,6 +283,7 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
   const refuse = (name: string) => {
     const reason = plan.unusable.get(name);
     if (reason) refusals.set(name, reason);
+    else if (!name.startsWith('$')) unset.add(name);
   };
 
   const helper = (name: string): string | undefined => {
@@ -268,14 +318,39 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
   const { variables } = plan;
   const needs = new Map(plan.needs.map((need) => [need.token, need]));
   const vars: Record<string, string> = { ...fallback };
-  const unset: string[] = [];
   for (const token of plan.tokens) {
     const value = lookup(token, []);
     // The executor makes a helper's value where it stands, a new one for each place.
     if (token.startsWith('$')) continue;
     if (value !== undefined) vars[token] = value;
-    else if (!needs.has(token) && !plan.unusable.has(token)) unset.push(token);
   }
+  const authorization = replaceVariableTokens(
+    plan.authorization ?? '',
+    (token, raw) => lookup(token, []) ?? raw
+  );
+  if (SIGNED_BY_EDITOR.test(authorization)) {
+    refusals.set(
+      'Authorization',
+      'the Authorization header has to be signed, which is not supported'
+    );
+  } else if (READABLE_CREDENTIALS.test(authorization)) {
+    const how = 'Write "Basic {{user}} {{password}}"';
+    refusals.set(
+      'Authorization',
+      `the Authorization header is a readable name and password once its variables are replaced. ${how}`
+    );
+  }
+  const [missing] = unset;
+  if (plan.importLine !== undefined && missing !== undefined) {
+    const from = `the file that line ${plan.importLine} names, which is not read`;
+    refusals.set(missing, `{{${missing}}} has no value, and may come from ${from}`);
+  }
+  const warnings = [
+    ...[...unset].map((name) => `{{${name}}} has no value and goes out as written`),
+    ...[...literal].map(
+      (name) => `the value of {{${name}}} holds {{…}}, which goes out as written`
+    ),
+  ];
   // A script reads the rest by name. What they lack is no reason to stop this send.
   const needed = [...refusals.values()][0];
   for (const name of variables.names()) {
@@ -283,5 +358,5 @@ export function resolveHttpFileSend(plan: HttpFilePlan, input: HttpFileSendInput
     if (value !== undefined) vars[name] = value;
   }
   Object.assign(vars, known);
-  return { vars, unset, ...(needed === undefined ? {} : { refusal: `not sent: ${needed}` }) };
+  return { vars, warnings, ...(needed === undefined ? {} : { refusal: `not sent: ${needed}` }) };
 }

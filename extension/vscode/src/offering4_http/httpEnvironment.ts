@@ -21,14 +21,17 @@ export function findHttpEnvironmentFile(filePath: string, root: string): string 
 }
 
 /**
- * The names to choose from; none for a flat file, whose values always apply. `workspace`:
+ * The names to choose from; undefined for a flat file, whose values always apply. `workspace`:
  * see `loadHttpEnvironmentFiles`.
  */
-export async function listHttpEnvironments(file: string, workspace?: string): Promise<string[]> {
+export async function listHttpEnvironments(
+  file: string,
+  workspace?: string
+): Promise<string[] | undefined> {
   const named = await loadHttpEnvironmentFiles(file, workspace);
   return named
     ? httpEnvironmentNames([named.file, ...named.privateFiles.map(([, data]) => data)])
-    : [];
+    : undefined;
 }
 
 /** The values for Send. A file of named environments gives none until one is chosen. */
@@ -36,12 +39,15 @@ export async function loadHttpFileEnvironment(
   file: string | undefined,
   name: string | undefined,
   workspace?: string
-): Promise<HttpEnvironment> {
+): Promise<HttpEnvironment & { warnings?: string[] }> {
   const empty: HttpEnvironment = { variables: {}, secrets: [], unusable: {} };
   if (!file) return empty;
   const named = await loadHttpEnvironmentFiles(file, workspace);
   if (!named) {
-    return { ...empty, variables: await loadEnv(file, { expandEnvVars: true, onUnset: () => {} }) };
+    const warnings: string[] = [];
+    const onUnset = (unset: string) =>
+      warnings.push(`\${${unset}} is not set in the environment, so it is empty`);
+    return { ...empty, variables: await loadEnv(file, { expandEnvVars: true, onUnset }), warnings };
   }
   if (name === undefined) return empty;
   return readHttpEnvironment(

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { httpDocumentIssues, isHttpFile } from '../offering4_http/httpDocument';
+import { isHttpFile } from '../../../../shared/collections/http-file';
+import { httpDocumentIssues } from '../offering4_http/httpDocument';
 import { getHttpFilesSetting } from '../util/settings';
 import { validateOcDocument } from './validate';
 

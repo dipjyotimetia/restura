@@ -1,13 +1,13 @@
 import { basename, dirname } from 'node:path';
 import * as vscode from 'vscode';
-import type { HttpFilePlan } from '../../../../shared/collections/http-file';
+import { type HttpFilePlan, isHttpFile } from '../../../../shared/collections/http-file';
 import { formatAssertion } from '../offering2_test/cliResult';
 import { classifyOutcome } from '../offering2_test/outcome';
 import { runViaShell, type ShellRunOptions } from '../offering2_test/shellRunner';
 import { showError, showResponse } from '../offering3_codelens/responsePanel';
 import { getHttpFilesSetting, getResturaSettings, workspaceFolderOf } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
-import { isHttpFile, openHttpDocument, planAtLine, readHttpDocument } from './httpDocument';
+import { openHttpDocument, planAtLine, readHttpDocument } from './httpDocument';
 import {
   findHttpEnvironmentFile,
   HTTP_ENVIRONMENT_FILE,
@@ -115,14 +115,7 @@ export class HttpFiles implements vscode.CodeLensProvider {
       void vscode.window.showWarningMessage('Restura: no request at this line.');
       return;
     }
-    if (plan.issues.some(({ kind }) => kind === 'confirm')) {
-      const answer = await vscode.window.showWarningMessage(
-        `Send ${plan.name}?`,
-        { modal: true, detail: 'The file asks to confirm this request (# @note).' },
-        'Send'
-      );
-      if (answer !== 'Send') return;
-    }
+    if (!(await confirmSend([plan]))) return;
     let environment: Awaited<ReturnType<typeof loadHttpFileEnvironment>>;
     try {
       const { file, name, workspace } = await this.environment(path);
@@ -218,19 +211,19 @@ export class HttpFiles implements vscode.CodeLensProvider {
   }
 
   /**
-   * How to run `plans` with the CLI. Undefined when the user did not let the file read a
-   * name from the machine.
+   * How to run `plans` with the CLI. Undefined when the user said no to a request that
+   * wants a confirmation, or to a name that the file reads from the machine.
    */
   async runOptions(
     path: string,
     plans: readonly HttpFilePlan[]
   ): Promise<ShellRunOptions | undefined> {
     const { allowLocalhost, allowPrivateIPs } = getResturaSettings(path);
-    const { file, names, name, workspace } = await this.environment(path);
+    const { file, flat, name, workspace } = await this.environment(path);
     const environment = await loadHttpFileEnvironment(file, name, workspace);
-    const reads = [...withSources(plans)].flatMap((plan) =>
-      machineReads(plan, environment.variables)
-    );
+    const all = [...withSources(plans)];
+    if (!(await confirmSend(all))) return undefined;
+    const reads = all.flatMap((plan) => machineReads(plan, environment.variables));
     const allowEnv = await this.allowMachineReads(
       path,
       reads.map((read) => read.name)
@@ -244,7 +237,7 @@ export class HttpFiles implements vscode.CodeLensProvider {
       allowLocalhost,
       allowPrivateIPs,
       lines: plans.map((plan) => plan.lines.request),
-      ...(file && (names.length === 0 || name !== undefined) ? { envFile: file } : {}),
+      ...(file && (flat || name !== undefined) ? { envFile: file } : {}),
       ...(name === undefined ? {} : { envName: name }),
       allowEnv: [...allowEnv],
     };
@@ -253,6 +246,8 @@ export class HttpFiles implements vscode.CodeLensProvider {
   /** `restura.env` when set, else the nearest environment file, which must be in `workspace`. */
   private async environment(path: string): Promise<{
     file: string | undefined;
+    /** It has no environments to choose from: its values always apply. */
+    flat?: boolean;
     names: string[];
     name: string | undefined;
     workspace?: string;
@@ -261,10 +256,12 @@ export class HttpFiles implements vscode.CodeLensProvider {
     const file = chosen || findHttpEnvironmentFile(path, folderOf(path));
     if (!file) return { file: undefined, names: [], name: undefined };
     const workspace = chosen ? undefined : folderOf(path);
-    const names = await listHttpEnvironments(file, workspace).catch((): string[] => []);
+    const listed = await listHttpEnvironments(file, workspace).catch((): string[] => []);
+    const names = listed ?? [];
     const picked = this.context.workspaceState.get<string>(environmentKey(file));
     return {
       file,
+      flat: listed === undefined,
       names,
       name: picked && names.includes(picked) ? picked : undefined,
       ...(workspace === undefined ? {} : { workspace }),
@@ -310,6 +307,18 @@ export class HttpFiles implements vscode.CodeLensProvider {
 
 const environmentKey = (file: string) => `restura.httpEnvironment:${file}`;
 const allowedKey = (path: string) => `restura.httpAllowedNames:${path}`;
+
+/** Asks about the ones marked `# @note`. */
+async function confirmSend(plans: readonly HttpFilePlan[]): Promise<boolean> {
+  const marked = plans.filter(({ issues }) => issues.some(({ kind }) => kind === 'confirm'));
+  if (marked.length === 0) return true;
+  const answer = await vscode.window.showWarningMessage(
+    `Send ${marked.map(({ name }) => name).join(', ')}?`,
+    { modal: true, detail: 'The file asks for a confirmation first (# @note).' },
+    'Send'
+  );
+  return answer === 'Send';
+}
 
 /** `plans` and every request that they read from. */
 function withSources(plans: readonly HttpFilePlan[]): Set<HttpFilePlan> {

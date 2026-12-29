@@ -73,8 +73,8 @@ const CREDENTIAL_FOLDERS: ReadonlySet<string> = new Set([
  * Files that hold credentials. `{{$dotenv X}}` needs permission for each name, so
  * `< ./.env` can't be a way around it.
  */
-function holdsCredentials(path: string): boolean {
-  const parts = path.toLowerCase().split(sep);
+function holdsCredentials(inRoot: string): boolean {
+  const parts = inRoot.toLowerCase().split(sep);
   const name = parts.at(-1) ?? '';
   return (
     CREDENTIAL_FILE.some((pattern) => pattern.test(name)) ||
@@ -88,7 +88,7 @@ async function readInside(path: string, root: string): Promise<Buffer | undefine
   if (!isInside(root, path)) throw new Error(`is outside ${root}, so it is not read`);
   const real = await realPathInside(path, root);
   if (real === undefined) return undefined;
-  if (holdsCredentials(path) || holdsCredentials(real)) {
+  if (holdsCredentials(relative(root, path)) || holdsCredentials(relative(root, real))) {
     throw new Error('can hold credentials, so it is not sent');
   }
   const file = await open(real, 'r');

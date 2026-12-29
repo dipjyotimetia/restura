@@ -11,7 +11,7 @@ import { resolveVariableText, type SubstituteOptions } from '@shared/variables/r
  * script- or response-set value cannot pull in another variable. The dynamic
  * stage does run over the result, so a value like
  *   USER_NAME: "{{$randomFirstName}}"
- * still works.
+ * still works. A `.http` file (`helper`) has no such stage.
  *
  * CLI policy lives here: handles and unavailable private names refuse the
  * request rather than sending it with a literal token.

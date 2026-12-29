@@ -32,7 +32,7 @@ import {
 import type { ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
-import { HttpFileRun, type HttpFileRunOptions } from './httpFileRun.js';
+import { HttpFileRun, type HttpFileRunOptions, refuseHttpFileOptions } from './httpFileRun.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
 import { responseChecks } from './responseChecks.js';
@@ -171,9 +171,7 @@ async function runCollectionWithSessions(
     }
   }
 
-  if (!loaded.httpFile && options.httpFile?.lines?.length) {
-    throw new Error('--line chooses requests of a .http file; use --include for a collection.');
-  }
+  if (!loaded.httpFile) refuseHttpFileOptions(options.httpFile);
   // `--globals` rank below a .http file's own variables, so they come in there.
   const envVars = loaded.httpFile ? (options.environmentVars ?? options.envVars) : options.envVars;
   const httpFile =
@@ -321,7 +319,8 @@ async function runCollectionWithSessions(
       // says otherwise: env + collection < folder vars < `--env-var` < earlier
       // iterations' script writes < iteration row < script writes this iteration.
       let known = iterScope.requestVars(item.folderVariables);
-      let fileSend = httpFile?.variables(item, known);
+      const made = new Map<string, string>();
+      let fileSend = httpFile?.variables(item, known, made);
       let perRequestVars = fileSend?.vars ?? known;
       let preResult: RunScriptResult | undefined;
       let testResult: RunScriptResult | undefined;
@@ -349,7 +348,7 @@ async function runCollectionWithSessions(
           perRequestVars = pre.variables;
           if (httpFile) {
             known = overlayWrites(known, preVars, pre.variables);
-            fileSend = httpFile.variables(item, known);
+            fileSend = httpFile.variables(item, known, made);
             perRequestVars = fileSend.vars;
           }
           iterScope.absorb([
@@ -409,6 +408,7 @@ async function runCollectionWithSessions(
         fileSend?.refusal ??
         unavailableVariableRefusal(sendItem, perRequestVars);
       if (refusal !== undefined) {
+        if (fileSend) httpFile?.noteRefusal(item, fileSend);
         const result: RequestRunResult = {
           request: item,
           status: 0,
@@ -424,7 +424,7 @@ async function runCollectionWithSessions(
         return { failed: true, sent: false };
       }
 
-      if (fileSend) httpFile?.noteUnset(item, fileSend);
+      if (fileSend) httpFile?.noteWarnings(item, fileSend);
 
       // A refusal thrown while resolving a value written at run time fails this
       // item; the rest of the run and its report carry on.

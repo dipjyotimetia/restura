@@ -9,6 +9,7 @@ import {
   httpFileBlock,
   httpFileHelper,
   httpFileHelperValue,
+  httpFileOverridden,
   httpFileUses,
   type ReadHttpFileEnvironment,
   resolveHttpFileSend,
@@ -27,7 +28,7 @@ const TIMEOUT_MS = 30_000;
 export interface HttpSendOptions {
   allowLocalhost: boolean;
   allowPrivateIPs: boolean;
-  environment: HttpEnvironment;
+  environment: HttpEnvironment & { warnings?: string[] };
   /** Names the user let this file read from the machine or from `.env`. */
   allowedNames: ReadonlySet<string>;
   responses: ResponseMemory;
@@ -59,6 +60,11 @@ export class ResponseMemory {
   get(document: HttpDocument, id: string): HttpFileResponse | undefined {
     const key = this.key(document, id);
     return key === undefined ? undefined : this.responses.get(key);
+  }
+
+  delete(document: HttpDocument, id: string): void {
+    const key = this.key(document, id);
+    if (key !== undefined) this.responses.delete(key);
   }
 
   set(document: HttpDocument, id: string, response: NormalizedResponse): void {
@@ -97,10 +103,10 @@ export async function sendHttpFileRequest(
     ...plan.issues
       .filter(({ effect, kind }) => effect === 'note' && kind !== 'confirm')
       .map(({ line, message }) => `line ${line}: ${message}`),
-    ...[...uses]
-      .filter((name) => Object.hasOwn(known, name))
-      .flatMap((name) => plan.variables.get(name, plan.lines.request) ?? [])
-      .map(({ name, line }) => `line ${line}: @${name} is not used: the environment sets it`),
+    ...httpFileOverridden(plan, known).map(
+      ({ name, line }) => `line ${line}: @${name} is not used: the environment sets it`
+    ),
+    ...(environment.warnings ?? []),
   ];
   const secrets = new Set(environment.secrets);
   const fail = (error: string, sendFirst?: HttpFilePlan): HttpSendOutcome => ({
@@ -135,7 +141,11 @@ export async function sendHttpFileRequest(
     if ('value' in answer) secrets.add(answer.value);
     return answer;
   };
-  const { vars, refusal, unset } = resolveHttpFileSend(plan, {
+  const {
+    vars,
+    refusal,
+    warnings: literal,
+  } = resolveHttpFileSend(plan, {
     known,
     response: (id) => responses.get(document, id),
     readEnvironment,
@@ -156,7 +166,7 @@ export async function sendHttpFileRequest(
         : `{{${prepared.unresolvedHost}}} has no value. Set it with @${prepared.unresolvedHost} = … or choose an environment.`
     );
   }
-  for (const name of unset) warnings.push(`{{${name}}} has no value and went out as written`);
+  warnings.push(...literal);
 
   const spec = toRequestSpec(
     prepared,
@@ -173,7 +183,11 @@ export async function sendHttpFileRequest(
     ...access,
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
-  if (!result.ok) return fail(result.payload.error);
+  if (!result.ok) {
+    // The earlier answer is out of date, as in the CLI.
+    responses.delete(document, plan.id);
+    return fail(result.payload.error);
+  }
   const response = prepared.graphql
     ? mergeIncrementalGraphQLResponse(result.response)
     : result.response;

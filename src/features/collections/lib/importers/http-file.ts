@@ -45,7 +45,7 @@ export function importHttpFile(source: string, options: ImportHttpFileOptions = 
     ? options.fileName.replace(/\.(http|rest)$/i, '')
     : 'HTTP File Import';
   const doc = parseHttpFile(source);
-  const { collection, plans } = httpFileToCollection(doc, { name });
+  const { collection, plans } = httpFileToCollection(doc, { name, splitQuery: true });
   const warnings: ImportWarning[] = [];
 
   const items = collection.items.flatMap((item, i): CollectionItem[] => {
@@ -90,11 +90,19 @@ export function importHttpFile(source: string, options: ImportHttpFileOptions = 
 
 function warnIssues(
   parsed: HttpFileRequest,
-  { name, issues }: HttpFilePlan,
+  { name, issues, needs }: HttpFilePlan,
   warnings: ImportWarning[]
 ): void {
   for (const part of parsed.body) {
     if ('path' in part) warnings.push({ kind: 'unresolved-file', option: name, path: part.path });
+  }
+  for (const token of new Set(needs.map((need) => need.token))) {
+    warnings.push({
+      kind: 'unmodelled-construct',
+      construct: 'reference',
+      requestName: name,
+      detail: `{{${token}}} reads an earlier response, which the app does not do`,
+    });
   }
   const { foreignPre, foreignTest } = parsed.scripts;
   for (const { kind, message } of issues) {

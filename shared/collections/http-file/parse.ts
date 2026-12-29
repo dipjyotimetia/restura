@@ -71,6 +71,8 @@ interface Line {
   number: number;
 }
 
+export const isHttpFile = (path: string): boolean => /\.(http|rest)$/i.test(path);
+
 /** Never throws: what can't be read becomes an issue with its line. */
 export function parseHttpFile(source: string): HttpFileDocument {
   if (source.length > MAX_HTTP_FILE_LENGTH) {
@@ -368,17 +370,16 @@ function parseHeaders(cursor: Cursor, issues: HttpFileIssue[]): HttpFileRequest[
       cursor.next();
       break;
     }
+    if (SCRIPT_OPEN.test(line.trimmed) || RESPONSE_LINK.test(line.trimmed)) break;
     if (!COMMENT.test(line.trimmed)) {
       const [, name, value = ''] = HEADER_LINE.exec(line.text) ?? [];
       if (!name || line.trimmed.startsWith('@')) {
-        if (!SCRIPT_OPEN.test(line.trimmed) && !RESPONSE_LINK.test(line.trimmed)) {
-          issues.push({
-            effect: 'note',
-            kind: 'body-start',
-            line: line.number,
-            message: 'this line is not a header, so the body starts here',
-          });
-        }
+        issues.push({
+          effect: 'note',
+          kind: 'body-start',
+          line: line.number,
+          message: 'this line is not a header, so the body starts here',
+        });
         break;
       }
       headers.push({ name: name.trim(), value: value.trim(), line: line.number });

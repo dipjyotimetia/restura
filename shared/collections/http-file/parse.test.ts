@@ -81,7 +81,7 @@ describe('requests and their lines', () => {
 
   it('builds the address from a path and the Host header', () => {
     expect(wire('GET /x?a=1\nHost: a.test:8443\nX-A: 1')).toMatchObject({
-      url: 'https://a.test:8443/x',
+      url: 'https://a.test:8443/x?a=1',
       headers: [{ key: 'X-A' }],
     });
     expect(wire('GET /x\nHost: a.test').url).toBe('http://a.test/x');
@@ -239,6 +239,9 @@ describe('a hostile file', () => {
     quick('# @prompt a\n'.repeat(80_000));
     const many = (line: (i: number) => string) => Array.from({ length: 20_000 }, (_, i) => line(i));
     quick([...many((i) => `@v${i} = 1`), ...many((i) => `###\nGET http://a/{{v${i}}}`)].join('\n'));
+    const uses = many((i) => `{{$x${i}}}`).slice(0, 900);
+    quick(`@r = ${uses.join('')}\n${'###\nGET {{r}}\n'.repeat(60_000)}`);
+    quick(`${'@a = 1\n'.repeat(60_000)}${'###\nGET {{a}}\n'.repeat(40_000)}`);
     quick(
       ['@v0 = 1', ...many((i) => `@v${i + 1} = {{v${i}}}`), 'GET http://a/{{v20000}}'].join('\n')
     );
@@ -256,4 +259,20 @@ it('tells its own scripts from those of another tool', () => {
     parseHttpFile(`GET http://a\n\n> {% ${script} %}`).requests[0]?.issues.map((i) => i.kind);
   expect(kinds('const response = pm.response; pm.test("a", () => response.json());')).toEqual([]);
   expect(kinds('pm.test("a"); response.body')).toEqual(['response-handler']);
+});
+
+it('reads a handler directly below the request line', () => {
+  const [request] = parseHttpFile('GET http://a\n> {% client.test("a: b"); %}').requests;
+  expect(request).toMatchObject({ headers: [], issues: [{ kind: 'response-handler' }] });
+});
+
+it('blocks variables in the file name or type of an upload', () => {
+  const kinds = (head: string) => {
+    const source = `POST http://a\nContent-Type: multipart/form-data; boundary=b\n\n--b\nContent-Disposition: form-data; ${head}\n\nx\n--b--`;
+    const [plan] = httpFileToCollection(parseHttpFile(source), { name: 'x' }).plans;
+    return plan?.issues.map((i) => i.kind);
+  };
+  expect(kinds('name="f"; filename="{{n}}.txt"')).toEqual(['form-file-variable']);
+  expect(kinds('name="{{login.response.body.a}}"; filename="a.txt"')).toEqual(['reference']);
+  expect(kinds('name="f"; filename="a.txt"')).toEqual([]);
 });

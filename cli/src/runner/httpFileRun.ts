@@ -4,7 +4,9 @@ import {
   type HttpFilePlan,
   type HttpFileResponse,
   type HttpFileSend,
+  httpFileHelper,
   httpFileHelperValue,
+  httpFileOverridden,
   httpFileUses,
   type ReadHttpFileEnvironment,
   resolveHttpFileSend,
@@ -45,8 +47,21 @@ type Values = Readonly<Record<string, string>>;
 const hostOf = (url: string | undefined): string | undefined =>
   url !== undefined && URL.canParse(url) ? new URL(url).hostname : undefined;
 
+/** For a collection of another format. */
+export function refuseHttpFileOptions(options: HttpFileRunOptions = {}): void {
+  if (options.lines?.length) {
+    throw new Error('--line chooses requests of a .http file; use --include for a collection.');
+  }
+  if (options.allowEnv?.length) throw new Error('--allow-env is for .http files.');
+  for (const reason of Object.values(options.unusable ?? {})) {
+    process.stderr.write(`[restura] WARNING: ${reason}\n`);
+  }
+}
+
 export class HttpFileRun {
   readonly entries: HttpFileReportEntry[] = [];
+  /** Refusals of a send that are certain unless a script changes a value. */
+  private readonly foreseen: HttpFileReportEntry[] = [];
   private readonly plans: ReadonlyMap<string, HttpFilePlan>;
   private readonly responses = new Map<string, HttpFileResponse>();
   /** Hosts that set a cookie in this iteration. */
@@ -91,11 +106,19 @@ export class HttpFileRun {
       if (!chosen.has(item)) continue;
       const plan = planOf(item);
       const uses = plan && httpFileUses(plan, known);
-      for (const { source, token } of plan?.needs ?? []) {
-        if (!uses?.has(token)) continue;
+      if (!plan || !uses) continue;
+      for (const { source, token } of plan.needs) {
+        if (!uses.has(token)) continue;
         const wanted = requests.find((other) => other.request.id === source.id);
         if (wanted && all.includes(wanted)) chosen.add(wanted);
-        else blocked.set(item, `not sent: it needs a response from ${source.name}, left out here`);
+        else {
+          const message = `it needs a response from ${source.name}, left out here`;
+          this.add(
+            { effect: 'blocks', kind: 'left-out', line: plan.lines.request, message },
+            plan.name
+          );
+          blocked.set(item, `not sent: ${message}`);
+        }
       }
     }
     return requests
@@ -115,11 +138,12 @@ export class HttpFileRun {
   }
 
   /** Every variable of the send, `known` (environment, data row, scripts) on top. */
-  variables(item: LoadedRequest, known: Values): HttpFileSend {
+  variables(item: LoadedRequest, known: Values, made: Map<string, string>): HttpFileSend {
     const plan = this.plans.get(item.request.id);
-    if (!plan) return { vars: { ...known }, unset: [] };
+    if (!plan) return { vars: { ...known }, warnings: [] };
     return resolveHttpFileSend(plan, {
       known,
+      made,
       fallback: this.globals,
       response: (id) => this.responses.get(id),
       readEnvironment: this.readEnvironment,
@@ -128,11 +152,16 @@ export class HttpFileRun {
   }
 
   /** Called once the variables are final, so that a script had its chance to set them. */
-  noteUnset(item: LoadedRequest, { unset }: HttpFileSend): void {
+  noteWarnings(item: LoadedRequest, { warnings }: HttpFileSend): void {
     const plan = this.plans.get(item.request.id);
-    for (const name of plan ? unset : []) {
-      this.note(plan, 'unset-variable', `{{${name}}} has no value and goes out as written`);
-    }
+    for (const message of warnings) this.note(plan, 'unset-variable', message);
+  }
+
+  noteRefusal(item: LoadedRequest, { refusal }: HttpFileSend): void {
+    const plan = this.plans.get(item.request.id);
+    if (!plan || refusal === undefined) return;
+    const message = refusal.replace(/^not sent: /, '');
+    this.add({ effect: 'blocks', kind: 'value', line: plan.lines.request, message }, plan.name);
   }
 
   readonly helper = (name: string): string | undefined =>
@@ -171,10 +200,11 @@ export class HttpFileRun {
 
   /** `--strict-import`: what stops the run, or nothing. */
   strictRefusal(): { list: string; message: string } | undefined {
-    if (this.entries.length === 0) return undefined;
-    const noun = this.entries.length === 1 ? '1 thing' : `${this.entries.length} things`;
+    const entries = [...this.entries, ...this.foreseen];
+    if (entries.length === 0) return undefined;
+    const noun = entries.length === 1 ? '1 thing' : `${entries.length} things`;
     return {
-      list: this.lines(this.entries),
+      list: this.lines(entries),
       message: `--strict-import: the file has ${noun} that Restura does not follow; refusing to run.`,
     };
   }
@@ -193,7 +223,7 @@ export class HttpFileRun {
   private report(plan: HttpFilePlan, known: Values): void {
     const uses = httpFileUses(plan, known);
     const used = [...uses].flatMap((name) => plan.variables.get(name, plan.lines.request) ?? []);
-    const overridden = used.filter(({ name }) => Object.hasOwn(known, name));
+    const overridden = httpFileOverridden(plan, known);
     for (const issue of plan.issues) {
       // A value from elsewhere avoids what the variable would have brought in.
       const at = used.find(({ line }) => line === issue.line);
@@ -206,6 +236,15 @@ export class HttpFileRun {
         line,
         message: `@${name} is not used: the environment or a flag sets it`,
       });
+    }
+    for (const name of uses) {
+      const helper = name.startsWith('$') ? httpFileHelper(name) : undefined;
+      const read = helper?.kind === 'environment' ? this.readEnvironment(helper) : undefined;
+      const unusable = Object.hasOwn(known, name) ? undefined : this.options.unusable?.[name];
+      const message = read && 'refusal' in read ? read.refusal : unusable;
+      if (message === undefined) continue;
+      const { request: line } = plan.lines;
+      this.foreseen.push({ line, request: plan.name, effect: 'blocks', kind: 'value', message });
     }
   }
 

@@ -69,6 +69,11 @@ describe('files a body may name', () => {
       await writeFile(join(base, 'work', name), 'k');
       await expect(read(`../${name}`)).rejects.toThrow('can hold credentials');
     }
+    // Only the folders inside the project count.
+    await mkdir(join(base, 'gcloud/a'), { recursive: true });
+    await writeFile(join(base, 'gcloud/a/body'), 'b');
+    const below = await httpFileFolder(join(base, 'gcloud/a/x.http'), join(base, 'gcloud/a'));
+    expect(Buffer.from(await readHttpFileBody('body', below)).toString()).toBe('b');
     await writeFile(join(base, 'work/big'), '');
     await truncate(join(base, 'work/big'), 20 * 1024 * 1024 + 1);
     await expect(read('big')).rejects.toThrow('larger than 20 MB');
