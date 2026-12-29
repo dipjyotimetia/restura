@@ -76,8 +76,12 @@ export function McpApprovalDialog() {
 
         {current.details.length > 0 && (
           <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-3 text-sp-12 font-mono text-sp-text break-all">
-            {current.details.map((line) => (
-              <li key={line}>{line}</li>
+            {/* Only a card line starts at the margin. Text an agent wrote is
+                indented where it wraps, so no width makes it look like one. */}
+            {[...current.details.entries()].map(([position, line]) => (
+              <li key={position} className="pl-4 -indent-4">
+                {line}
+              </li>
             ))}
           </ul>
         )}

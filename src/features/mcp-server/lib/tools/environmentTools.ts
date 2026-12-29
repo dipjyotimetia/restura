@@ -14,6 +14,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Environment, ScopedVariable } from '@/types';
+import { type CardText, line } from '../cardText';
 import { movedCredentialLines } from '../credentialGuard';
 import { containsPlaceholder } from '../savedRedaction';
 import {
@@ -23,7 +24,7 @@ import {
   restoreEnvironment,
   UndoConflictError,
 } from './editShared';
-import { clip, refuse, SETTINGS_HINT, type ToolImpl } from './types';
+import { refuse, SETTINGS_HINT, type ToolImpl } from './types';
 
 /**
  * Card lines for credentialed requests a variable edit would point at a new
@@ -34,7 +35,7 @@ import { clip, refuse, SETTINGS_HINT, type ToolImpl } from './types';
 function variableEditCredentialLines(
   environment: Environment,
   variables: ScopedVariable[]
-): string[] {
+): CardText[] {
   const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
   const collections = useCollectionStore.getState().collections;
   const globals = useGlobalsStore.getState().vars;
@@ -44,18 +45,18 @@ function variableEditCredentialLines(
     environment.id,
     ...environments.filter((e) => e.parentId === environment.id).map((e) => e.id),
   ]);
-  const lines = new Set<string>();
+  const lines = new Map<string, CardText>();
   for (const id of actives) {
-    for (const line of movedCredentialLines(
+    for (const moved of movedCredentialLines(
       collections,
       { environments, activeEnvironmentId: id },
       { environments: edited, activeEnvironmentId: id },
       globals
     )) {
-      lines.add(line);
+      lines.set(moved.text, moved);
     }
   }
-  return [...lines];
+  return [...lines.values()];
 }
 
 const createEnvironment: ToolImpl<ControlToolInput<'create_environment'>> = (input, env) => {
@@ -76,8 +77,9 @@ const createEnvironment: ToolImpl<ControlToolInput<'create_environment'>> = (inp
     );
   }
   return {
-    title: `Create environment “${input.name}”`,
-    details: variables.length > 0 ? [`Variables: ${variables.map((v) => v.key).join(', ')}`] : [],
+    title: line`Create environment “${input.name}”`,
+    details:
+      variables.length > 0 ? [line`Variables: ${variables.map((v) => v.key).join(', ')}`] : [],
     run: () => {
       const store = useEnvironmentStore.getState();
       const environment: Environment = {
@@ -135,11 +137,11 @@ const setEnvironmentVariable: ToolImpl<ControlToolInput<'set_environment_variabl
         ]
   );
   return {
-    title: `${existing ? 'Update' : 'Add'} variable “${input.key}”`,
+    title: line`${existing ? 'Update' : 'Add'} variable “${input.key}”`,
     details: [
-      `In environment “${environment.name}”`,
-      `Value: ${clip(input.value)}`,
+      line`In environment “${environment.name}”`,
       ...credentialLines,
+      line`Value: ${input.value}`,
     ],
     // The user's next Send would carry credentials to an agent-chosen origin.
     alwaysAsk: credentialLines.length > 0,
@@ -182,9 +184,13 @@ const requestSecretVariable: ToolImpl<ControlToolInput<'request_secret_variable'
     );
   }
   return {
-    title: `Secret “${input.key}” for “${environment.name}”`,
-    details: [input.reason],
-    secretPrompt: { environmentName: environment.name, key: input.key, reason: input.reason },
+    title: line`Secret “${input.key}” for “${environment.name}”`,
+    details: [],
+    secretPrompt: {
+      environmentName: line`“${environment.name}”`,
+      key: line`“${input.key}”`,
+      reason: line`${input.reason}`,
+    },
     run: ({ secretValue }) => {
       if (secretValue === undefined) throw new Error('No value was entered.');
       const snapshot = structuredClone(environment);
@@ -244,7 +250,9 @@ const setActiveEnvironment: ToolImpl<ControlToolInput<'set_active_environment'>>
     useGlobalsStore.getState().vars
   );
   return {
-    title: target ? `Switch to environment “${target.name}”` : 'Clear the active environment',
+    title: target
+      ? line`Switch to environment “${target.name}”`
+      : line`Clear the active environment`,
     details: credentialLines,
     // Switching can point a credentialed request at another origin.
     alwaysAsk: credentialLines.length > 0,
@@ -278,8 +286,8 @@ const deleteEnvironmentVariable: ToolImpl<ControlToolInput<'delete_environment_v
     environment.variables.filter((v) => v.id !== variable.id)
   );
   return {
-    title: `Delete variable “${input.key}”`,
-    details: [`From environment “${environment.name}”`, ...credentialLines],
+    title: line`Delete variable “${input.key}”`,
+    details: [line`From environment “${environment.name}”`, ...credentialLines],
     alwaysAsk: credentialLines.length > 0,
     fingerprint: fingerprint(environment),
     run: () => {

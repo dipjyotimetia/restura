@@ -15,8 +15,8 @@
  * refused rather than run against something the user did not approve.
  */
 
-import { MAX_AGENT_SCRIPT_CHARS } from '@shared/mcp-server/control-tools';
 import type { McpServerSettings } from '@shared/mcp-server/settings';
+import { block, type CardText, line } from '../cardText';
 
 export interface ToolEnv {
   settings: McpServerSettings;
@@ -36,16 +36,16 @@ export interface ToolOutcome {
 }
 
 export interface SecretPromptSpec {
-  environmentName: string;
-  key: string;
-  reason: string;
+  environmentName: CardText;
+  key: CardText;
+  reason: CardText;
 }
 
 export interface PreparedCall {
   /** Approval card title, e.g. "Create request “List orders”". */
-  title: string;
+  title: CardText;
   /** Approval card lines: target collection, method + URL, environment, … */
-  details: string[];
+  details: CardText[];
   /** When set, the user types a secret instead of clicking Approve. */
   secretPrompt?: SecretPromptSpec;
   /**
@@ -54,7 +54,10 @@ export interface PreparedCall {
    * next send.
    */
   alwaysAsk?: boolean;
-  /** Snapshot of the state this call depends on. Defaults to title + details. */
+  /**
+   * Snapshot of the state this call depends on, beyond what the card shows: the
+   * runtime always binds an approval to the title and details as well.
+   */
   fingerprint?: string;
   run: (extra: { secretValue?: string }) => Promise<ToolOutcome> | ToolOutcome;
 }
@@ -70,20 +73,10 @@ export type ToolImpl<I = never> = (
   env: ToolEnv
 ) => PrepareResult | Promise<PrepareResult>;
 
-/** Long values shown on an approval card are cut here (scripts get more room). */
-export const DETAIL_VALUE_CHARS = 400;
-export const DETAIL_SCRIPT_CHARS = MAX_AGENT_SCRIPT_CHARS;
-
-export function clip(value: string, max = DETAIL_VALUE_CHARS): string {
-  return value.length > max
-    ? `${value.slice(0, max)}… (${value.length - max} more characters)`
-    : value;
-}
-
-/** Card lines that show a script in full, so the user approves the code itself. */
-export function scriptDetails(label: string, script: string | undefined): string[] {
+/** Card text that shows a script in full, so the user approves the code itself. */
+export function scriptDetails(label: CardText, script: string | undefined): CardText[] {
   if (script === undefined || script.trim() === '') return [];
-  return [`${label} (runs on every send):\n${clip(script, DETAIL_SCRIPT_CHARS)}`];
+  return block(line`${label} (runs on every send)`, script);
 }
 
 export function refuse(message: string): ToolRefusal {

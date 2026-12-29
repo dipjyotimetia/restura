@@ -7,7 +7,6 @@
 
 import { canCreateCollection, canEdit, setCollectionConsent } from '@shared/mcp-server/consent';
 import { type ControlToolInput, MAX_AGENT_SCRIPT_CHARS } from '@shared/mcp-server/control-tools';
-import { listResponseVariables } from '@shared/scripts/response-variable-rows';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
 import {
@@ -29,8 +28,9 @@ import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, CollectionItem, HttpRequest } from '@/types';
+import type { Collection, CollectionItem } from '@/types';
 import { isBrokerRequest } from '@/types';
+import { type CardText, cardUrl, line } from '../cardText';
 import {
   authAt,
   collectionHasAuth,
@@ -44,7 +44,8 @@ import { applyRequestPatch, buildRequestFromInput } from '../requestInput';
 import { containsPlaceholder, restoreRedactedPatch } from '../savedRedaction';
 import { collectItemIds, isDescendant, locateItem, someItem } from '../tree';
 import { fingerprint, grant, UndoConflictError } from './editShared';
-import { clip, refuse, SETTINGS_HINT, scriptDetails, type ToolEnv, type ToolImpl } from './types';
+import { scriptsIn } from './scriptsIn';
+import { refuse, SETTINGS_HINT, scriptDetails, type ToolEnv, type ToolImpl } from './types';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -113,42 +114,12 @@ function folderInCollection(collection: Collection, folderId: string | undefined
   return { ok: true as const };
 }
 
-type MaybeScripted =
-  Partial<Pick<HttpRequest, 'preRequestScript' | 'testScript' | 'responseVariables'>> | undefined;
-
-function scriptLines(label: string, node: MaybeScripted): string[] {
-  return [
-    ...scriptDetails(`${label} pre-request script`, node?.preRequestScript),
-    ...scriptDetails(`${label} test script`, node?.testScript),
-    // Expressions are code too, and can write saved variables.
-    ...scriptDetails(`${label} response variables`, listResponseVariables(node?.responseVariables)),
-  ];
-}
-
 const existingCollectionIds = () =>
   new Set(useCollectionStore.getState().collections.map((c) => c.id));
 
-/** Every non-empty script in a collection (collection, folders, requests), labelled. */
-function scriptsIn(collection: Collection): string[] {
-  const out = scriptLines('Collection', collection);
-  const walk = (items: CollectionItem[], path: string) => {
-    for (const item of items) {
-      const label = path ? `${path} / ${item.name}` : item.name;
-      if (item.type === 'folder') {
-        out.push(...scriptLines(`Folder “${label}”`, item));
-        walk(item.items ?? [], label);
-      } else {
-        out.push(...scriptLines(`Request “${label}”`, item.request as MaybeScripted));
-      }
-    }
-  };
-  walk(collection.items, '');
-  return out;
-}
-
-function describeRequestLine(request: { type: string; method?: string; url?: string }): string {
-  const method = request.type === 'http' ? `${request.method ?? 'GET'} ` : `${request.type} `;
-  return `${method}${request.url ?? ''}`.trim();
+function describeRequestLine(request: { type: string; method?: string; url?: string }): CardText {
+  const verb = request.type === 'http' ? (request.method ?? 'GET') : request.type;
+  return line`${verb} ${cardUrl(request.url ?? '')}`;
 }
 
 const requestUrl = (request: unknown) => (request as { url?: string } | undefined)?.url;
@@ -164,8 +135,8 @@ const createCollection: ToolImpl<ControlToolInput<'create_collection'>> = (input
     );
   }
   return {
-    title: `Create collection “${input.name}”`,
-    details: input.description ? [input.description] : [],
+    title: line`Create collection “${input.name}”`,
+    details: input.description ? [line`Description: ${input.description}`] : [],
     run: () => {
       const store = useCollectionStore.getState();
       const collection = {
@@ -189,8 +160,8 @@ const createFolder: ToolImpl<ControlToolInput<'create_folder'>> = (input, env) =
   const parent = folderInCollection(collection, input.parentFolderId);
   if (!parent.ok) return refuse(parent.error);
   return {
-    title: `Create folder “${input.name}”`,
-    details: [`In collection “${collection.name}”`],
+    title: line`Create folder “${input.name}”`,
+    details: [line`In collection “${collection.name}”`],
     fingerprint: fingerprint(collection),
     run: () => {
       const snapshot = structuredClone(collection);
@@ -219,16 +190,16 @@ const createRequest: ToolImpl<ControlToolInput<'create_request'>> = (input, env)
   }
   const request = buildRequestFromInput(input.request);
   const scripts = [
-    ...scriptDetails('Pre-request script', input.request.preRequestScript),
-    ...scriptDetails('Test script', input.request.testScript),
+    ...scriptDetails(line`Pre-request script`, input.request.preRequestScript),
+    ...scriptDetails(line`Test script`, input.request.testScript),
   ];
   // Own or folder/collection credentials would go to a URL the agent chose.
   const auth = effectiveAuth({ request }, authAt(collection, input.parentFolderId));
   return {
-    title: `Create request “${request.name}”`,
+    title: line`Create request “${request.name}”`,
     details: [
-      `In collection “${collection.name}”`,
-      clip(describeRequestLine(request as { type: string; method?: string; url?: string })),
+      line`In collection “${collection.name}”`,
+      describeRequestLine(request as { type: string; method?: string; url?: string }),
       ...(auth ? [credentialLine(auth, urlOriginKey(requestUrl(request)))] : []),
       ...scripts,
     ],
@@ -251,22 +222,24 @@ const createRequest: ToolImpl<ControlToolInput<'create_request'>> = (input, env)
   };
 };
 
-/** One card line per changed field, with its new value (scripts in full). */
-function describePatch(patch: ControlToolInput<'update_request'>['patch']): string[] {
-  const lines: string[] = [];
-  for (const [key, value] of Object.entries(patch)) {
-    if (key === 'preRequestScript' || key === 'testScript') {
-      const label = key === 'preRequestScript' ? 'New pre-request script' : 'New test script';
-      lines.push(
-        ...(String(value).trim() === ''
-          ? [`${label}: (removed)`]
-          : scriptDetails(label, String(value)))
-      );
-    } else {
-      lines.push(`${key} → ${clip(typeof value === 'string' ? value : JSON.stringify(value))}`);
-    }
-  }
-  return lines;
+/** One card line per changed field, with its new value, then changed scripts in full. */
+function describePatch(patch: ControlToolInput<'update_request'>['patch']): {
+  fields: CardText[];
+  scripts: CardText[];
+} {
+  const { preRequestScript, testScript, ...others } = patch;
+  const script = (label: CardText, code: string | undefined) =>
+    code?.trim() === '' ? [line`${label}: (removed)`] : scriptDetails(label, code);
+  return {
+    fields: Object.entries(others).map(([key, value]) => {
+      if (key === 'url') return line`url → ${cardUrl(String(value))}`;
+      return line`${key} → ${typeof value === 'string' ? value : JSON.stringify(value)}`;
+    }),
+    scripts: [
+      ...script(line`New pre-request script`, preRequestScript),
+      ...script(line`New test script`, testScript),
+    ],
+  };
 }
 
 const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env) => {
@@ -299,12 +272,15 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
       request,
     }
   );
+  const shown = describePatch(input.patch);
   return {
-    title: `Update request “${located.item.name}”`,
+    title: line`Update request “${located.item.name}”`,
     details: [
-      `In collection “${located.collection.name}”`,
-      ...describePatch(input.patch),
+      line`In collection “${located.collection.name}”`,
       ...credentialLines,
+      ...shown.fields,
+      // Last, so a long script cannot push the lines above out of view.
+      ...shown.scripts,
     ],
     alwaysAsk:
       credentialLines.length > 0 ||
@@ -332,8 +308,8 @@ const renameItem: ToolImpl<ControlToolInput<'rename_item'>> = (input, env) => {
   const located = editableItem(input.itemId, env);
   if ('refused' in located) return located;
   return {
-    title: `Rename “${located.item.name}” → “${input.name}”`,
-    details: [`In collection “${located.collection.name}”`],
+    title: line`Rename “${located.item.name}” → “${input.name}”`,
+    details: [line`In collection “${located.collection.name}”`],
     fingerprint: fingerprint(located.collection),
     run: () => {
       const snapshot = structuredClone(located.collection);
@@ -369,13 +345,13 @@ const moveItem: ToolImpl<ControlToolInput<'move_item'>> = (input, env) => {
     subtreeInheritsAuth(located.item) &&
     fingerprint(targetAuth) !== fingerprint(authAt(located.collection, located.parentId));
   return {
-    title: `Move “${located.item.name}”`,
+    title: line`Move “${located.item.name}”`,
     fingerprint: fingerprint(located.collection),
     details: [
-      `In collection “${located.collection.name}”`,
-      input.targetFolderId ? 'Into another folder' : 'To the collection root',
+      line`In collection “${located.collection.name}”`,
+      input.targetFolderId ? line`Into another folder` : line`To the collection root`,
       ...(gainsAuth && targetAuth
-        ? [`Its requests will send the ${targetAuth.type} credentials set there`]
+        ? [line`Its requests will send the ${targetAuth.type} credentials set there`]
         : []),
     ],
     alwaysAsk: gainsAuth,
@@ -424,6 +400,8 @@ async function parseImport(
   }
 }
 
+const MAX_CARD_WARNINGS = 5;
+
 function countRequests(items: CollectionItem[]): number {
   return items.reduce(
     (n, it) => n + (it.type === 'request' ? 1 : countRequests(it.items ?? [])),
@@ -452,7 +430,12 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
     return refuse(`Imported collection failed validation — ${validation.issues.join('; ')}`);
   }
   const scripts = scriptsIn(result.collection);
-  if (scripts.join('\n').length > MAX_AGENT_SCRIPT_CHARS) {
+  // The code as written: a card shortens long gaps, and cuts what is over the limit.
+  const shownChars = scripts.reduce(
+    (sum, { label, code }) => sum + label.text.length + code.length,
+    0
+  );
+  if (shownChars > MAX_AGENT_SCRIPT_CHARS) {
     return refuse(
       'This document contains more script code than can be shown for review. Ask the user to import it from Restura’s Import dialog instead.'
     );
@@ -460,13 +443,19 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
   const name = input.name ?? result.collection.name;
   // Its auth may name the user's {{variables}}, sent to hosts the agent wrote.
   const hasAuth = collectionHasAuth(result.collection);
+  const moreWarnings = result.warnings.length - MAX_CARD_WARNINGS;
   return {
-    title: `Import ${input.format} collection “${name}”`,
+    title: line`Import ${input.format} collection “${name}”`,
     details: [
-      `${countRequests(result.collection.items)} request(s)`,
-      ...(hasAuth ? ['Contains auth that is sent with its requests'] : []),
-      ...(scripts.length > 0 ? scripts : ['No scripts']),
-      ...result.warnings.slice(0, 5).map((w) => `Import warning: ${describeImportWarning(w)}`),
+      line`${countRequests(result.collection.items)} request(s)`,
+      ...(hasAuth ? [line`Contains auth that is sent with its requests`] : []),
+      ...(scripts.length > 0 ? [] : [line`No scripts`]),
+      ...result.warnings
+        .slice(0, MAX_CARD_WARNINGS)
+        .map((w) => line`Import warning: ${describeImportWarning(w)}`),
+      ...(moreWarnings > 0 ? [line`+${moreWarnings} more import warning(s)`] : []),
+      // Last, so a long script cannot push the lines above out of view.
+      ...scripts.flatMap(({ label, code }) => scriptDetails(label, code)),
     ],
     alwaysAsk: scripts.length > 0 || hasAuth,
     // Imports mint fresh ids per parse; bind to the document itself.
@@ -513,12 +502,12 @@ const deleteItem: ToolImpl<ControlToolInput<'delete_item'>> = (input, env) => {
   const requestCount =
     located.item.type === 'request' ? 1 : countRequests(located.item.items ?? []);
   return {
-    title: `Delete ${located.item.type} “${located.item.name}”`,
+    title: line`Delete ${located.item.type} “${located.item.name}”`,
     fingerprint: fingerprint(located.collection),
     details: [
-      `From collection “${located.collection.name}”`,
-      located.item.type === 'folder' ? `Includes ${requestCount} request(s)` : '',
-    ].filter(Boolean),
+      line`From collection “${located.collection.name}”`,
+      ...(located.item.type === 'folder' ? [line`Includes ${requestCount} request(s)`] : []),
+    ],
     run: () => {
       const snapshot = structuredClone(located.collection);
       useCollectionStore.getState().removeCollectionItem(located.collection.id, located.item.id);
@@ -554,11 +543,11 @@ const deleteCollection: ToolImpl<ControlToolInput<'delete_collection'>> = (input
   const fileBacked = useFileCollectionStore.getState().getFileInfo(collection.id) !== undefined;
   const workflows = useWorkflowStore.getState().getWorkflowsByCollectionId(collection.id);
   return {
-    title: `Delete collection “${collection.name}”`,
+    title: line`Delete collection “${collection.name}”`,
     details: [
-      `${countRequests(collection.items)} request(s) will be removed`,
-      ...(workflows.length > 0 ? [`${workflows.length} workflow(s) will be removed`] : []),
-      ...(fileBacked ? ['Linked to a folder on disk: this cannot be undone in Restura'] : []),
+      line`${countRequests(collection.items)} request(s) will be removed`,
+      ...(workflows.length > 0 ? [line`${workflows.length} workflow(s) will be removed`] : []),
+      ...(fileBacked ? [line`Linked to a folder on disk: this cannot be undone in Restura`] : []),
     ],
     fingerprint: fingerprint([collection, workflows, fileBacked]),
     run: async () => {

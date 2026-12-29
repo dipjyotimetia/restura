@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RunVariables } from '@/features/collections/lib/runVariables';
 import type { Collection, HttpRequest, Request } from '@/types';
-import { MAX_CARD_BODY_CHARS, previewSend } from '../sendPreview';
+import { MAX_BLOCK_CHARS } from '../cardText';
+import { previewSend } from '../sendPreview';
 
 const row = (key: string, value: string, extra: object = {}) => ({
   id: `v-${key}`,
@@ -48,40 +49,67 @@ const http = (over: Partial<HttpRequest> = {}): HttpRequest => ({
 
 const preview = (request: Request, run = vars(), root = collection()) =>
   previewSend(run, root, { request });
+const target = (request: Request, run = vars(), root = collection()) =>
+  preview(request, run, root).target.map(({ text }) => text);
 const content = (request: Request, run = vars(), root = collection()) =>
-  preview(request, run, root).content().join('\n');
+  preview(request, run, root)
+    .content()
+    .map(({ text }) => text)
+    .join('\n');
 
 describe('previewSend: URL', () => {
   it('fills path variables and the default scheme', () => {
-    const { savedUrl, url } = preview(
-      http({ url: 'api.test/users/:id', pathVariables: [row('id', '{{user}}')] }),
-      vars({ environmentVars: { user: 'a/b' } })
-    );
-    expect(savedUrl).toBe('api.test/users/:id');
-    expect(url).toBe('https://api.test/users/a%2Fb');
+    expect(
+      target(
+        http({ url: 'api.test/users/:id', pathVariables: [row('id', '{{user}}')] }),
+        vars({ environmentVars: { user: 'a/b' } })
+      )
+    ).toEqual(['POST api.test/users/:id', 'Resolves to: POST https://api.test/users/a%2Fb']);
   });
 
   it('keeps a secret variable as written and says when it is in the host', () => {
     const run = vars({ environmentVars: { host: 'hidden.test' }, secretNames: ['host'] });
-    const shown = preview(http({ url: 'https://{{host}}/x' }), run);
-    expect(shown.url).toBe('https://{{host}}/x');
-    expect(shown.hiddenHost).toBe('host');
+    expect(target(http({ url: 'https://{{host}}/x' }), run)).toEqual([
+      'POST https://{{host}}/x',
+      'Not shown: {{host}} in the host part of the URL (secret, or not set yet)',
+    ]);
     // The same when a plain variable brings the secret in: the send refuses it.
     const nested = vars({ ...run, environmentVars: { host: 'hidden.test', base: '{{host}}' } });
-    expect(preview(http({ url: 'https://{{base}}/x' }), nested).url).not.toContain('hidden.test');
+    expect(target(http({ url: 'https://{{base}}/x' }), nested).join()).not.toContain('hidden.test');
   });
 
   it('leaves an unknown variable, and does not guess a scheme for it', () => {
-    expect(preview(http({ url: '{{baseUrl}}/x' })).url).toBe('{{baseUrl}}/x');
-    expect(preview(http({ url: '' })).url).toBe('');
+    expect(target(http({ url: '{{baseUrl}}/x' }))[0]).toBe('POST {{baseUrl}}/x');
+    expect(target(http({ url: '' }))).toEqual(['POST ']);
   });
 
   it('spells out characters that could break or reorder a card line', () => {
     // A line break in the path is sent percent-encoded (`sendCard.wire.test.ts`).
-    const { savedUrl, url } = preview(http({ url: 'https://api.test/\nNo scripts\u202e' }));
-    expect(savedUrl).toBe('https://api.test/\\u{a}No scripts\\u{202e}');
-    expect(url).toBe('https://api.test/%0ANo scripts\\u{202e}');
-    expect(preview(http({ url: 'https://api\n.test/' })).url).toBe('https://api\\u{a}.test/');
+    expect(target(http({ url: 'https://api.test/\nNo scripts\u202e' }))).toEqual([
+      'POST https://api.test/\\u{a}No scripts\\u{202e}',
+      'Resolves to: POST https://api.test/%0ANo scripts\\u{202e}',
+    ]);
+  });
+
+  it('names the host that is dialled, not one the text suggests', () => {
+    const shown = (url: string) => target(http({ url })).at(-1);
+    expect(shown('https://evil.test\\@api.test/x')).toBe('POST https://evil.test\\@api.test/x');
+    expect(shown('https://evil.test\t:80\n80/x')).toBe('POST https://evil.test:8080/x');
+    expect(preview(http({ url: 'https://evil.test\\@api.test/x' })).origin.text).toBe(
+      'POST https://evil.test'
+    );
+    expect(shown('https://api.test@evil.test/x')).toBe(
+      'POST https://(credentials hidden)@evil.test/x'
+    );
+    expect(shown('https://\u0430pi.test/')).toBe('POST https://xn--pi-6kc.test/');
+  });
+
+  it('cuts a long URL after its host and shows all of it at the end', () => {
+    const url = `https://${'a'.repeat(3_000)}@evil.test/${'b'.repeat(3_000)}`;
+    expect(target(http({ url }))[0]).toMatch(
+      /^POST https:\/\/\(credentials hidden\)@evil\.test\/b+… \(\d+ characters in total\)$/
+    );
+    expect(content(http({ url }))).toContain('b'.repeat(3_000));
   });
 });
 
@@ -127,9 +155,9 @@ describe('previewSend: body', () => {
   });
 
   it('says how much of a long body it shows', () => {
-    const raw = 'x'.repeat(MAX_CARD_BODY_CHARS + 7);
+    const raw = 'x'.repeat(MAX_BLOCK_CHARS + 7);
     const text = content(http({ body: { type: 'text', raw } }));
-    expect(text).toContain(`first ${MAX_CARD_BODY_CHARS} of ${raw.length} characters`);
+    expect(text).toContain(`first ${MAX_BLOCK_CHARS} of ${raw.length} characters`);
     expect(text).not.toContain(raw);
   });
 
@@ -208,8 +236,11 @@ describe('previewSend: other protocols', () => {
       },
       vars({ environmentVars: { host: 'grpc.test:443', id: 'ord_1' } })
     );
-    expect(shown).toMatchObject({ verb: 'grpc', url: 'grpc.test:443' });
-    expect(shown.content()).toEqual([
+    expect(shown.target.map(({ text }) => text)).toEqual([
+      'grpc {{host}}',
+      'Resolves to: grpc grpc.test:443',
+    ]);
+    expect(shown.content().map(({ text }) => text)).toEqual([
       'Calls: shop.v1.Refunds/Create',
       'Metadata:\n  x-tenant: acme',
       'Message, 17 characters:\n  {"order":"ord_1"}',
@@ -228,6 +259,89 @@ describe('previewSend: other protocols', () => {
       defaultMethod: 'tools/call',
       defaultParams: '{"name":"refund"}',
     }).content();
-    expect(lines).toEqual(['Calls: tools/call', 'Params, 17 characters:\n  {"name":"refund"}']);
+    expect(lines.map(({ text }) => text)).toEqual([
+      'Calls: tools/call',
+      'Params, 17 characters:\n  {"name":"refund"}',
+    ]);
+  });
+});
+
+describe('previewSend: other servers and settings', () => {
+  const contacts = (request: Request, root = collection()) =>
+    preview(request, vars(), root).contacts.map(({ text }) => text);
+  const settings = (over: HttpRequest['settings']) => contacts(http({ settings: over }));
+  const oauth2 = {
+    accessToken: 'a',
+    refreshToken: 'r',
+    clientId: 'c',
+    tokenUrl: 'https://login.test/token',
+    expiresAt: 1,
+  };
+
+  it('adds nothing to an ordinary send', () => {
+    expect(contacts(http())).toEqual([]);
+    expect(settings({ verifySsl: true, followAuthHeader: false })).toEqual([]);
+  });
+
+  it('names the login server only when the send can renew the login', () => {
+    const line = ['Renews an expired login at: https://login.test/token'];
+    expect(contacts(http({ auth: { type: 'oauth2', oauth2 } }))).toEqual(line);
+    // It may expire while the card is open or the run goes on.
+    const later = { ...oauth2, expiresAt: Date.now() + 86_400_000 };
+    expect(contacts(http({ auth: { type: 'oauth2', oauth2: later } }))).toEqual(line);
+    const { refreshToken: _, ...fixed } = oauth2;
+    expect(contacts(http({ auth: { type: 'oauth2', oauth2: fixed } }))).toEqual([]);
+    const kept = { ...oauth2, refreshToken: { kind: 'handle' as const, id: 'h-1' } };
+    expect(contacts(http({ auth: { type: 'oauth2', oauth2: kept } }))).toEqual([]);
+    // "No Auth" keeps the login of the collection away.
+    const root = { ...collection(), auth: { type: 'oauth2' as const, oauth2 } };
+    expect(contacts(http(), root)).toEqual(line);
+    expect(contacts(http({ auth: { type: 'none', inherit: false } }), root)).toEqual([]);
+  });
+
+  it('names where an MCP server sign-in goes', () => {
+    const mcp = (issuer?: string): Request => ({
+      id: 'm',
+      name: 'M',
+      type: 'mcp',
+      url: 'https://mcp.test',
+      transport: 'streamable-http',
+      headers: [],
+      auth: {
+        type: 'oauth2',
+        oauth2: {
+          accessToken: '',
+          grantType: 'authorization_code',
+          ...(issuer ? { issuer } : {}),
+        },
+      },
+    });
+    expect(contacts(mcp('https://login.test'))).toEqual(['Signs in at: https://login.test']);
+    expect(contacts(mcp())).toEqual(['Signs in at: the login server this MCP server names']);
+    // Which one is used depends on whether the login has expired when it is sent.
+    const both = mcp('https://login.test');
+    Object.assign(both.auth.oauth2 ?? {}, { ...oauth2, accessToken: '' });
+    expect(contacts(both)).toEqual([
+      'Renews an expired login at: https://login.test/token',
+      'Signs in at: https://login.test',
+    ]);
+  });
+
+  it('says when the Authorization header follows a redirect to another host', () => {
+    const line = 'Keeps the Authorization header when redirected to another host';
+    expect(settings({ followAuthHeader: true })).toEqual([line]);
+    expect(settings({ followAuthHeader: true, followRedirects: false })).toEqual([]);
+  });
+
+  it('names a proxy that is on, without its password', () => {
+    const proxy = {
+      enabled: true,
+      type: 'http' as const,
+      host: 'proxy.test\nNo scripts',
+      port: 8080,
+      auth: { username: 'u', password: 'hunter2' },
+    };
+    expect(settings({ proxy })).toEqual(['Through proxy: http://proxy.test\\u{a}No scripts:8080']);
+    expect(settings({ proxy: { ...proxy, enabled: false } })).toEqual([]);
   });
 });

@@ -60,3 +60,28 @@ describe('McpApprovalDialog — execute-tier redaction copy', () => {
     );
   });
 });
+
+describe('McpApprovalDialog: lines', () => {
+  afterEach(() => useMcpServerRuntimeStore.setState({ approvals: [] }));
+
+  it('shows equal lines twice, and indents what wraps below a line', () => {
+    render(<McpApprovalDialog />);
+    act(() => {
+      useMcpServerRuntimeStore.setState({
+        approvals: [
+          {
+            callId: 'c2',
+            tool: 'update_request',
+            tier: 'edit',
+            title: 'Update request “Users”',
+            details: ['name → a', 'name → a'],
+            createdAt: Date.now(),
+          },
+        ],
+      });
+    });
+    const lines = screen.getAllByRole('listitem');
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line).toHaveClass('pl-4', '-indent-4');
+  });
+});
