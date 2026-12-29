@@ -18,6 +18,7 @@ import {
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
 import { flatFolders } from '../lib/flatFolders';
+import { keepGoneRequest } from '../lib/openapiUpdate/goneFromSpec';
 import type { TreeActions } from './CollectionTree';
 import { LazyDropdownButton } from './lazyRowMenus';
 
@@ -65,6 +66,8 @@ interface RowMenuItemsProps {
   collectionId: string;
   item: CollectionItem;
   isSelected: boolean;
+  /** A request that the last imported OpenAPI spec does not have. */
+  isGoneFromSpec?: boolean;
   selectedCount: number;
   actions: TreeActions;
 }
@@ -117,9 +120,14 @@ export function FolderMenuItems(props: RowMenuItemsProps) {
 }
 
 export function RequestMenuItems(props: RowMenuItemsProps) {
-  const { kit, collectionId, item, actions } = props;
+  const { kit, collectionId, item, isGoneFromSpec, actions } = props;
   return (
     <>
+      {isGoneFromSpec && (
+        <kit.Item className="text-xs" onClick={() => keepGoneRequest(collectionId, item.id)}>
+          Remove "Not in spec"
+        </kit.Item>
+      )}
       <kit.Item className="text-xs" onClick={() => actions.startRename(item.id, item.name)}>
         Rename
       </kit.Item>

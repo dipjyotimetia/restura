@@ -15,6 +15,11 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Update a collection from a newer OpenAPI spec** (ADR 0051). Importing a spec
+  again offers **Update** next to **Keep both** and **Replace**. It takes what the
+  spec changed and keeps your auth, scripts, tests, values and folders. The review
+  names each edit that it keeps against the spec, a request whose operation is gone
+  stays and is marked **Not in spec**, and the update can be undone.
 - **OAuth 2.0 sign-in with an authorization code on desktop.** **Get access token**
   opens your browser and receives the redirect on this computer. Leave **Redirect
   URI** empty for a free port, or enter the `http://127.0.0.1` address you registered.

@@ -17,9 +17,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { HelpTip } from '@/components/ui/spatial';
 import {
-  ImportPendingReview,
   type NameClashChoice,
-} from '@/features/collections/components/ImportPendingReview';
+  updateTarget,
+} from '@/features/collections/components/ImportClashChoice';
+import { ImportPendingReview } from '@/features/collections/components/ImportPendingReview';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
 import {
   buildHarImportCollections,
@@ -43,6 +44,7 @@ import {
   parseImportPastedContent,
 } from '@/features/collections/lib/importers/safeText';
 import { uniqueName } from '@/features/collections/lib/names';
+import { applyOpenApiUpdate } from '@/features/collections/lib/openapiUpdate/applyOpenApiUpdate';
 import { openShareLink } from '@/features/share/lib/shareClient';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
 import { hasCapability } from '@/lib/shared/capabilityHere';
@@ -91,6 +93,9 @@ interface ImportDialogProps {
   /** An encrypted share link (ADR 0047), fetched only after confirmation; deep links public-only. */
   shareSource?: ShareImportRequest;
 }
+const toggled = (set: ReadonlySet<string>, id: string): Set<string> =>
+  new Set(set.has(id) ? [...set].filter((other) => other !== id) : [...set, id]);
+
 export default function ImportDialog({
   open,
   onOpenChange,
@@ -102,7 +107,7 @@ export default function ImportDialog({
   const existingCollectionNames = useCollectionStore(
     useShallow((s) => s.collections.map((collection) => collection.name))
   );
-  const [clashChoice, setClashChoice] = useState<NameClashChoice>('keep-both'); // keep-both | replace
+  const [clashChoice, setClashChoice] = useState<NameClashChoice>('keep-both');
   const [importedCollectionName, setImportedCollectionName] = useState<string | null>(null);
   const addEnvironment = useEnvironmentStore((s) => s.addEnvironment);
   const [importStatus, setImportStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -276,6 +281,13 @@ export default function ImportDialog({
       }
       return;
     }
+    const updated = updateTarget(clashChoice);
+    if (updated !== undefined) {
+      applyOpenApiUpdate(updated, outcome.collection);
+      clearReview();
+      onOpenChange(false); // The review said what it does; the toast has Undo.
+      return;
+    }
     const converted = await withStoredSecrets(outcome.collection);
     const clash = useCollectionStore
       .getState()
@@ -351,23 +363,9 @@ export default function ImportDialog({
     }
   };
 
-  const toggleHarEntry = (entryId: string) => {
-    setSelectedHarEntries((current) => {
-      const next = new Set(current);
-      if (next.has(entryId)) next.delete(entryId);
-      else next.add(entryId);
-      return next;
-    });
-  };
-
-  const toggleHarEnvironment = (candidateId: string) => {
-    setSelectedHarEnvironments((current) => {
-      const next = new Set(current);
-      if (next.has(candidateId)) next.delete(candidateId);
-      else next.add(candidateId);
-      return next;
-    });
-  };
+  const toggleHarEntry = (id: string) => setSelectedHarEntries((current) => toggled(current, id));
+  const toggleHarEnvironment = (id: string) =>
+    setSelectedHarEnvironments((current) => toggled(current, id));
 
   const showImportError = (error: unknown) => {
     setImportStatus('error');

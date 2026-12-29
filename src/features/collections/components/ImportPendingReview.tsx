@@ -5,10 +5,10 @@ import type {
   ImportResult,
   ImportWarning,
 } from '@/features/collections/lib/importers';
-import { useCollectionNameIsBucketSynced } from '@/features/sync/useCollectionNameIsBucketSynced';
+import { occurrenceKeys } from '@/lib/shared/occurrenceKeys';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { countFolders, countRequests } from '../lib/countRequests';
-import { uniqueName } from '../lib/names';
+import { ImportClashChoice, type NameClashChoice, updateTarget } from './ImportClashChoice';
 
 const REVIEW_WARNING_PREVIEW = 5;
 
@@ -20,8 +20,6 @@ function describeImportSize(items: Parameters<typeof countRequests>[0]): string 
   const folders = countFolders(items);
   return folders > 0 ? `${requests} in ${plural(folders, 'folder')}` : requests;
 }
-
-export type NameClashChoice = 'keep-both' | 'replace';
 
 interface ImportPendingReviewProps {
   outcome:
@@ -44,8 +42,8 @@ interface ImportPendingReviewProps {
 
 /**
  * The "Review before importing" card: what will be imported (whole-tree
- * counts), the warnings it carries, and — on a name clash — whether to keep
- * both (auto-suffixed) or replace the existing collection.
+ * counts), the warnings it carries and, when it is here already, what to do
+ * with the existing collection.
  */
 export function ImportPendingReview({
   outcome,
@@ -58,10 +56,9 @@ export function ImportPendingReview({
   onConfirm,
   onCancel,
 }: ImportPendingReviewProps) {
-  // Replacing a bucket-synced collection unbinds it (deleteCollectionWithCleanup): say so.
-  const clashIsBucketSynced = useCollectionNameIsBucketSynced(
-    'collection' in outcome ? outcome.collection.name : undefined
-  );
+  const isUpdate = updateTarget(clashChoice) !== undefined;
+  // An update closes the dialog, so nothing is listed after it.
+  const shownWarnings = isUpdate ? warnings : warnings.slice(0, REVIEW_WARNING_PREVIEW);
   return (
     <section className="rounded-sp-btn bg-sp-active p-4" aria-label="Import preview">
       <div className="sp-label">Review before importing</div>
@@ -88,37 +85,12 @@ export function ImportPendingReview({
             <strong>{outcome.collection.name}</strong>,{' '}
             {describeImportSize(outcome.collection.items)}
           </p>
-          {existingNames.includes(outcome.collection.name) && (
-            <fieldset className="mt-2 text-sp-12">
-              <legend className="mb-1 text-warning">
-                A collection named "{outcome.collection.name}" already exists
-              </legend>
-              <label className="flex items-center gap-2 text-sp-text">
-                <input
-                  type="radio"
-                  name="import-name-clash"
-                  checked={clashChoice === 'keep-both'}
-                  onChange={() => onClashChoiceChange('keep-both')}
-                />
-                Keep both (import as "{uniqueName(outcome.collection.name, [...existingNames])}")
-              </label>
-              <label className="mt-1 flex items-center gap-2 text-sp-text">
-                <input
-                  type="radio"
-                  name="import-name-clash"
-                  checked={clashChoice === 'replace'}
-                  onChange={() => onClashChoiceChange('replace')}
-                />
-                Replace the existing collection (its linked workflows are removed)
-              </label>
-              {clashIsBucketSynced && (
-                <p className="mt-1 text-sp-muted">
-                  The existing collection is synced to a bucket: replacing it disconnects it and
-                  removes its stored bucket credentials on this device. The bucket is not changed.
-                </p>
-              )}
-            </fieldset>
-          )}
+          <ImportClashChoice
+            imported={outcome.collection}
+            existingNames={existingNames}
+            choice={clashChoice}
+            onChange={onClashChoiceChange}
+          />
           <p className="mt-1 text-sp-12 text-sp-muted">
             Importing does not run any scripts or send any requests.
           </p>
@@ -130,22 +102,20 @@ export function ImportPendingReview({
             {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
           </p>
           <ul className="mt-1 max-h-32 overflow-y-auto space-y-0.5 pr-1">
-            {withStableKeys(warnings.slice(0, REVIEW_WARNING_PREVIEW).map(describeWarning)).map(
-              ({ key, text }) => (
-                <li key={key} className="flex gap-2">
-                  <span>{text}</span>
-                </li>
-              )
-            )}
-            {warnings.length > REVIEW_WARNING_PREVIEW && (
-              <li>And {warnings.length - REVIEW_WARNING_PREVIEW} more, listed after import</li>
+            {occurrenceKeys(shownWarnings.map(describeWarning), String).map(([key, text]) => (
+              <li key={key} className="flex gap-2">
+                <span>{text}</span>
+              </li>
+            ))}
+            {warnings.length > shownWarnings.length && (
+              <li>And {warnings.length - shownWarnings.length} more, listed after import</li>
             )}
           </ul>
         </div>
       )}
       <div className="mt-3 flex gap-2">
         <Button size="sm" onClick={onConfirm} disabled={confirming}>
-          Confirm import
+          {isUpdate ? 'Update collection' : 'Confirm import'}
         </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
@@ -178,14 +148,4 @@ function GlobalsSummary({
       )}
     </>
   );
-}
-
-/** Keys from the text itself; repeats get an occurrence suffix so keys stay unique. */
-function withStableKeys(texts: readonly string[]): Array<{ key: string; text: string }> {
-  const seen = new Map<string, number>();
-  return texts.map((text) => {
-    const n = (seen.get(text) ?? 0) + 1;
-    seen.set(text, n);
-    return { key: n === 1 ? text : `${text}#${n}`, text };
-  });
 }

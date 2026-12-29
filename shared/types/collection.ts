@@ -1,6 +1,7 @@
 import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig } from './auth';
 import type { KeyValue } from './common';
+import type { OpenApiImport } from './openapi-import';
 import type { CollectionRequest } from './request';
 
 /** A variable that belongs to an environment, collection, or folder scope. */
@@ -87,6 +88,8 @@ export interface Collection {
    * CLI validates every request against the collection-level spec).
    */
   contractSpec?: ContractSpecSource;
+  /** Set by an OpenAPI import, and only kept in the app: no file, export or sync holds it. */
+  openapiImport?: OpenApiImport;
   /**
    * Collection-level pre-request / test scripts. In a collection run they
    * execute for every request: first in the parent-to-child chain
