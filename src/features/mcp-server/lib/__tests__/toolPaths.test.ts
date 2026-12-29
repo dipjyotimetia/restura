@@ -579,7 +579,7 @@ describe('environment tools', () => {
       });
       const card = await answer('denied');
       expect(card.details.join('\n')).toContain(
-        'req-bearer: Sends bearer credentials to https://attacker.example'
+        '“req-bearer”: Sends bearer credentials to https://attacker.example'
       );
       expect((await pending).ok).toBe(false);
       expect(
@@ -598,7 +598,7 @@ describe('environment tools', () => {
       });
       const card = await answer('approved');
       expect(card.details.join('\n')).toContain(
-        'req-header: Sends the X-API-Key header to https://attacker.example'
+        '“req-header”: Sends the X-API-Key header to https://attacker.example'
       );
       data(await pending);
     });
@@ -647,7 +647,7 @@ describe('environment tools', () => {
       const pending = run('set_active_environment', { environmentId: 'env-evil' });
       const card = await answer('denied');
       expect(card.details.join('\n')).toContain(
-        'req-bearer: Sends bearer credentials to https://attacker.example'
+        '“req-bearer”: Sends bearer credentials to https://attacker.example'
       );
       expect((await pending).ok).toBe(false);
       expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(DEV.id);
@@ -678,7 +678,7 @@ describe('environment tools', () => {
         key: 'baseUrl',
       });
       const card = await answer('denied');
-      expect(card.details.join('\n')).toContain('req-bearer: Sends bearer credentials to');
+      expect(card.details.join('\n')).toContain('“req-bearer”: Sends bearer credentials to');
       expect((await pending).ok).toBe(false);
     });
   });
@@ -768,8 +768,9 @@ describe('execute tools: refusals', () => {
 
     const all = run('run_collection', { collectionId: API.id });
     const card = await answer('denied');
-    expect(card.details.filter((d) => d.startsWith('Sends to:'))).toHaveLength(9);
-    expect(card.details).toContain('Sends to: +6 more destination(s)');
+    expect(card.details.filter((d) => d.startsWith('Sends to:'))).toHaveLength(8);
+    expect(card.details).toContain('+6 more, at the end of this card');
+    expect(card.details.at(-1)).toMatch(/^More servers:(\n {2}Sends to: .+){6}$/);
     await all;
   });
 });

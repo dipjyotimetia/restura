@@ -554,7 +554,7 @@ describe('environments and secrets', () => {
       expect(useMcpServerRuntimeStore.getState().secretPrompts).toHaveLength(1)
     );
     const prompt = useMcpServerRuntimeStore.getState().secretPrompts[0]!;
-    expect(prompt).toMatchObject({ key: 'paymentsToken', environmentName: 'staging' });
+    expect(prompt).toMatchObject({ key: '“paymentsToken”', environmentName: '“staging”' });
     settleSecretPrompt(prompt.callId, 'tok_live_ABC');
 
     const r = await pending;
@@ -697,7 +697,7 @@ describe('execute tools', () => {
     const card = await answerApproval('approved');
     expect(card.tier).toBe('execute');
     expect(card.details).toEqual([
-      'GET https://user:pw@api.example.com/orders',
+      'GET https://(credentials hidden)@api.example.com/orders',
       'Auth: bearer',
       'Collection “Orders”',
       'Environment “staging”',

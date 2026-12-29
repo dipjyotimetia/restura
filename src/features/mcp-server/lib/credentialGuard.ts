@@ -8,7 +8,9 @@
 
 import { isConfiguredAuth, isNoAuth, storedAuth } from '@shared/auth/inheritance';
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
+import { isMcpOAuthFlow } from '@shared/protocol/mcp-auth';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
+import { renewableLogin } from '@/features/auth/lib/loginSessions';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import type {
   AuthConfig,
@@ -18,6 +20,7 @@ import type {
   KeyValue,
   ScopedVariable,
 } from '@/types';
+import { type CardText, cardOrigin, line } from './cardText';
 import { ancestorFolders, locateItem } from './tree';
 
 /**
@@ -71,9 +74,30 @@ export function subtreeInheritsAuth(item: CollectionItem): boolean {
   return item.type === 'request' || (item.items ?? []).some(subtreeInheritsAuth);
 }
 
+/** The host of `origin`, as a card names it. */
+const hostOf = (origin: string): CardText => (origin ? cardOrigin(origin) : line`(no host)`);
+
 /** Card line naming the credentials a send would carry. */
-export function credentialLine(auth: AuthConfig, origin: string): string {
-  return `Sends ${auth.type} credentials to ${origin || '(no host)'}`;
+export function credentialLine(auth: AuthConfig, origin: string): CardText {
+  return line`Sends ${auth.type} credentials to ${hostOf(origin)}`;
+}
+
+/**
+ * The login servers a send with this (effective) auth can contact before the
+ * request itself: the token URL it renews an expired login at (`renews`), and
+ * the issuer of an MCP sign-in, which is empty when the MCP server names it.
+ */
+export function loginServers(
+  auth: AuthConfig,
+  requestType: string
+): Array<{ url: string; renews: boolean }> {
+  const login = renewableLogin(auth);
+  return [
+    ...(login ? [{ url: login.tokenUrl, renews: true }] : []),
+    ...(requestType === 'mcp' && isMcpOAuthFlow(auth)
+      ? [{ url: auth.oauth2?.issuer ?? '', renews: false }]
+      : []),
+  ];
 }
 
 /** Whether any auth is set anywhere in a collection (collection, folders, requests). */
@@ -90,7 +114,7 @@ export function collectionHasAuth(collection: Collection): boolean {
 
 const credentialHeaderNames = new Set(CREDENTIAL_HEADER_NAMES);
 
-/** A saved request whose send carries credentials: effective auth or a credential header. */
+/** Somewhere the send of a saved request carries credentials to: its URL, or a login server. */
 export interface CredentialedRequest {
   collectionId: string;
   name: string;
@@ -122,18 +146,18 @@ function credentialHeader(request: unknown): string | undefined {
 export function redirectedCredentialLines(
   before: { auth: AuthConfig | undefined; url: string | undefined },
   after: { auth: AuthConfig | undefined; url: string | undefined; request: unknown }
-): string[] {
+): CardText[] {
   const origin = urlOriginKey(after.url);
   const moves = urlOriginKey(before.url) !== origin;
   const header = moves ? credentialHeader(after.request) : undefined;
   const changesAuth = JSON.stringify(before.auth) !== JSON.stringify(after.auth);
   return [
     ...(after.auth && (moves || changesAuth) ? [credentialLine(after.auth, origin)] : []),
-    ...(header ? [`Sends the ${header} header to ${origin || '(no host)'}`] : []),
+    ...(header ? [line`Sends the ${header} header to ${hostOf(origin)}`] : []),
   ];
 }
 
-/** Every request in `collections` whose next send would carry credentials. */
+/** Every place the next send of a request in `collections` would carry credentials to. */
 export function credentialedRequests(collections: readonly Collection[]): CredentialedRequest[] {
   const found: CredentialedRequest[] = [];
   for (const collection of collections) {
@@ -151,19 +175,27 @@ export function credentialedRequests(collections: readonly Collection[]): Creden
           );
           continue;
         }
-        const request = item.request as { url?: unknown } | undefined;
+        const request = item.request as { type?: string; url?: unknown } | undefined;
         if (typeof request?.url !== 'string') continue;
         const auth = effectiveAuth(item, inherited);
         const header = auth ? undefined : credentialHeader(request);
         if (!auth && !header) continue;
-        found.push({
-          collectionId: collection.id,
-          name: item.name,
-          url: request.url,
-          carries: auth ? `${auth.type} credentials` : `the ${header} header`,
-          collectionVariables: collection.variables ?? [],
-          folderVariables,
-        });
+        const add = (url: string, carries: string) =>
+          found.push({
+            collectionId: collection.id,
+            name: item.name,
+            url,
+            carries,
+            collectionVariables: collection.variables ?? [],
+            folderVariables,
+          });
+        add(request.url, auth ? `${auth.type} credentials` : `the ${header} header`);
+        if (auth?.type !== 'oauth2') continue;
+        // The token URL also where only the user can renew the login: the client secret goes there.
+        const logins = loginServers(auth, request.type ?? '').map(({ url }) => url);
+        for (const url of new Set([...logins, auth.oauth2?.tokenUrl])) {
+          if (url) add(url, 'its OAuth 2.0 login');
+        }
       }
     };
     walk(collection.items, effectiveAuth(collection, undefined), []);
@@ -246,19 +278,22 @@ export function movedCredentialLines(
   before: EnvironmentState,
   after: EnvironmentState,
   globals?: Record<string, string>
-): string[] {
+): CardText[] {
   const beforeChain = activeChain(before);
   const afterChain = activeChain(after);
-  const lines: string[] = [];
+  const lines: CardText[] = [];
   for (const request of credentialedRequests(collections)) {
     if (!request.url.includes('{{')) continue;
     const resolved = (chain: Environment[]) =>
       urlOriginKey(resolveUrl(request.url, urlEntries(chain, request, globals)));
     const origin = resolved(afterChain);
     if (resolved(beforeChain) === origin) continue;
-    lines.push(`${request.name}: Sends ${request.carries} to ${origin || '(no host)'}`);
+    lines.push(line`“${request.name}”: Sends ${request.carries} to ${hostOf(origin)}`);
   }
   return lines.length > MAX_MOVED_LINES
-    ? [...lines.slice(0, MAX_MOVED_LINES), `…and ${lines.length - MAX_MOVED_LINES} more request(s)`]
+    ? [
+        ...lines.slice(0, MAX_MOVED_LINES),
+        line`…and ${lines.length - MAX_MOVED_LINES} more credential(s)`,
+      ]
     : lines;
 }

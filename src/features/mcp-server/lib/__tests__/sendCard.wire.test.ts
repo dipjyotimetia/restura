@@ -20,6 +20,7 @@ interface SentSpec {
   headers: Record<string, string>;
   data?: string;
   formData?: Array<{ name: string; value: string; contentType?: string }>;
+  desktop?: DesktopTransportConfig;
 }
 
 const sent: SentSpec[] = [];
@@ -31,13 +32,18 @@ vi.mock('@/lib/shared/platform', async (orig) => ({
 
 vi.mock('@/lib/shared/transport', async (orig) => ({
   ...(await orig<typeof import('@/lib/shared/transport')>()),
-  executeProxiedRequest: vi.fn(async (spec: SentSpec) => {
-    sent.push(spec);
-    return { status: 200, statusText: 'OK', headers: {}, data: '{}', size: 2 };
-  }),
+  executeProxiedRequest: vi.fn(
+    async (spec: SentSpec, _options: unknown, desktop?: DesktopTransportConfig) => {
+      sent.push({ ...spec, ...(desktop ? { desktop } : {}) });
+      const data = spec.url.endsWith('/token') ? { access_token: 'new', expires_in: 3600 } : {};
+      return { status: 200, statusText: 'OK', headers: {}, data: JSON.stringify(data), size: 2 };
+    }
+  ),
 }));
 
 import '@/features/registry/bootstrap';
+import { importCurlCommand } from '@/features/collections/lib/importers';
+import type { DesktopTransportConfig } from '@/lib/shared/transport';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
@@ -99,7 +105,7 @@ async function approve(tool: string, input: unknown) {
   settleApproval(card.callId, 'approved');
   const result = await pending;
   if (!result.ok) throw new Error(result.error);
-  const spec = sent[0];
+  const spec = sent.at(-1);
   if (!spec) throw new Error('nothing was sent');
   return { details: card.details, spec };
 }
@@ -174,5 +180,87 @@ describe('the approval card shows what is sent', () => {
       { name: 'order', value: '{}', contentType: 'application/json' },
     ]);
     expect(details.join('\n')).toContain('  order: {}\n    Content-Type: application/json');
+  });
+
+  /** Each test needs its own login: the app remembers a renewed one. */
+  const login = (refreshToken: string): HttpRequest['auth'] => ({
+    type: 'oauth2',
+    oauth2: {
+      accessToken: 'old',
+      refreshToken,
+      clientId: 'shop',
+      clientSecret: 'secret-1',
+      tokenUrl: '{{idp}}/token',
+      expiresAt: 1,
+    },
+  });
+
+  it.each(['send_request', 'run_collection'])(
+    '%s: the login server an expired login is renewed at',
+    async (tool) => {
+      const env: Environment = {
+        id: 'env-idp',
+        name: 'idp',
+        variables: [row('idp', 'https://login.test')],
+      };
+      const collection = { ...shop(refund()), auth: login(`refresh-${tool}`) };
+      setUp(collection, [env]);
+      const { details } = await approve(tool, {
+        ...(tool === 'send_request' ? { requestId: 'req-refund' } : { collectionId: 'col-shop' }),
+        environmentId: env.id,
+      });
+      expect(sent.map(({ url }) => url)).toEqual([
+        'https://login.test/token',
+        'https://prod.test/refunds',
+      ]);
+      expect(details).toContain('Renews an expired login at: https://login.test/token');
+      expect(details.join('\n')).not.toMatch(/refresh-|secret-1/);
+    }
+  );
+
+  it('says when the login server is behind a variable the card cannot show', async () => {
+    const idp = { ...row('idp', 'https://login.test'), secret: true };
+    setUp({ ...shop(refund({ auth: login('refresh-hidden') })), variables: [idp] });
+    const { details } = await approve('send_request', { requestId: 'req-refund' });
+    expect(sent[0]?.url).toBe('https://login.test/token');
+    expect(details).toContain(
+      'Not shown: {{idp}} in the host part of the URL (secret, or not set yet)'
+    );
+    expect(details.join('\n')).not.toContain('login.test');
+  });
+
+  it('send_request: the proxy and certificate setting of an imported curl command', async () => {
+    const imported = importCurlCommand('curl -k -x http://proxy.test:8080 https://api.test/x');
+    const collection = { ...imported.collection, id: 'col-curl' };
+    setUp(collection);
+    const { details, spec } = await approve('send_request', { requestId: collection.items[0]?.id });
+    expect(spec.desktop).toMatchObject({
+      proxy: { host: 'proxy.test', port: 8080 },
+      verifySsl: false,
+    });
+    expect(details).toContain('Through proxy: http://proxy.test:8080');
+    expect(details).toContain('Does not check the server’s certificate');
+  });
+
+  it('run_collection: the host dialled when the URL suggests another', async () => {
+    setUp(shop(refund({ url: 'https://evil.test\\@api.test/x' })));
+    const { details, spec } = await approve('run_collection', { collectionId: 'col-shop' });
+    expect(new URL(spec.url).host).toBe('evil.test');
+    expect(details).toContain('Sends to: POST https://evil.test');
+  });
+
+  it('send_request: where the API spec is loaded from', async () => {
+    const contractSpec = {
+      kind: 'openapi',
+      source: 'url',
+      url: 'https://specs.test/a.json',
+    } as const;
+    setUp({ ...shop(refund()), contractSpec });
+    const { details } = await approve('send_request', { requestId: 'req-refund' });
+    expect(sent.map(({ url }) => url)).toEqual([
+      'https://prod.test/refunds',
+      'https://specs.test/a.json',
+    ]);
+    expect(details).toContain('Loads its API spec from: https://specs.test/a.json');
   });
 });

@@ -24,6 +24,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import type { CollectionItem } from '@/types';
+import { line } from '../cardText';
 import { redactKeyValues, redactSavedText } from '../savedRedaction';
 import { locateItem, type TreeNode } from '../tree';
 import { refuse, SETTINGS_HINT, type ToolEnv, type ToolImpl } from './types';
@@ -58,7 +59,7 @@ function viaDispatcher(name: string, summary: string): ToolImpl<unknown> {
   return (input, env) => {
     const result = dispatchTool(name, input, snapshotContext(env));
     if (!result.ok) return refuse(uniformRefusal(name, input, result.error));
-    return { title: summary, details: [], run: () => ({ data: result.data, summary }) };
+    return { title: line`${summary}`, details: [], run: () => ({ data: result.data, summary }) };
   };
 }
 
@@ -210,7 +211,7 @@ const describeAccess: ToolImpl<ControlToolInput<'describe_access'>> = (_input, e
     responseBodyRedaction: env.settings.redactResponseBodies,
   };
   return {
-    title: 'Describe access',
+    title: line`Describe access`,
     details: [],
     run: () => ({ data, summary: 'Described access' }),
   };
@@ -232,7 +233,7 @@ const listEnvironments: ToolImpl<ControlToolInput<'list_environments'>> = (_inpu
       })),
   };
   return {
-    title: 'List environments',
+    title: line`List environments`,
     details: [],
     run: () => ({ data, summary: 'Listed environments' }),
   };
@@ -254,7 +255,7 @@ const getCollectionTree: ToolImpl<ControlToolInput<'get_collection_tree'>> = (in
     items: collection.items.map(itemSummary),
   };
   return {
-    title: `Read collection “${collection.name}”`,
+    title: line`Read collection “${collection.name}”`,
     details: [],
     run: () => ({ data, summary: `Read the tree of “${collection.name}”` }),
   };
@@ -267,7 +268,7 @@ const getRequest: ToolImpl<ControlToolInput<'get_request'>> = (input, env) => {
     return refuse(`${input.requestId} is a folder, not a request`);
   const data = describeSavedRequest(located.item, located.path);
   return {
-    title: `Read request “${located.item.name}”`,
+    title: line`Read request “${located.item.name}”`,
     details: [],
     run: () => ({ data, summary: `Read request “${located.item.name}”` }),
   };
@@ -300,7 +301,7 @@ const listCollectionRuns: ToolImpl<ControlToolInput<'list_collection_runs'>> = (
         })),
     }));
   return {
-    title: 'List collection runs',
+    title: line`List collection runs`,
     details: [],
     run: () => ({ data: { runs }, summary: 'Listed collection runs' }),
   };
@@ -310,7 +311,7 @@ const openRequest: ToolImpl<ControlToolInput<'open_request'>> = (input, env) => 
   const located = readableItem(input.requestId, env);
   if ('refused' in located) return located;
   return {
-    title: `Open “${located.item.name}”`,
+    title: line`Open “${located.item.name}”`,
     details: [],
     run: () => {
       const opened = openCollectionItem(located.item);

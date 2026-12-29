@@ -125,8 +125,9 @@ function formatZodIssues(error: { issues: Array<{ path: PropertyKey[]; message: 
     .join('; ');
 }
 
+/** Everything the card shows, plus the state it stands for. */
 function fingerprintOf(call: PreparedCall): string {
-  return call.fingerprint ?? JSON.stringify([call.title, call.details]);
+  return JSON.stringify([call.title, call.details, call.fingerprint]);
 }
 
 /** Error text for the agent, kept well under main's result-schema cap. */
@@ -213,16 +214,16 @@ async function runRegistered(
       const value = await enqueueSecretPrompt(
         {
           callId: event.callId,
-          environmentName: prepared.secretPrompt.environmentName,
-          key: prepared.secretPrompt.key,
-          reason: prepared.secretPrompt.reason,
+          environmentName: prepared.secretPrompt.environmentName.text,
+          key: prepared.secretPrompt.key.text,
+          reason: prepared.secretPrompt.reason.text,
           createdAt: Date.now(),
           ...(client ? { client } : {}),
         },
         timeoutMs
       );
       if (value === null) {
-        log(event, def.tier, 'denied', prepared.title, { detail: 'No value entered' });
+        log(event, def.tier, 'denied', prepared.title.text, { detail: 'No value entered' });
         return {
           ok: false,
           error: 'The user did not enter a value. Do not ask them to paste it in the chat.',
@@ -235,8 +236,8 @@ async function runRegistered(
           callId: event.callId,
           tool: event.tool,
           tier: def.tier,
-          title: prepared.title,
-          details: prepared.details,
+          title: prepared.title.text,
+          details: prepared.details.map(({ text }) => text),
           createdAt: Date.now(),
           ...(client ? { client } : {}),
         },
@@ -247,7 +248,7 @@ async function runRegistered(
           event,
           def.tier,
           'denied',
-          prepared.title,
+          prepared.title.text,
           decision === 'denied' ? {} : { detail: decision === 'timeout' ? 'timed out' : decision }
         );
         return { ok: false, error: DENIED[decision] };
@@ -259,14 +260,14 @@ async function runRegistered(
     if (!fresh.enabled) return { ok: false, error: 'The Restura MCP server is turned off.' };
     const current = await invokeParsed(impl, parsed.data, envFor(fresh));
     if (isRefusal(current)) {
-      log(event, def.tier, 'refused', prepared.title, { detail: current.refused });
+      log(event, def.tier, 'refused', prepared.title.text, { detail: current.refused });
       return { ok: false, error: current.refused };
     }
     if (fingerprintOf(current) !== fingerprintOf(prepared)) {
       // The target changed while the card was open (possibly by another
       // agent call): never run something other than what was approved.
       const detail = 'Changed while waiting for approval';
-      log(event, def.tier, 'refused', prepared.title, { detail });
+      log(event, def.tier, 'refused', prepared.title.text, { detail });
       return {
         ok: false,
         error:
