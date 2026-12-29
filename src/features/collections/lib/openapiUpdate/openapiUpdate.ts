@@ -92,13 +92,20 @@ const isContentType = ({ key }: { key: string }) => key.toLowerCase() === 'conte
 const isSameScheme = (a: AuthConfig, b: AuthConfig) =>
   a.type === b.type && a.apiKey?.key === b.apiKey?.key && a.apiKey?.in === b.apiKey?.in;
 
+interface Updated {
+  name: string;
+  request: HttpRequest;
+  /** The spec wants no auth, which the update writes as "No Auth". */
+  isPublic?: boolean;
+}
+
 /** The request after the update, with the edits it keeps against the spec in `keep`. */
 function mergeRequest(
   { item, above }: Placed,
   base: ImportedOperation['request'],
   theirs: HttpRequest,
   keep: Keep
-): { name: string; request: HttpRequest } {
+): Updated {
   const mine = item.request;
   let bodyStays = false;
   const body = mergeBody(base.body, mine.body, theirs.body, (field, spec) => {
@@ -115,15 +122,15 @@ function mergeRequest(
     : theirs.headers;
   const name = mergeText(base.name, item.name, theirs.name, 'name', keep);
   // Its auth comes from the folder or the collection. A blank one would end that.
-  const inherits = above !== undefined && !isConfiguredAuth(mine.auth);
+  const inherits =
+    above !== undefined && !isConfiguredAuth(mine.auth) && !isNoAuth({ auth: mine.auth });
   const next = inherits && isConfiguredAuth(theirs.auth) ? undefined : theirs.auth;
   if (!next && !sameContent(base.auth, theirs.auth)) keep('auth', theirs.auth.type);
-  // The reverse: without its own blank auth it would start to send the one above.
+  // The reverse: a request without auth of its own would start to send the one above.
   const isPublicNow =
-    above !== undefined && isConfiguredAuth(mine.auth) && !isConfiguredAuth(theirs.auth);
-  if (isPublicNow && !sameContent(base.auth, theirs.auth) && !sameContent(base.auth, mine.auth)) {
-    keep('auth', theirs.auth.type);
-  }
+    !isConfiguredAuth(theirs.auth) &&
+    (isNoAuth({ auth: base.auth }) || (above !== undefined && isConfiguredAuth(base.auth)));
+  const theirAuth = isPublicNow ? { ...NO_AUTH } : next;
   const request: HttpRequest = {
     ...mine,
     ...(name !== item.name && { name }),
@@ -145,9 +152,9 @@ function mergeRequest(
       keep,
     }),
     body,
-    auth: next && !isPublicNow ? mergeAuth(base.auth, mine.auth, next, keep) : mine.auth,
+    auth: theirAuth ? mergeAuth(base.auth, mine.auth, theirAuth, keep) : mine.auth,
   };
-  return { name, request };
+  return { name, request, isPublic: isPublicNow };
 }
 
 /**
@@ -297,6 +304,7 @@ function nextImport(
   spec: OpenApiImport,
   base: OpenApiImport | undefined,
   itemIds: ReadonlyMap<ImportedOperation, string>,
+  publicOperations: ReadonlySet<ImportedOperation>,
   gone: ImportedOperation[]
 ): OpenApiImport {
   // A stand-in server is not news: the earlier import knew the real one.
@@ -310,6 +318,10 @@ function nextImport(
       ...spec.operations.map((operation) => ({
         ...operation,
         itemId: itemIds.get(operation) ?? operation.itemId,
+        // As the update wrote it, so that the next one does not take it for an edit.
+        ...(publicOperations.has(operation) && {
+          request: { ...operation.request, auth: { ...NO_AUTH } },
+        }),
       })),
       ...gone,
     ],
@@ -381,7 +393,7 @@ function updateRequest(
   operation: ImportedOperation,
   theirs: HttpRequest,
   notes: Notes
-): { name: string; request: HttpRequest } {
+): Updated {
   const { item } = placed;
   if (!previous) {
     const { request, added, bodyFields } = addMissingRows(item.request, theirs);
@@ -438,6 +450,7 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
   const isKnownServer = (url: string) => servers.has(serverOf(url) ?? '');
   const folders = new Folders(theirs, placedBy, isKnownServer);
 
+  const publicOperations = new Set<ImportedOperation>();
   let collection = mine;
   let changed = 0;
   let added = 0;
@@ -457,17 +470,20 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
       const server = serverOf(source.item.request.url);
       if (server && !isKnownServer(source.item.request.url)) {
         note(elsewhere, server, source.item.name);
+        const written = placeRequests(collection).get(source.item.id);
+        if (written && isNoAuth(written.item)) publicOperations.add(operation);
       }
       continue;
     }
     const { item } = placed;
-    const { name, request } = updateRequest(
+    const { name, request, isPublic } = updateRequest(
       placed,
       previous,
       operation,
       source.item.request,
       notes
     );
+    if (isPublic) publicOperations.add(operation);
     const server = serverOf(request.url);
     if (server && server !== serverOf(item.request.url)) {
       note(redirected, server, name);
@@ -511,6 +527,7 @@ export function updateFromOpenApi(mine: Collection, imported: Collection): OpenA
         spec,
         base,
         itemIds,
+        publicOperations,
         gone.map((operation) => ({
           ...operation,
           itemId: linked.get(operation)?.item.id ?? DELETED,

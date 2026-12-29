@@ -292,6 +292,66 @@ describe('settleFiles', () => {
     expect(JSON.stringify(document)).toContain('"credentials":{"clientId"');
   });
 
+  it('edits an OAuth block that an older Restura wrote, and keeps its other keys', () => {
+    const grant = { grantType: 'password', username: 'u', refreshToken: '{{r}}' };
+    const auth = { type: 'oauth2', clientId: 'x', tokenUrl: 'https://t.test', ...grant };
+    const { document, read, plain } = saveOver(
+      http({ auth: { ...auth, 'x-note': 1 } }, { docs: 'd' }),
+      ({ auth: had }) => ({
+        auth: { type: 'oauth2', oauth2: { accessToken: '', ...had?.oauth2, clientId: 'y' } },
+      })
+    );
+    expect(document).toMatchObject({ info: { tags: ['x'] }, docs: 'd' });
+    expect((document.http as { auth: Doc }).auth).toEqual({
+      type: 'oauth2',
+      flow: 'resource_owner_password_credentials',
+      accessTokenUrl: 'https://t.test',
+      credentials: { clientId: 'y' },
+      resourceOwner: { username: 'u' },
+      refreshToken: '{{r}}',
+      'x-note': 1,
+    });
+    expect(read(document)).toEqual(read(plain));
+  });
+
+  it('leaves the OAuth block of an older Restura alone when the edit is elsewhere', () => {
+    const auth = { type: 'oauth2', clientId: 'x', grantType: 'password' };
+    expect(saveOver(http({ auth }), newUrl).document).toMatchObject({ http: { auth } });
+  });
+
+  it.each([
+    { type: 'oauth2', clientId: 'x', username: 'u', password: 'LITERAL' },
+    {
+      type: 'oauth2',
+      credentials: { clientId: 'x' },
+      resourceOwner: { username: 'u', password: 'p' },
+    },
+  ])('keeps the rest of the file when a password becomes blank: %j', (auth) => {
+    const raw = http({ auth: { ...auth, pkce: { a: 1 } } }, { docs: 'd' });
+    const { document } = saveOver(raw, ({ auth: had }) => ({
+      auth: {
+        type: 'oauth2',
+        oauth2: { accessToken: '', ...had?.oauth2, username: '', password: '' },
+      },
+    }));
+    expect(document).toMatchObject({
+      info: { tags: ['x'] },
+      docs: 'd',
+      http: { auth: { pkce: { a: 1 }, resourceOwner: { username: '', password: '' } } },
+    });
+  });
+
+  it('keeps a flow that Restura has no grant for', () => {
+    const auth = { type: 'oauth2', flow: 'implicit', state: 's', credentials: { clientId: 'x' } };
+    const { document } = saveOver(http({ auth }), () => ({
+      auth: { type: 'oauth2', oauth2: { accessToken: '', clientId: 'y' } },
+    }));
+    expect((document.http as { auth: Doc }).auth).toEqual({
+      ...auth,
+      credentials: { clientId: 'y' },
+    });
+  });
+
   it('lets an edit remove an OAuth setting', () => {
     const auth = { type: 'oauth2', accessToken: 'a', grantType: 'password', refreshToken: '{{r}}' };
     const { document } = saveOver(http({ auth }), () => ({
@@ -311,7 +371,7 @@ describe('settleFiles', () => {
       },
     }));
     expect(document).toMatchObject({
-      http: { auth: { ...auth, credentials: { clientId: 'x' }, clientSecret: '' } },
+      http: { auth: { ...auth, credentials: { clientId: 'x', clientSecret: '' } } },
     });
     expect(JSON.stringify(document)).not.toContain('LITERAL');
   });
