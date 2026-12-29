@@ -17,6 +17,14 @@ export interface ShellRunOptions {
   exclude?: string[];
   /** Path to an env file (CLI --env). */
   envFile?: string;
+  /** `.http` files: the environment in it (CLI --env-name). */
+  envName?: string;
+  /** `.http` files: the lines of the requests to run (CLI --line). */
+  lines?: number[];
+  /** `.http` files: names to read from the machine (CLI --allow-env). */
+  allowEnv?: string[];
+  /** Working directory of the CLI. */
+  cwd?: string;
   allowLocalhost: boolean;
   allowPrivateIPs: boolean;
   signal?: AbortSignal;
@@ -30,13 +38,13 @@ export class ShellRunCancelled extends Error {}
 const execFileAsync = (
   cmd: string,
   args: string[],
-  opts: { signal?: AbortSignal }
+  opts: { signal?: AbortSignal; cwd?: string }
 ): Promise<{ code: number; stderr: string }> =>
   new Promise((resolve, reject) => {
     execFile(
       cmd,
       args,
-      { signal: opts.signal, maxBuffer: 16 * 1024 * 1024 },
+      { signal: opts.signal, cwd: opts.cwd, maxBuffer: 16 * 1024 * 1024 },
       (err, _stdout, stderr) => {
         const stderrStr = stderr.toString();
         if (err) {
@@ -85,12 +93,26 @@ export async function runViaShell(options: ShellRunOptions): Promise<CliRunResul
     for (const inc of options.include ?? []) args.push(`--include=${inc}`);
     for (const exc of options.exclude ?? []) args.push(`--exclude=${exc}`);
     if (options.envFile) args.push('--env', options.envFile);
+    if (options.envName) args.push(`--env-name=${options.envName}`);
+    for (const line of options.lines ?? []) args.push(`--line=${line}`);
+    if (options.allowEnv?.length) args.push(`--allow-env=${options.allowEnv.join(',')}`);
 
     const { command, args: leadingArgs } = options.cliCommand;
     const { code, stderr } = await execFileAsync(command, [...leadingArgs, ...args], {
       signal: options.signal,
+      // Windows looks for a bare name in the working directory first, which the repository fills.
+      cwd: process.platform === 'win32' && !/[\\/]/.test(command) ? undefined : options.cwd,
     });
 
+    // A CLI from before .http files knows neither the format nor the flags.
+    if (
+      options.lines &&
+      /unknown option '--(line|env-name|allow-env)|Unsupported collection file/.test(stderr)
+    ) {
+      throw new ShellRunError(
+        'the installed restura CLI is too old for .http files. Update it with: npm install -g restura-cli@latest'
+      );
+    }
     if (code === 2) {
       throw new ShellRunError(stderr.trim() || 'restura CLI exited with code 2 (internal error)');
     }

@@ -125,9 +125,17 @@ function postmanEntries(values: unknown[]): Array<[string, unknown]> {
   return out;
 }
 
+const ENV_VAR = /\$\{([A-Z_][A-Z0-9_]*)\}/gi;
+
+/** The names that `expandEnvVars` would read. */
+export function envVarNames(values: Iterable<string>): string[] {
+  const names = [...values].flatMap((v) => [...v.matchAll(ENV_VAR)].map((m) => m[1] ?? ''));
+  return [...new Set(names)];
+}
+
 /** Expand `${VAR}` from `process.env`; an unset name expands to '' and is added to `unset`. */
-function expandEnvVars(value: string, unset: Set<string>): string {
-  return value.replace(/\$\{([A-Z_][A-Z0-9_]*)\}/gi, (_match, name: string) => {
+export function expandEnvVars(value: string, unset: Set<string>): string {
+  return value.replace(ENV_VAR, (_match, name: string) => {
     const resolved = process.env[name];
     if (resolved === undefined) unset.add(name);
     return resolved ?? '';

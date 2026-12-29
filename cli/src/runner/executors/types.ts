@@ -133,6 +133,8 @@ export interface ExecuteOptions {
    * expansion (Arazzo steps, whose values come from documents and responses).
    */
   literal?: boolean;
+  /** HTTP: `{{$helpers}}` of the format the request was read from (`.http` files). */
+  helper?: (name: string) => string | undefined;
   /** SSE: called for every kept event as it arrives (Arazzo receive steps). */
   sseOnEvent?: (event: StreamEvent) => void;
   /** SSE: called once the stream answered 2xx, before the first event (Arazzo receive steps). */

@@ -13,13 +13,15 @@ Two reuse boundaries already exist and must not be duplicated:
 
 ## Decision
 
-Ship a focused **VS Code extension** (`extension/vscode`, a separate npm workspace built with esbuild) that does only what the editor does best, organised as three independent "offerings" wired up in `extension.ts`:
+Ship a focused **VS Code extension** (`extension/vscode`, a separate npm workspace built with esbuild) that does only what the editor does best, organised as independent "offerings" wired up in `extension.ts`:
 
 - **Offering 1 — OpenCollection language support** (`offering1_lang/`). Schema validation of request files (`http` / `grpc` / `graphql` / `websocket`) against the OpenCollection element schemas, surfaced as diagnostics located to the offending line. Root `opencollection.{yml,yaml}` files get autocomplete + hover via the bundled JSON Schema (`schemas/opencollection-v1.0.0.json`) through the Red Hat YAML extension; request-file validation works without it.
 
 - **Offering 2 — Test Explorer** (`offering2_test/`). Collections appear in VS Code's native **Testing** view, mirroring the folder structure. Runs **shell out to the `restura` CLI** so local results match CI exactly — no re-implemented assertion engine. CLI path auto-resolves (workspace `node_modules` → `PATH`), overridable via `restura.cliPath`.
 
 - **Offering 3 — Inline Send / Run test** (`offering3_codelens/`). CodeLens actions above each request. **▶ Send** (HTTP/GraphQL) runs through the **shared protocol core** (`executeHttpProxy`) with a **Node extension-host fetcher** (`util/nodeFetcher.ts`) and shows the response in a side panel; auth and variables come from the env file, the collection's default environment and the folders above the request, with the CLI's precedence. **▶ Run test** runs that one request through the CLI.
+
+- **Offering 4 — `.http` files** (`offering4_http/`, added 2026-12-29). Send, Run test, Test Explorer items and Problems for `.http` / `.rest` files, over the shared parser that the CLI uses. See [ADR 0052](./0052-http-files.md).
 
 **Trust posture.** `extensionKind: ["workspace"]`; `untrustedWorkspaces` and `virtualWorkspaces` are **unsupported** — the extension spawns a CLI and makes network requests, so it only operates in trusted, local workspaces.
 

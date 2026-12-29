@@ -21,7 +21,7 @@ The same React renderer ships to three places:
 - **AI assistant** (desktop). Chat with OpenAI, Anthropic, or OpenRouter about the current request and response. Secrets in headers and bodies are redacted before anything leaves the machine. In the URL, userinfo, the fragment, query values, and path segments that look like secrets are masked, but the hostname and the other path segments are still sent. [Web support is planned](/overview/delivery-plan/#plan-ai-web).
 - **Restura as an MCP server** (desktop). Agents such as Claude Code and Codex can build, configure, and send your collections. They only reach the collections and environments you grant, and changes and sends wait for your approval. See [MCP server mode](/guides/mcp-server-mode/).
 - **Import and export.** Postman (v2.x and v3), Insomnia, OpenAPI / Swagger, Hoppscotch, Bruno, HAR, `.http` files, and OpenCollection. See [Import & export](/guides/import-export/).
-- **CLI runner.** `restura-cli` runs OpenCollection and legacy-format collections in CI and reports as JUnit, HTML, or JSON.
+- **CLI runner.** `restura-cli` runs OpenCollection and legacy-format collections, and [`.http` files](/reference/cli/#http-files) as they are, in CI and reports as JUnit, HTML, or JSON.
 
 ## What it doesn't do
 

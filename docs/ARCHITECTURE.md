@@ -73,6 +73,7 @@ shared/protocol/
   ├── header-policy.ts      ── Hop-by-hop deny lists + sanitisers
   ├── body-builder.ts       ── JSON / text / form-urlencoded / form-data / binary
   ├── request-spec.ts       ── sendable rows, stored body → proxy body, header/query credential (renderer + CLI)
+  ├── http-request.ts       ── stored HTTP request → RequestSpec (CLI + VS Code .http files)
   ├── http-proxy.ts         ── executeHttpProxy(spec, fetcher, options)
   ├── grpc-proxy.ts         ── executeGrpcProxy(spec, fetcher, options)
   ├── grpc-status.ts        ── gRPC status code enum + reverse map
@@ -116,6 +117,7 @@ The browser-capture extension's pipeline lives in a sibling module, `shared/capt
 | `shared/protocol/header-policy.ts`  | Hop-by-hop deny lists + header sanitisers                                                                           |
 | `shared/protocol/body-builder.ts`   | JSON / text / form-urlencoded / form-data / binary body construction                                                |
 | `shared/protocol/request-spec.ts`   | Host-independent step before `executeHttpProxy`: which rows are sent, stored body → proxy body, and the bearer / basic / api-key / oauth2 credential. The renderer and the CLI both build their spec from it |
+| `shared/protocol/http-request.ts`   | A stored HTTP request, its variables replaced, as a `RequestSpec`. The CLI and **Send** for `.http` files in VS Code use it; `protocol-auth.ts` next to it maps the stored auth |
 | `shared/protocol/types.ts`          | `RequestSpec`, `Fetcher`, `ExecuteResult` discriminated union                                                       |
 | `shared/protocol/http-proxy.ts`     | `executeHttpProxy(spec, fetcher, options)` — HTTP orchestrator + `MAX_RESPONSE_SIZE` cap                            |
 | `shared/protocol/grpc-proxy.ts`     | `executeGrpcProxy(spec, fetcher, options)` — Connect-protocol orchestrator                                          |
@@ -218,6 +220,8 @@ restura/
 │   ├── protocol/                 # Protocol orchestrators (see Layout above for the full module list)
 │   │   ├── url-validation.ts     # SSRF guards (single source of truth)
 │   │   ├── request-spec.ts       # sendable rows, body mapping, header/query credential (renderer + CLI)
+│   │   ├── http-request.ts       # stored HTTP request → RequestSpec (CLI + VS Code .http files)
+│   │   ├── protocol-auth.ts      # stored auth → the shape the wire signing takes
 │   │   ├── http-proxy.ts         # executeHttpProxy(spec, fetcher, options)
 │   │   ├── grpc-proxy.ts         # executeGrpcProxy + grpc-registry, grpc-status
 │   │   ├── websocket-proxy.ts    # executeWebSocketProxy
@@ -531,7 +535,7 @@ main.ts (entry — startFeatures(createDesktopFeatures(...)); quit disposes only
 
 Restura speaks **OpenCollection v1.0.0** natively (the format Bruno 3.1+ uses). The runtime-neutral implementation lives at [`shared/opencollection/`](../shared/opencollection/) — vendored JSON Schema, generated TS types, Zod runtime validators, YAML serializer, Node fs adapters, and bidirectional bridges to the internal `Collection` model. SSE and MCP requests live under the spec's `extensions` field as `x-restura-sse` / `x-restura-mcp` (round-trip stable), as do Kafka / MQTT connection presets (`x-restura-kafka` / `x-restura-mqtt`, secret-free — credentials stay in the desktop secure store).
 
-A legacy `.http.yaml`/`.grpc.yaml`/`.sse.yaml`/`.mcp.yaml` per-request format also exists at `shared/collections/legacy-file-schema.ts` and is still read by the CLI runner (`cli/src/runner/collectionLoader.ts`); it's marked `@deprecated` and migration to OpenCollection is tracked in the Phase 1/3 roadmap. See [`docs/opencollection.md`](./opencollection.md) for the user-facing format guide.
+A legacy `.http.yaml`/`.grpc.yaml`/`.sse.yaml`/`.mcp.yaml` per-request format also exists at `shared/collections/legacy-file-schema.ts` and is still read by the CLI runner (`cli/src/runner/legacyCollection.ts`); it's marked `@deprecated` and migration to OpenCollection is tracked in the Phase 1/3 roadmap. See [`docs/opencollection.md`](./opencollection.md) for the user-facing format guide.
 
 ---
 
@@ -592,9 +596,10 @@ The `restura-cli` package (`cli/` directory) is the third backend consuming `sha
 
 Components:
 
-- `cli/src/runner/collectionLoader.ts` — walks a directory and parses every `_collection.yaml` + `*.{http,grpc,sse,mcp}.yaml` using `shared/collections/legacy-file-schema.ts`
+- `cli/src/runner/legacyCollection.ts` — walks a directory and parses every `_collection.yaml` + `*.{http,grpc,sse,mcp}.yaml` using `shared/collections/legacy-file-schema.ts`
 - `cli/src/runner/envLoader.ts` — loads env vars from JSON or YAML, with `${VAR}` expansion from `process.env`
 - `cli/src/runner/runner.ts` — orchestrator: per-request, builds `RequestSpec` (resolving `{{KEY}}` through `shared/variables/resolver.ts`, taking the spec pieces from `shared/protocol/request-spec.ts` and the ordering and `setNextRequest` from `shared/collection-run/sequencer.ts`), calls `executeHttpProxy(spec, undiciFetcher, options)`, tallies results
+- `cli/src/runner/httpFile*.ts` — `.http` files: loading, reading from disk, and values from earlier responses, over the parser in `shared/collections/http-file/` ([ADR 0052](adr/0052-http-files.md)). The VS Code extension uses the same parser and disk rules
 - `cli/src/reporters/{json,junit,html,live}.ts` — implementations of the `Reporter` interface
 - `cli/src/commands/run.ts` — Commander wire-up
 

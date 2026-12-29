@@ -43,3 +43,7 @@ describe('buildGraphQLWireRequest', () => {
     expect(wire).toMatchObject({ ok: true, request: { headers: rows } });
   });
 });
+
+it('does not quote the text of invalid variables, which can hold a secret', () => {
+  expect(() => parseGraphQLVariables('{"pin":PrivTokenValue}')).toThrow(/^((?!Priv).)*$/);
+});

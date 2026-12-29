@@ -1,4 +1,7 @@
 import * as vscode from 'vscode';
+import { isHttpFile } from '../../../../shared/collections/http-file';
+import { httpDocumentIssues } from '../offering4_http/httpDocument';
+import { getHttpFilesSetting } from '../util/settings';
 import { validateOcDocument } from './validate';
 
 function isYamlDoc(doc: vscode.TextDocument): boolean {
@@ -7,7 +10,28 @@ function isYamlDoc(doc: vscode.TextDocument): boolean {
   return p.endsWith('.yaml') || p.endsWith('.yml');
 }
 
+/** What Restura won't send, and what it leaves out, in a `.http` file. */
+function httpDiagnostics(doc: vscode.TextDocument): vscode.Diagnostic[] {
+  if (getHttpFilesSetting(doc.uri.fsPath) === 'off') return [];
+  return httpDocumentIssues(doc.uri.fsPath, doc.getText()).map((issue) => {
+    const diagnostic = new vscode.Diagnostic(
+      doc.lineAt(Math.min(issue.line, doc.lineCount) - 1).range,
+      issue.effect === 'blocks' ? `Not sent: ${issue.message}` : issue.message,
+      issue.effect === 'blocks'
+        ? vscode.DiagnosticSeverity.Warning
+        : vscode.DiagnosticSeverity.Information
+    );
+    diagnostic.source = 'restura';
+    diagnostic.code = issue.kind;
+    return diagnostic;
+  });
+}
+
 function refresh(doc: vscode.TextDocument, collection: vscode.DiagnosticCollection): void {
+  if (doc.uri.scheme === 'file' && isHttpFile(doc.uri.fsPath)) {
+    collection.set(doc.uri, httpDiagnostics(doc));
+    return;
+  }
   if (doc.uri.scheme !== 'file' || !isYamlDoc(doc)) return;
 
   const issues = validateOcDocument(doc.uri.fsPath, doc.getText());
@@ -73,6 +97,10 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidSaveTextDocument((doc) => refresh(doc, collection)),
     vscode.workspace.onDidChangeTextDocument((e) => debouncedRefresh(e.document)),
     vscode.workspace.onDidCloseTextDocument(forget),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('restura.httpFiles')) return;
+      for (const doc of vscode.workspace.textDocuments) refresh(doc, collection);
+    }),
     new vscode.Disposable(() => {
       for (const timer of debounceTimers.values()) clearTimeout(timer);
       debounceTimers.clear();

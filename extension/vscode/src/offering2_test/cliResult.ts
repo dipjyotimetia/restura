@@ -23,6 +23,8 @@ export interface CliLoadedRequest {
 }
 
 export interface CliRequestRunResult {
+  /** `.http` files: the line of the request. */
+  line?: number;
   request: CliLoadedRequest;
   status: number;
   passed: boolean;

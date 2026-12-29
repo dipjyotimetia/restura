@@ -139,6 +139,35 @@
       },
       "additionalProperties": true
     },
+    "httpFileReport": {
+      "type": "object",
+      "description": "`.http` and `.rest` inputs only: what the file and the requests of this run say that was not followed.",
+      "required": ["entries"],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["line", "effect", "kind", "message"],
+            "properties": {
+              "line": { "type": "integer", "minimum": 1 },
+              "request": {
+                "type": "string",
+                "description": "Name of the request; absent for what belongs to the whole file."
+              },
+              "effect": {
+                "enum": ["blocks", "note"],
+                "description": "`blocks`: the request was not sent. `note`: it was."
+              },
+              "kind": { "type": "string" },
+              "message": { "type": "string" }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
     "interrupted": {
       "const": true,
       "description": "The run was cancelled (SIGINT / SIGTERM) before every planned request ran."
@@ -150,6 +179,11 @@
       "type": "object",
       "required": ["request", "status", "passed", "durationMs", "bodyBytes"],
       "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "`.http` and `.rest` inputs only: the line of the request in the file."
+        },
         "request": {
           "type": "object",
           "description": "Redacted projection of the request: identity, method, URL and auth with every secret field set to [redacted]. Headers, bodies, scripts and variables are never written.",

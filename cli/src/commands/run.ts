@@ -1,20 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { megabytes, RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
+import { maskText } from '@shared/secrets/mask-values';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
 import { HtmlReporter } from '../reporters/html.js';
 import { JsonReporter } from '../reporters/json.js';
 import { JUnitReporter } from '../reporters/junit.js';
 import { LiveReporter } from '../reporters/live.js';
+import { MaskingReporter } from '../reporters/mask.js';
 import { StatsReporter } from '../reporters/stats.js';
 import { TuiReporter } from '../reporters/tui.js';
 import type { Reporter, RunResult } from '../reporters/types.js';
 import { loadIterationData } from '../runner/dataLoader.js';
 import { loadEnv } from '../runner/envLoader.js';
-import type { SchemaDriftMode } from '../runner/executors/grpc-drift.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
 import { parseRetryOn } from '../runner/retry.js';
+import { loadRunEnvironment } from '../runner/runEnvironment.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
 import {
   isS3CollectionUrl,
@@ -24,9 +26,16 @@ import {
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
 import { resolveRunCollection } from './import.js';
-import { recoverSwallowedCollection } from './runFlags.js';
+import {
+  addHttpFileFlags,
+  type HttpFileFlags,
+  httpFileRunOptions,
+  recoverSwallowedCollection,
+  schemaDriftMode,
+  splitSchemaDriftLevel,
+} from './runFlags.js';
 
-export interface RunOpts {
+export interface RunOpts extends HttpFileFlags {
   s3Endpoint?: string;
   s3Region?: string;
   s3PathStyle?: boolean;
@@ -99,18 +108,17 @@ function buildTls(opts: RunOpts): RunOptions['tls'] | undefined {
  *   2 — internal error (missing collection in CI, bad reporter name, IO failure, …)
  */
 export function registerRunCommand(program: Command): void {
-  program
-    .command('run')
+  addHttpFileFlags(program.command('run'))
     .description(
       'Run a Restura collection (omit <collection> in a terminal for an interactive wizard)'
     )
     .argument(
       '[collection]',
-      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml), or an encrypted Restura share link (https://<host>/#/s/<id>?k=<key>). Omit in a TTY to pick one interactively.'
+      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, a .http / .rest file, a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml), or an encrypted Restura share link (https://<host>/#/s/<id>?k=<key>). Omit in a TTY to pick one interactively.'
     )
     .option(
       '-e, --env <file>',
-      'Path to env file: flat key/value json or yaml, or a Postman environment export'
+      'Path to env file: flat key/value json or yaml, a Postman environment export, or http-client.env.json with --env-name'
     )
     .option(
       '-g, --globals <file>',
@@ -202,7 +210,7 @@ export function registerRunCommand(program: Command): void {
     )
     .option(
       '--strict-import',
-      'Postman input: exit 2 without running anything if the import report has any entry',
+      'Postman and .http input: exit 2 without running anything if something in it is not followed',
       false
     )
     .option(
@@ -277,6 +285,8 @@ export function registerRunCollectionCleanup(
  * invocation share one code path. Always exits the process.
  */
 export async function executeRun(collectionPath: string, opts: RunOpts): Promise<never> {
+  /** Never shown: from a private environment file, or read with `--allow-env`. */
+  const secrets = new Set<string>();
   try {
     // s3://bucket/prefix/<collectionId>: read-only pull into a temp directory.
     if (isS3CollectionUrl(collectionPath)) {
@@ -293,7 +303,9 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     }
     // Globals < env file; --env-var also wins over collection variables.
     // `pm.environment` sees the --env file only, never the --globals values.
-    const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};
+    const environment = await loadRunEnvironment(opts.env, opts.envName);
+    const environmentVars = environment.variables;
+    for (const secret of environment.secrets) secrets.add(secret);
     const globalsVars = opts.globals
       ? await loadEnv(opts.globals, { expandEnvVars: true })
       : undefined;
@@ -306,7 +318,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         : numericFlag('--iteration-count', opts.iterationCount, { min: 1, integer: true })
     );
     const failOnSchemaDrift = schemaDriftMode(opts.failOnSchemaDrift);
-    const reporter = buildReporters(opts);
+    const reporter = new MaskingReporter(buildReporters(opts), secrets);
     const tls = buildTls(opts);
     const externalSecretResolver = await loadExternalSecretResolver(opts.externalSecretsConfig);
 
@@ -386,6 +398,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(opts.contract === false ? { contract: false } : {}),
         ...(failOnSchemaDrift ? { failOnSchemaDrift } : {}),
         ...(opts.collectionTlsOverrides === false ? { ignoreCollectionTlsOverrides: true } : {}),
+        httpFile: httpFileRunOptions(opts, environment.unusable, secrets),
         signal: interrupt.signal,
       },
       reporter
@@ -396,42 +409,9 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     process.exit(runExitCode(result, opts));
   } catch (err) {
     showCursor(); // the live dashboard hides the cursor — restore it before bailing
-    console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`✗ ${maskText(err instanceof Error ? err.message : String(err), secrets)}`);
     process.exit(2);
   }
-}
-
-/**
- * commander gives an optional `[level]` the next bare argument, so in
- * `restura run --fail-on-schema-drift ./coll` the path lands in the level and
- * no collection is given. When that happens, and the value is not a level, it
- * is the collection path and the level is the default.
- */
-export function splitSchemaDriftLevel(
-  collectionPath: string | undefined,
-  level: boolean | string | undefined
-): { collectionPath: string | undefined; failOnSchemaDrift: boolean | string | undefined } {
-  if (
-    collectionPath === undefined &&
-    typeof level === 'string' &&
-    !SCHEMA_DRIFT_LEVELS.has(level)
-  ) {
-    return { collectionPath: level, failOnSchemaDrift: true };
-  }
-  return { collectionPath, failOnSchemaDrift: level };
-}
-
-const SCHEMA_DRIFT_LEVELS = new Set(['breaking', 'any']);
-
-/**
- * `--fail-on-schema-drift [level]` → the drift mode, or undefined when the
- * flag is absent. Throws (exit 2) on an unknown level.
- */
-export function schemaDriftMode(value: boolean | string | undefined): SchemaDriftMode | undefined {
-  if (value === undefined || value === false) return undefined;
-  if (value === true || value === 'breaking') return 'breaking';
-  if (value === 'any') return 'any';
-  throw new Error(`--fail-on-schema-drift: unknown level "${value}" (use breaking or any)`);
 }
 
 /**

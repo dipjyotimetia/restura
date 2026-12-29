@@ -15,6 +15,13 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Run `.http` files as they are** (ADR 0052). `restura run api.http` runs a REST Client,
+  JetBrains or Visual Studio file in CI, and the VS Code extension shows **Send** and
+  **Run test** above each request. Both read `http-client.env.json` environments
+  (`--env-name`), bodies from files and values from earlier responses
+  (`{{login.response.body.$.token}}`). What can't be followed is named with its line, and
+  a request it would change is not sent. A file reads the machine's variables only for
+  names you allow (`--allow-env`). New flag `--line <n>` picks a request by its line.
 - **Update a collection from a newer OpenAPI spec** (ADR 0051). Importing a spec
   again offers **Update** next to **Keep both** and **Replace**. It takes what the
   spec changed and keeps your auth, scripts, tests, values and folders. The review
@@ -123,6 +130,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **Importing a `.http` file follows its tools more closely.** Comments between headers
+  no longer become headers or end them, `> ./handler.js` is no longer sent as the body,
+  `# @no-redirect` and `# @no-cookie-jar` are kept, `GRAPHQL` requests import as GraphQL,
+  and `GRPC` or `WEBSOCKET` requests are named instead of imported as an HTTP method.
 - **OpenCollection files hold OAuth 2.0 settings under the standard names** (`flow`,
   `accessTokenUrl`, `callbackUrl`, `credentials`, `resourceOwner`), so other tools
   can read them. Files that Restura exported before still import, and a folder

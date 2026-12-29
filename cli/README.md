@@ -141,6 +141,51 @@ What the CLI does with constructs it cannot run — it never runs them silently:
 | LLM and data items                                                                            | Imported as empty placeholders and skipped with a `[restura] skipping "…"` notice on stderr. Each is also an `unsupported-item-kind` import-report entry, so `--strict-import` and the `json` reporter see them. |
 | v3 secret (vault) and v2.1 `type: "secret"` variables                                                                   | Imported without a value as secret variables, each adding an import-report entry (so `--strict-import` exits 2). A request that is about to be sent while one it references still has no value is reported not sent and fails; the rest of the run carries on. The value can come from `--env`, `--env-var`, a `--data` row or a script. An empty value counts as missing (for example `token: ${CI_TOKEN}` with `CI_TOKEN` unset), so it is never sent as `Bearer ` or an empty field.                                                                   |
 
+### .http files
+
+`restura run api.http` runs a `.http` or `.rest` file from the VS Code REST Client, a JetBrains IDE or Visual Studio as it is. Nothing is written to it.
+
+```bash
+restura run api.http --env http-client.env.json --env-name dev --allow-localhost
+```
+
+The rule is: send what the author's editor would send, or don't send and say why. Something that would change the request stops that request, which is then reported as not sent. Something that only matters afterwards, such as a response handler, is a `note:` on stderr with its line. **All requests in the file run**, `DELETE` included, like in a collection.
+
+| In the file | What the CLI does |
+|---|---|
+| `###`, `# @name`, `#` and `//` comments, `HTTP/1.1`, a query over several lines, a path with a `Host` header | Supported |
+| `@name = value`, also from other variables or an earlier response, in any order; `{{%name}}` for the percent-encoded value | Supported. A cycle stops the requests that use it |
+| Text, form, multipart and GraphQL bodies (`X-REQUEST-TYPE: GraphQL`, or `GRAPHQL` as the method) | Supported. A body without a `Content-Type` header is sent as `text/plain` |
+| `< ./file` (sent as it is), `<@ ./file` (variables replaced), `<@latin1 ./file` | Supported, see below |
+| `{{$guid}}`, `{{$uuid}}`, `{{$random.uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt min max}}`, `{{$random.integer(a, b)}}`, `{{$datetime iso8601}}`, `{{$datetime rfc1123}}` | Supported; the upper bound is exclusive |
+| `{{$processEnv X}}`, `{{$env.X}}`, `{{$dotenv X}}` | Only with `--allow-env X` |
+| `{{login.response.body.$.token}}`, `{{login.response.headers.X-Id}}` | Supported. `$`, `.name`, `['name']`, `[0]`, and `*` for the whole body |
+| `Authorization: Basic user password` and `Digest user password` | Supported |
+| `# @no-auto-encoding` | Supported |
+| `Authorization: Basic {{x}}` or `Digest {{x}}` where `x` is `user:password`, `Basic key:` in one word, `Authorization: AWS …` or `Cognito …` | That request is not sent. Write `Basic {{user}} {{password}}` |
+| Variables in the `filename` or type of an upload | That request is not sent |
+| `# @no-redirect` | Supported. A 3xx answer then counts as a pass |
+| `# @no-cookie-jar` | Nothing to do: the CLI keeps no cookies. A note says so when a later request would have sent one |
+| `< {% %}` and `> {% %}` that use `rs.` or `pm.`, and not another tool's `client.`, `request.` or `response.` | Run as pre-request and test script |
+| Any other `> {% %}`, `> ./handler.js`, `>> file`, `# @note`, `# @timeout` and similar, `import`, `run` | Note |
+| `< {% %}` with anything else, `< ./script.js`, `# @prompt`, `# @disabled`, other `{{$…}}`, a path with no `Host`, `TRACE`, `CONNECT`, and other protocols (`GRPC`, `WEBSOCKET`, `MQTT`, `SSE`, …) | That request is not sent |
+
+**Values from an earlier response.** `{{login.response.body.$.token}}` reads the last response to the nearest request above named `login`, in the same iteration. With `--line` or `--include`, the requests that the chosen ones read from run first. If the value is missing, the request is not sent: `not sent: login returned no value for $.token (status 401)`.
+
+**A variable with no value** goes out as written, with a note. It stops the request when it is in the host, or when the file has an `import` or `run` that it could come from. `{{…}}` inside a value is not replaced, also with a note.
+
+**Variables**, weakest first: `--globals`, `@variables` in the file, `--env`, `--env-var`, data row, scripts. The environment you choose beats the file, as in JetBrains IDEs; the REST Client and Visual Studio do the opposite. A note names each `@variable` this replaces.
+
+**Environments.** `http-client.env.json` must hold named environments, with `$shared` under each of them. Choose one with `--env-name`; without it, or with a name that is not there, the run exits `2` and lists the names. `http-client.private.env.json` and `http-client.env.json.user` next to it go on top, and their values are hidden (see below). These files come with a repository, so `${NAME}` in them is not replaced, and a private file that is a link to somewhere outside the project is refused.
+
+**Files in a body** are looked up next to the `.http` file and in the working directory; if both have one and they differ, the request is not sent. They must be inside the working directory, links followed, and at most 20 MB. If the `.http` file is in a Git repository below the working directory, that repository is the limit, and if it is outside the working directory, or that is your home folder, its own folder is. A path can't hold a variable. Files that usually hold credentials are never sent: `.env*`, `*.env`, private environment files, `.npmrc`, `.netrc`, `.git-credentials`, `*.pem`, `*.key`, `id_rsa` and the like, anything in `.git`, `.ssh`, `.aws`, `.kube` and similar folders, and, for a file directly in your home folder, anything hidden there.
+
+**`--allow-env`.** A `.http` file could otherwise read any secret of a CI job and send it anywhere. The message for a refused name shows the flag to add.
+
+**Hidden values.** Values from a private environment file or read with `--allow-env` are replaced by `[redacted]` in every report and message, also where they are URL- or Base64-encoded. Values of fewer than 4 characters are not, and a script that changes a value before it logs it can still show it.
+
+The JSON report lists what is not followed in `httpFileReport.entries`, and gives each result the `line` of its request. `--strict-import` exits `2` before anything is sent if the file or the requests to run have any entry. It can't tell before the run what depends on an earlier response, on a script that runs before the request, or on a later data row. A file over 1 MB is not read.
+
 ## Supported protocols
 
 - **HTTP / REST** — full support
@@ -164,7 +209,8 @@ restura run [collection] [options]
 
 | Flag                        | Default       | Description                                                                                                                       |
 | --------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `-e, --env <file>`          |               | JSON or YAML env file: a flat `{ "key": "value" }` object (strings; numbers and booleans are read as their string form, numbers in YAML exactly as written (so `zip: 01234` stays `01234`); `null`, objects and arrays are skipped) or a Postman environment export (`*.postman_environment.json`; disabled rows skipped). `${VAR}` placeholders are expanded from `process.env`; an unset one expands to an empty string with a `[restura] WARNING: ${VAR} is not set…` line on stderr (once per name; the exit code is unchanged). A secret or private variable left empty this way counts as missing: a request that uses it is refused, not sent. Only what the request sends counts: disabled rows, descriptions, scripts and inactive auth settings are not checked. Hoppscotch environment exports are not read; import those in the app. |
+| `-e, --env <file>`          |               | JSON or YAML env file: a flat `{ "key": "value" }` object (strings; numbers and booleans are read as their string form, numbers in YAML exactly as written (so `zip: 01234` stays `01234`); `null`, objects and arrays are skipped) or a Postman environment export (`*.postman_environment.json`; disabled rows skipped), or [`http-client.env.json`](#http-files) with `--env-name`. Except in `http-client.env.json`, `${VAR}` placeholders are expanded from `process.env`; an unset one expands to an empty string with a `[restura] WARNING: ${VAR} is not set…` line on stderr (once per name; the exit code is unchanged). A secret or private variable left empty this way counts as missing: a request that uses it is refused, not sent. Only what the request sends counts: disabled rows, descriptions, scripts and inactive auth settings are not checked. Hoppscotch environment exports are not read; import those in the app. |
+| `--env-name <name>` | | The environment to use from an `http-client.env.json` given with `--env`. |
 | `-g, --globals <file>`      |               | Postman globals export (or a flat key/value file). Lowest precedence: below `--env`.                                              |
 | `--env-var <kv...>`         |               | Set variables, Newman style: `--env-var token=abc base=https://x`. Wins over `--env` and collection / folder variables.           |
 | `-n, --iteration-count <n>` |               | Number of iterations. Without `--data`, runs the collection `n` times; with `--data`, the last row repeats past the end.          |
@@ -179,6 +225,8 @@ restura run [collection] [options]
 | `--folder <path>`           |               | Only run requests under this folder path (slash-joined).                                                                          |
 | `--include <pattern...>`    |               | Substring or glob (e.g. `users/*`). Repeatable.                                                                                   |
 | `--exclude <pattern...>`    |               | Same syntax as `--include`. Applied after.                                                                                        |
+| `--line <n>` | | `.http` files: run the request at this line. Repeatable, and added to what `--include` chooses. |
+| `--allow-env <names>` | | `.http` files: comma-separated names the file may read from the machine or from `.env`. Repeatable. |
 | `--data <file>`             |               | CSV (with header row; the delimiter — `,` `;` tab or `\|` — is detected from the header line and values keep their whitespace, as in the app) or JSON array (a `.json` file is JSON, `.csv` is CSV, any other extension is sniffed: a leading `[` means JSON). Runs the collection once per row; row keys are exposed as vars. A file with no rows (`[]`, header-only CSV) or a ragged CSV row is an error (exit `2`).                              |
 | `--max-iterations <n>`      |               | Cap iterations when a `--data` file is large.                                                                                     |
 | `--retry <n>`               | `0`           | Retry attempts per failing request. Whole number. Backoff doubles from 250 ms, capped at 60 s; a `429` / `503` with `Retry-After` (seconds or HTTP-date) waits that long instead, capped at 60 s. |
@@ -196,7 +244,7 @@ restura run [collection] [options]
 | `--cert-passphrase <value>` |               | Passphrase for an encrypted `--client-key`.                                                                                       |
 | `--proxy <url>`             |               | HTTP(S) proxy URL. Overrides `HTTP_PROXY`/`HTTPS_PROXY` and composes with the TLS options. |
 | `--external-secrets-config <file>` |        | YAML/JSON profiles for resolving external secret references (AWS Secrets Manager, Google Secret Manager, Azure Key Vault). See [External secrets](#external-secrets). |
-| `--strict-import`           | `false`       | Postman input: exit `2` without running anything if the [import report](#postman-collections) has any entry.                     |
+| `--strict-import`           | `false`       | Postman and [`.http`](#http-files) input: exit `2` without running anything if something in it is dropped or not followed.                     |
 | `--s3-endpoint <url>`       |               | `s3://` collections: S3-compatible endpoint (R2, MinIO, B2, Wasabi). See [Remote sources](#remote-sources-share-links-and-s3-buckets). |
 | `--s3-region <region>`      | `AWS_REGION` or `us-east-1` | `s3://` collections: bucket region. |
 | `--s3-path-style`           | `false`       | `s3://` collections: path-style addressing (MinIO, dotted bucket names). |
@@ -264,7 +312,7 @@ Collection, folder and request scripts of one phase run in order, each in its ow
 
 ## Variables
 
-Layered sources, in order of precedence (later wins), the same order the app's collection runner uses:
+Layered sources, in order of precedence (later wins), the same order the app's collection runner uses. For `.http` files see [above](#http-files):
 
 1. `--globals` file, then the `--env` file
 2. Collection variables (declared in `opencollection.yml` or `_collection.yaml`, or the Postman collection's variables). A `pm.collectionVariables.set` in a script updates this layer for later requests in the run, as in Newman and the app (the file on disk is not changed). A secret collection variable has no value in the file: supply it with `--env`, `--env-var` or a `--data` row, or set it from an earlier script. A request that is about to be sent while it still has no value is reported as not sent and fails; the rest of the run carries on.
@@ -311,7 +359,7 @@ Each row exposes `username` and `role` as variables, overriding any same-named e
 
 - **`tui`** — live, in-place dashboard with a progress bar and a spinner on the in-flight request. The default in an interactive terminal; on completion it collapses to a clean failure list + summary.
 - **`live`** — plain one-line-per-request progress. The default when output is piped or in CI (no ANSI cursor control). Force it with `--reporter live` if the dashboard misbehaves. It also prints each script `console.*` line (pre-request, then test) to stderr under its request, as `[test log] …`, with control characters stripped; `pm.test` results are shown as assertions, not repeated as console lines. The `tui` dashboard does not print them.
-- **`json`** — the `RunResult` dumped as JSON, with a top-level `schemaVersion` (currently `1`; contract in [`docs/cli/run-result.schema.json`](../docs/cli/run-result.schema.json)). Items the CLI cannot run are listed under `skippedItems` (`{ name, path, type, status: "skipped", reason }`) and are not part of `summary.total`. Path required (`--output` or `--reporter-output json=...`). Each request is reported as `{ relativePath, folderPath, type, request: { name, type, method, url, auth } }` with every auth secret field shown as `[redacted]`; request headers, bodies, scripts and variables are not written. The `url` is written as saved in the collection, query string included and `{{variables}}` unresolved, so a credential typed literally into a URL does reach the artifact. Response bodies are not written. From the response, each `setCookies` entry keeps only its cookie name (`sid=[redacted]`), and credential headers are shown as `[redacted]`: `Set-Cookie`, `Set-Cookie2`, `Authorization`, `Proxy-Authorization`, the app's shared credential-header list and `api-key` / `x-*-key` / `x-*-token` / `x-*-secret` names. Script `console.*` output is written per request as `consoleLogs: [{ phase, type, message }]`. Secrets in error and assertion messages and in console lines are redacted by the same token scrubber, but a script that logs a credential in a shape the scrubber does not recognise does put it in the artifact. Still written as received: status, timings, other response headers, and SSE / WebSocket stream events (so a credential an upstream puts in an event or an unrecognised custom header does reach the artifact). The HTML and JUnit reports use the same redacted data.
+- **`json`** — the `RunResult` dumped as JSON, with a top-level `schemaVersion` (currently `1`; contract in [`docs/cli/run-result.schema.json`](../docs/cli/run-result.schema.json)). Items the CLI cannot run are listed under `skippedItems` (`{ name, path, type, status: "skipped", reason }`) and are not part of `summary.total`. Path required (`--output` or `--reporter-output json=...`). Each request is reported as `{ relativePath, folderPath, type, request: { name, type, method, url, auth } }` with every auth secret field shown as `[redacted]`; request headers, bodies, scripts and variables are not written. The `url` is written as saved in the collection, query string included and `{{variables}}` unresolved, so a credential typed literally into a URL does reach the artifact. Response bodies are not written. From the response, each `setCookies` entry keeps only its cookie name (`sid=[redacted]`), and credential headers are shown as `[redacted]`: `Set-Cookie`, `Set-Cookie2`, `Authorization`, `Proxy-Authorization`, the app's shared credential-header list and `api-key` / `x-*-key` / `x-*-token` / `x-*-secret` names. For `.http` files it adds `httpFileReport` and the `line` of each request. Script `console.*` output is written per request as `consoleLogs: [{ phase, type, message }]`. Secrets in error and assertion messages and in console lines are redacted by the same token scrubber, but a script that logs a credential in a shape the scrubber does not recognise does put it in the artifact. Still written as received: status, timings, other response headers, and SSE / WebSocket stream events (so a credential an upstream puts in an event or an unrecognised custom header does reach the artifact). The HTML and JUnit reports use the same redacted data.
 - **`junit`** — JUnit XML for CI dashboards. One `<testcase>` per request; a request skipped by `pm.execution.skipRequest()` carries `<skipped/>`, and an item the CLI cannot run (a preset or placeholder) carries `<skipped message="reason"/>`; both are counted in the suite's `skipped` attribute.
 - **`html`** — self-contained HTML page with embedded data + summary table. The embedded data is redacted like the `json` report.
 - **`stats`** — latency percentiles + throughput at the end of the run (requests that were skipped or never sent are not counted).

@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { JSON_SCHEMA, load } from 'js-yaml';
 import * as vscode from 'vscode';
+import type { HttpFiles } from '../offering4_http/httpFiles';
+import { discoverHttpTests, type HttpTestMeta, runHttpTests } from '../offering4_http/httpTests';
 import { infoName, ROOT_FILENAMES } from '../util/oc';
 import { getResturaSettings } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
@@ -11,13 +13,15 @@ import { classifyOutcome } from './outcome';
 import { selectRequests } from './selection';
 import { runViaShell, ShellRunCancelled, ShellRunError } from './shellRunner';
 
-interface RequestMeta {
+interface CollectionTestMeta {
   collectionDir: string;
   folderPath: string[];
   name: string;
   /** Position among the requests of this folder that share the name. */
   occurrence: number;
 }
+
+type RequestMeta = CollectionTestMeta | HttpTestMeta;
 
 const DELIM = '::';
 
@@ -41,7 +45,10 @@ async function collectionLabel(rootDir: string): Promise<string> {
  * attaches results by `folderPath + name`, which matches the CLI's
  * `LoadedRequest` shape.
  */
-export function registerTestController(context: vscode.ExtensionContext): void {
+export function registerTestController(
+  context: vscode.ExtensionContext,
+  httpFiles: HttpFiles
+): void {
   const controller = vscode.tests.createTestController('restura', 'Restura Collections');
   context.subscriptions.push(controller);
 
@@ -81,6 +88,10 @@ export function registerTestController(context: vscode.ExtensionContext): void {
         });
       }
     }
+    for (const { item, tests } of await discoverHttpTests(controller)) {
+      roots.push(item);
+      for (const [id, entry] of tests) found.set(id, entry);
+    }
     if (current !== discovery) return;
     meta.clear();
     for (const [id, entry] of found) meta.set(id, entry);
@@ -92,7 +103,7 @@ export function registerTestController(context: vscode.ExtensionContext): void {
   const runProfile = controller.createRunProfile(
     'Run',
     vscode.TestRunProfileKind.Run,
-    (request, token) => runHandler(controller, meta, request, token),
+    (request, token) => runHandler(controller, meta, httpFiles, request, token),
     true
   );
   context.subscriptions.push(runProfile);
@@ -102,7 +113,7 @@ export function registerTestController(context: vscode.ExtensionContext): void {
   );
 
   // Re-discover when collection files change.
-  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{yml,yaml}');
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.{yml,yaml,http,rest}');
   let debounce: NodeJS.Timeout | undefined;
   const scheduleDiscover = (): void => {
     if (debounce) clearTimeout(debounce);
@@ -166,6 +177,7 @@ function gatherLeaves(
 async function runHandler(
   controller: vscode.TestController,
   meta: Map<string, RequestMeta>,
+  httpFiles: HttpFiles,
   request: vscode.TestRunRequest,
   token: vscode.CancellationToken
 ): Promise<void> {
@@ -176,9 +188,16 @@ async function runHandler(
 
   // Group by collection so each collection runs once.
   const byCollection = new Map<string, vscode.TestItem[]>();
+  const byHttpFile = new Map<string, Array<{ leaf: vscode.TestItem; index: number }>>();
   for (const leaf of leaves) {
     const m = meta.get(leaf.id);
     if (!m) continue;
+    if ('httpFile' in m) {
+      const group = byHttpFile.get(m.httpFile) ?? [];
+      group.push({ leaf, index: m.index });
+      byHttpFile.set(m.httpFile, group);
+      continue;
+    }
     const group = byCollection.get(m.collectionDir) ?? [];
     group.push(leaf);
     byCollection.set(m.collectionDir, group);
@@ -189,19 +208,61 @@ async function runHandler(
   const abort = new AbortController();
   token.onCancellationRequested(() => abort.abort());
 
+  /** Undefined when it did not run; the leaves then show why. */
+  const attempt = async <T>(
+    group: readonly vscode.TestItem[],
+    start: () => Promise<T | undefined>
+  ): Promise<T | undefined> => {
+    for (const leaf of group) run.started(leaf);
+    try {
+      const result = await start();
+      if (result === undefined) for (const leaf of group) run.skipped(leaf);
+      return result;
+    } catch (err) {
+      // A user cancellation aborts the CLI mid-flight; surface that as skipped
+      // (unresolved) rather than a red error.
+      const cancelled = err instanceof ShellRunCancelled || token.isCancellationRequested;
+      const message = err instanceof ShellRunError ? err.message : String(err);
+      for (const leaf of group) {
+        if (cancelled) run.skipped(leaf);
+        else run.errored(leaf, new vscode.TestMessage(message));
+      }
+      return undefined;
+    }
+  };
+
   try {
+    for (const [path, group] of byHttpFile) {
+      if (token.isCancellationRequested) break;
+      const results = await attempt(
+        group.map(({ leaf }) => leaf),
+        () =>
+          runHttpTests(
+            httpFiles,
+            path,
+            group.map(({ index }) => index),
+            abort.signal
+          )
+      );
+      if (!results) continue;
+      for (const { leaf, index } of group) {
+        const result = results.get(index);
+        if (result) applyResult(run, leaf, result);
+        else run.skipped(leaf);
+      }
+    }
+
     for (const [collectionDir, groupLeaves] of byCollection) {
       if (token.isCancellationRequested) break;
 
       const { allowLocalhost, allowPrivateIPs, envFile } = getResturaSettings(collectionDir);
-      const all = [...known.values()].filter((m) => m.collectionDir === collectionDir);
-      const selected = groupLeaves.flatMap((l) => known.get(l.id) ?? []);
+      const inCollection = (m: RequestMeta | undefined) =>
+        m && 'collectionDir' in m && m.collectionDir === collectionDir ? [m] : [];
+      const all = [...known.values()].flatMap(inCollection);
+      const selected = groupLeaves.flatMap((l) => inCollection(known.get(l.id)));
       const selection = selected.length < all.length ? selectRequests(selected, all) : {};
 
-      for (const leaf of groupLeaves) run.started(leaf);
-
-      let results: Map<string, CliRequestRunResult[]>;
-      try {
+      const results = await attempt(groupLeaves, async () => {
         const result = await runViaShell({
           cliCommand: resolveCliCommand(collectionDir),
           collectionDir,
@@ -211,22 +272,13 @@ async function runHandler(
           ...(envFile ? { envFile } : {}),
           signal: abort.signal,
         });
-        results = indexResults(result.requests);
-      } catch (err) {
-        // A user cancellation aborts the CLI mid-flight; surface that as skipped
-        // (unresolved) rather than a red error.
-        if (err instanceof ShellRunCancelled || token.isCancellationRequested) {
-          for (const leaf of groupLeaves) run.skipped(leaf);
-          continue;
-        }
-        const message = err instanceof ShellRunError ? err.message : String(err);
-        for (const leaf of groupLeaves) run.errored(leaf, new vscode.TestMessage(message));
-        continue;
-      }
+        return indexResults(result.requests);
+      });
+      if (!results) continue;
 
       for (const leaf of groupLeaves) {
         const m = known.get(leaf.id);
-        const r = m && results.get(resultKey(m.folderPath, m.name))?.[m.occurrence];
+        const r = m && 'name' in m && results.get(resultKey(m.folderPath, m.name))?.[m.occurrence];
         if (!r) {
           run.skipped(leaf);
           continue;

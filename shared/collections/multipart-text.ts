@@ -1,6 +1,6 @@
-import { bytesToBase64 } from '@shared/protocol/base64';
 import { v4 as uuid } from 'uuid';
-import type { FormDataItem } from '@/types';
+import { bytesToBase64 } from '../protocol/base64';
+import type { FormDataItem } from '../types';
 
 /**
  * Reads a `multipart/form-data` body written as text: Chrome's HAR export lists no
@@ -58,8 +58,11 @@ function parsePart(chunk: string): MultipartTextPart | undefined {
 
 /** Browsers write `"`, CR and LF in a name as `%22`, `%0D` and `%0A`. */
 function parameter(disposition: string, key: string): string | undefined {
-  const value = new RegExp(`;\\s*${key}="([^"]*)"`, 'i').exec(disposition)?.[1];
-  return value?.replace(/%22/g, '"').replace(/%0D/gi, '\r').replace(/%0A/gi, '\n');
+  // One parameter after the other: a quoted value can hold `; name=`.
+  const all = disposition.matchAll(/;\s*([^\s=;"]+)\s*=\s*(?:"([^"]*)"|([^;"]*))/g);
+  const [, , quoted, bare] = [...all].find((match) => match[1]?.toLowerCase() === key) ?? [];
+  if (bare !== undefined) return bare.trim();
+  return quoted?.replace(/%22/g, '"').replace(/%0D/gi, '\r').replace(/%0A/gi, '\n');
 }
 
 /**

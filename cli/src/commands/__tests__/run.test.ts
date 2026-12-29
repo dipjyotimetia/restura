@@ -3,14 +3,8 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  buildReporters,
-  numericFlag,
-  type RunOpts,
-  registerRunCollectionCleanup,
-  schemaDriftMode,
-  splitSchemaDriftLevel,
-} from '../run';
+import { buildReporters, numericFlag, type RunOpts, registerRunCollectionCleanup } from '../run';
+import { schemaDriftMode, splitSchemaDriftLevel } from '../runFlags';
 
 const base: RunOpts = {
   bail: false,

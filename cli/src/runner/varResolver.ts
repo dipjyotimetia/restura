@@ -1,4 +1,4 @@
-import { resolveVariableText } from '@shared/variables/resolver';
+import { resolveVariableText, type SubstituteOptions } from '@shared/variables/resolver';
 
 /**
  * Replace `{{KEY}}` placeholders against the provided variable map, then
@@ -11,7 +11,7 @@ import { resolveVariableText } from '@shared/variables/resolver';
  * script- or response-set value cannot pull in another variable. The dynamic
  * stage does run over the result, so a value like
  *   USER_NAME: "{{$randomFirstName}}"
- * still works.
+ * still works. A `.http` file (`helper`) has no such stage.
  *
  * CLI policy lives here: handles and unavailable private names refuse the
  * request rather than sending it with a literal token.
@@ -19,10 +19,12 @@ import { resolveVariableText } from '@shared/variables/resolver';
 export function resolveVarsDeep(
   text: string,
   vars: Record<string, string>,
-  unavailablePrivateNames: ReadonlySet<string> = new Set()
+  unavailablePrivateNames: ReadonlySet<string> = new Set(),
+  helper?: SubstituteOptions['helper']
 ): string {
   if (typeof text !== 'string') return text;
   return resolveVariableText(text, [vars], {
+    ...(helper ? { helper } : {}),
     onToken: (name, found) => {
       if (name.startsWith('handle:')) {
         throw new Error(

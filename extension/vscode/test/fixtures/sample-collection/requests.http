@@ -1,0 +1,14 @@
+@host = http://127.0.0.1:9
+
+### Login
+# @name login
+POST {{host}}/login
+
+### Profile
+GET {{host}}/me
+Authorization: Bearer {{login.response.body.$.token}}
+
+> ./handler.js
+
+### Socket
+WEBSOCKET {{host}}

@@ -10,6 +10,15 @@ export interface ResturaSettings {
   allowPrivateIPs: boolean;
   /** Path to an env file passed to the CLI (--env); '' = none. */
   envFile: string;
+  /** The workspace itself chose `envFile`, not the user. */
+  envFileFromWorkspace: boolean;
+}
+
+/** What `restura.httpFiles` allows for `.http` files. */
+export function getHttpFilesSetting(filePath: string): 'auto' | 'on' | 'off' {
+  const c = vscode.workspace.getConfiguration('restura', workspaceFolderOf(filePath));
+  const value = c.get<string>('httpFiles');
+  return value === 'on' || value === 'off' ? value : 'auto';
 }
 
 /** The workspace folder a file belongs to, else the first one. */
@@ -30,6 +39,7 @@ export function getResturaSettings(filePath: string): ResturaSettings {
   const c = vscode.workspace.getConfiguration('restura', folder);
   const inFolder = (path: string): string =>
     path && folder ? resolve(folder.uri.fsPath, path) : path;
+  const env = c.inspect<string>('env');
   const cliPath = (c.get<string>('cliPath') ?? '').trim();
   return {
     // A bare command name (`restura`) is looked up on PATH, not in the folder.
@@ -37,5 +47,7 @@ export function getResturaSettings(filePath: string): ResturaSettings {
     allowLocalhost: c.get<boolean>('allowLocalhost', true),
     allowPrivateIPs: c.get<boolean>('allowPrivateIPs', false),
     envFile: inFolder((c.get<string>('env') ?? '').trim()),
+    envFileFromWorkspace:
+      env?.workspaceValue !== undefined || env?.workspaceFolderValue !== undefined,
   };
 }
