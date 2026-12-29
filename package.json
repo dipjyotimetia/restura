@@ -187,7 +187,7 @@
     "electron-store": "^12.0.0",
     "electron-updater": "^6.8.11",
     "fflate": "^0.8.4",
-    "framer-motion": "^15.0.3",
+    "motion": "^15.0.3",
     "google-auth-library": "^11.4.1",
     "graphql": "^17.1.0",
     "graphql-ws": "^6.5.0",

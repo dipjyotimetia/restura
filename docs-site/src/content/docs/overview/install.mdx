@@ -28,16 +28,17 @@ Download from the [GitHub releases page](https://github.com/dipjyotimetia/restur
 
 <Tabs>
 <TabItem label="macOS">
-- Download the `.dmg` (Intel or Apple Silicon) from the [latest release](https://github.com/dipjyotimetia/restura/releases).
+- Download the `.dmg` for Apple Silicon (`Restura-<version>-arm64.dmg`) from the [latest release](https://github.com/dipjyotimetia/restura/releases).
 - Drag `Restura.app` to `/Applications`.
+- There is no Intel build yet. On an Intel Mac, use the [web app](https://restura.dev/app/).
 - Stable releases are signed and notarized. If macOS still blocks a download, verify you installed the release asset from Restura's [GitHub releases page](https://github.com/dipjyotimetia/restura/releases) before approving it in System Settings.
 </TabItem>
 <TabItem label="Windows">
-- Download the NSIS installer (`Restura-Setup-x64.exe`) or the portable build.
+- Download the NSIS installer (`Restura-Setup-<version>.exe`) or the portable build (`Restura-<version>.exe`). Both are x64.
 - Run the installer; Restura installs to `%LOCALAPPDATA%\Programs\Restura`.
 </TabItem>
 <TabItem label="Linux">
-- Pick one: `AppImage` (universal), `.deb` (Debian / Ubuntu), or `.rpm` (Fedora / RHEL).
+- Pick one: `.AppImage` (most distributions), `.deb` (Debian / Ubuntu), or `.rpm` (Fedora / RHEL). All are x64.
 - For `.AppImage`, `chmod +x Restura-*.AppImage && ./Restura-*.AppImage`.
 </TabItem>
 <TabItem label="From source">
@@ -47,7 +48,7 @@ cd restura
 npm install
 npm run electron:dist:mac    # or :win / :linux
 ```
-Distributables land in `dist/`.
+Distributables land in `dist/installers/`.
 </TabItem>
 </Tabs>
 
