@@ -172,7 +172,7 @@ describe('import_collection: more paths', () => {
     const card = await answer('approved');
     expect(card.title).toBe('Import postman collection “PM”');
     expect(card.details[0]).toBe('1 request(s)');
-    expect(card.details.join('\n')).toContain('Folder “Outer / Inner” pre-request script');
+    expect(card.details.join('\n')).toContain('Folder “Inner” in “Outer” pre-request script');
     const result = data<{ name: string; warnings: string[]; skippedEnvironments: number }>(
       await pending
     );
@@ -191,8 +191,29 @@ describe('import_collection: more paths', () => {
     expect((await pending).ok).toBe(false);
   });
 
-  it('refuses a document whose scripts are too long to review', async () => {
-    const huge = 'x'.repeat(21_000);
+  it('shows an import script with many short lines, which the card indents', async () => {
+    const code = 'a.b();\n'.repeat(2_500);
+    const pending = run('import_collection', {
+      format: 'postman',
+      content: POSTMAN([
+        {
+          name: 'a',
+          request: { method: 'GET', url: 'https://pm.test/' },
+          event: [{ listen: 'test', script: { exec: [code] } }],
+        },
+      ]),
+    });
+    const card = await answer('denied');
+    expect(card.details.at(-1)?.match(/a\.b\(\);/g)).toHaveLength(2_500);
+    await pending;
+  });
+
+  it.each([
+    ['code', 'x'.repeat(21_000)],
+    // A card shortens these gaps, so what follows must not be cut without a word.
+    ['spaces', `${' '.repeat(20_000)}\nlast()`],
+    ['blank lines', `first();${'\n'.repeat(20_000)}last()`],
+  ])('refuses a document whose scripts are too long to review: %s', async (_, huge) => {
     expect(
       error(
         await run('import_collection', {

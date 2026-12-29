@@ -32,6 +32,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Response as ApiResponse, Collection, Environment } from '@/types';
+import { type CardText, group, join, line } from '../cardText';
 import { previewSend } from '../sendPreview';
 import { ancestorFolders, locateItem } from '../tree';
 import { refuse, SETTINGS_HINT, type ToolEnv, type ToolImpl, type ToolRefusal } from './types';
@@ -96,66 +97,78 @@ function sendFingerprint(collection: Collection, environment: Environment | null
   return JSON.stringify([collection, environment, parent, useGlobalsStore.getState().vars]);
 }
 
-/**
- * The auth a runnable is sent with, resolved as the runner does at send time
- * (`withEffectiveAuth`): its own unless that is `none`, then the nearest
- * folder's, else the collection's. Type only — never the credentials.
- */
-function effectiveAuth(r: RunnableRequest): { type: string; inherited: boolean } {
-  const own = r.request.auth?.type ?? 'none';
-  if (own === 'none' && r.inheritedAuth && r.inheritedAuth.type !== 'none') {
-    return { type: r.inheritedAuth.type, inherited: true };
-  }
-  return { type: own, inherited: false };
-}
-
-/** Most distinct destinations a run_collection card lists before "+N more". */
-const MAX_CARD_DESTINATIONS = 8;
+/** Most distinct destinations, other servers or scripts a card lists in one place. */
+const MAX_CARD_ITEMS = 8;
 
 /**
  * Where a run will send, for the approval card: each distinct method,
- * `scheme://host` (variables resolved as the run resolves them) and auth type.
- * A run of "13 requests" alone would hide that an agent pointed one of them,
- * with credentials, at a new host.
+ * `scheme://host` (variables resolved as the run resolves them) and auth type,
+ * and the other servers its requests contact. A run of "13 requests" alone
+ * would hide that an agent pointed one of them, with credentials, at a new
+ * host. What does not fit goes in `rest`, for the end of the card.
  */
 function runDestinations(
   runnables: RunnableRequest[],
   vars: RunVariables,
   collection: Collection
-): string[] {
-  const seen = new Set<string>();
-  for (const r of runnables) {
-    const { url, verb } = previewSend(vars, collection, r);
-    // scheme://host only: never userinfo (a saved password) or the path.
-    const m = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#@]*@)?([^/?#]*)/i.exec(url);
-    const origin = m ? `${m[1]}${m[2]}` : url || '(no URL)';
-    const { type: auth } = effectiveAuth(r);
-    seen.add(`${verb} ${origin}${auth !== 'none' ? ` (auth: ${auth})` : ''}`);
+): { top: CardText[]; rest: CardText[] } {
+  const destinations = new Map<string, CardText>();
+  const contacts = new Map<string, CardText>();
+  for (const runnable of runnables) {
+    const { origin, auth, contacts: others } = previewSend(vars, collection, runnable);
+    const to =
+      auth.type === 'none'
+        ? line`Sends to: ${origin}`
+        : line`Sends to: ${origin} (auth: ${auth.type})`;
+    destinations.set(to.text, to);
+    for (const other of others) contacts.set(other.text, other);
   }
-  const all = [...seen];
-  const shown = all.slice(0, MAX_CARD_DESTINATIONS);
-  if (all.length > shown.length) shown.push(`+${all.length - shown.length} more destination(s)`);
-  return shown.map((line) => `Sends to: ${line}`);
+  const lists = [[...destinations.values()], [...contacts.values()]];
+  const rest = lists.flatMap((list) => list.slice(MAX_CARD_ITEMS));
+  return {
+    top: lists.flatMap((list) => {
+      const more = list.length - MAX_CARD_ITEMS;
+      return [
+        ...list.slice(0, MAX_CARD_ITEMS),
+        ...(more > 0 ? [line`+${more} more, at the end of this card`] : []),
+      ];
+    }),
+    rest: group(line`More servers`, rest),
+  };
 }
 
-/** Card lines naming every script that will run for one request. */
-function scriptsForRequest(collection: Collection, itemId: string): string[] {
-  const named: string[] = [];
+/** The name of every script that will run for one request. */
+function scriptsForRequest(collection: Collection, itemId: string): CardText[] {
+  const named: CardText[] = [];
   const add = (
-    label: string,
+    label: CardText,
     node: { preRequestScript?: string; testScript?: string } | undefined
   ) => {
-    if (node?.preRequestScript?.trim()) named.push(`${label} pre-request`);
-    if (node?.testScript?.trim()) named.push(`${label} test`);
+    if (node?.preRequestScript?.trim()) named.push(line`${label} pre-request`);
+    if (node?.testScript?.trim()) named.push(line`${label} test`);
   };
-  add('collection', collection);
+  add(line`collection`, collection);
   for (const folder of ancestorFolders(collection.items, itemId) ?? [])
-    add(`folder “${folder.name}”`, folder);
+    add(line`folder “${folder.name}”`, folder);
   const item = locateItem([collection], itemId)?.item;
-  add('request', item?.request as { preRequestScript?: string; testScript?: string } | undefined);
+  add(
+    line`request`,
+    item?.request as { preRequestScript?: string; testScript?: string } | undefined
+  );
   if (item?.request?.type === 'http' && hasResponseVariables(item.request))
-    named.push('request response variables');
+    named.push(line`request response variables`);
   return named;
+}
+
+const environmentLine = (environment: Environment | null): CardText =>
+  environment ? line`Environment “${environment.name}”` : line`No environment`;
+
+/** The scripts of a send in one line, which many of them cannot make long. */
+function scriptsLine(scripts: readonly CardText[]): CardText {
+  if (scripts.length === 0) return line`No scripts`;
+  const more = scripts.length - MAX_CARD_ITEMS;
+  const names = [...scripts.slice(0, MAX_CARD_ITEMS), ...(more > 0 ? [line`+${more} more`] : [])];
+  return line`Runs scripts: ${join(names)}`;
 }
 
 function rootsOf(collection: Collection) {
@@ -293,28 +306,24 @@ const sendRequest: ToolImpl<ControlToolInput<'send_request'>> = (input, env) => 
     collection.auth,
     collection
   ).find((r) => r.itemId === located.item.id);
-  const auth = runnable
-    ? effectiveAuth(runnable)
-    : { type: ('auth' in req && req.auth?.type) || 'none', inherited: false };
-  const { verb, savedUrl, url, hiddenHost, content } = previewSend(
+  const { target, auth, contacts, content } = previewSend(
     resolveRunVariables(environment?.id ?? 'none', collection),
     collection,
     runnable ?? { request: req }
   );
 
   return {
-    title: `Send “${located.item.name}”`,
+    title: line`Send “${located.item.name}”`,
     details: [
-      `${verb} ${savedUrl}`,
-      ...(url !== savedUrl ? [`Resolves to: ${verb} ${url}`] : []),
-      ...(hiddenHost !== undefined
-        ? [`Not shown: {{${hiddenHost}}} in the host part of the URL (secret, or not set yet)`]
-        : []),
-      `Auth: ${auth.type}${auth.inherited ? ' (inherited from folder/collection)' : ''}`,
-      ...(runnable?.blocked ? [`Will not send: ${runnable.blocked}`] : []),
-      `Collection “${collection.name}”`,
-      environment ? `Environment “${environment.name}”` : 'No environment',
-      scripts.length > 0 ? `Runs scripts: ${scripts.join(', ')}` : 'No scripts',
+      ...target,
+      auth.inherited
+        ? line`Auth: ${auth.type} (inherited from folder/collection)`
+        : line`Auth: ${auth.type}`,
+      ...contacts,
+      ...(runnable?.blocked ? [line`Will not send: ${runnable.blocked}`] : []),
+      line`Collection “${collection.name}”`,
+      environmentLine(environment),
+      scriptsLine(scripts),
       // Last, so a long body cannot push the lines above out of view.
       ...content(),
     ],
@@ -384,25 +393,27 @@ const runCollectionTool: ToolImpl<ControlToolInput<'run_collection'>> = (input, 
   );
   const iterations = input.iterations ?? 1;
   const skippedNotice = skippedRunItemsNotice(collection.items, input.folderId);
+  const destinations = runDestinations(
+    runnables,
+    resolveRunVariables(environment?.id ?? 'none', collection),
+    collection
+  );
+  const scripted = runnables.filter(
+    (r) => scriptsForRequest(collection, r.itemId).length > 0
+  ).length;
   return {
-    title: `Run ${input.folderId ? 'folder' : 'collection'} in “${collection.name}”`,
+    title: input.folderId
+      ? line`Run folder in “${collection.name}”`
+      : line`Run collection in “${collection.name}”`,
     fingerprint: sendFingerprint(collection, environment),
     details: [
-      `${runnables.length} request(s) × ${iterations} iteration(s)`,
-      ...(skippedNotice ? [skippedNotice] : []),
-      ...runDestinations(
-        runnables,
-        resolveRunVariables(environment?.id ?? 'none', collection),
-        collection
-      ),
-      environment ? `Environment “${environment.name}”` : 'No environment',
-      input.stopOnFailure ? 'Stops at the first failure' : 'Runs every request',
-      (() => {
-        const scripted = runnables.filter(
-          (r) => scriptsForRequest(collection, r.itemId).length > 0
-        ).length;
-        return scripted > 0 ? `${scripted} request(s) run scripts` : 'No scripts';
-      })(),
+      line`${runnables.length} request(s) × ${iterations} iteration(s)`,
+      ...(skippedNotice ? [line`${skippedNotice}`] : []),
+      ...destinations.top,
+      environmentLine(environment),
+      input.stopOnFailure ? line`Stops at the first failure` : line`Runs every request`,
+      scripted > 0 ? line`${scripted} request(s) run scripts` : line`No scripts`,
+      ...destinations.rest,
     ],
     run: async () => {
       const run = await runScope({

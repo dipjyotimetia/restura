@@ -16,6 +16,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { Page } from '@playwright/test';
 import electronBinary from 'electron';
+import { startRotatingTokenServer } from '../../e2e/mocks/rotatingTokenServer';
 import { expect, test } from '../fixtures/servers';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -49,6 +50,37 @@ async function approved(page: Page, pending: Promise<unknown>, button = /^(Apply
   return (await pending) as ToolResult;
 }
 
+/** The agent launches Restura as a stdio MCP server and connects to it. */
+async function launchAgent(profileDirectory: string): Promise<Client> {
+  const agent = new Client({ name: 'e2e-agent', version: '1.0.0' }, { capabilities: {} });
+  const transport = new StdioClientTransport({
+    command: electronBinary as unknown as string,
+    // Playwright's _electron.launch adds --no-sandbox on Linux for the app;
+    // this second Electron process needs the same, or it dies at startup on
+    // runners that restrict unprivileged user namespaces (Ubuntu 24.04).
+    args: [MAIN_JS, '--mcp-server', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+    cwd: ROOT,
+    env: {
+      ...(process.env as Record<string, string>),
+      NODE_ENV: 'production',
+      RESTURA_USER_DATA_DIR: profileDirectory,
+      RESTURA_DISABLE_AUTO_UPDATE: 'true',
+    },
+    stderr: 'pipe',
+  });
+  // Keep the shim's stderr so a crash at startup explains itself.
+  let shimStderr = '';
+  transport.stderr?.on('data', (chunk: Buffer) => {
+    shimStderr = (shimStderr + chunk.toString()).slice(-8_000);
+  });
+  try {
+    await agent.connect(transport);
+  } catch (err) {
+    throw new Error(`The --mcp-server shim did not start: ${String(err)}\n${shimStderr}`);
+  }
+  return agent;
+}
+
 test.describe('Desktop MCP control server', () => {
   test('an agent builds, configures and sends a request through the stdio shim', async ({
     app: page,
@@ -64,33 +96,7 @@ test.describe('Desktop MCP control server', () => {
     await expect(page.getByTestId('mcp-config-claude-code')).toContainText('--mcp-server');
     await closeSettings(page);
 
-    // --- the agent launches Restura as a stdio MCP server ----------------
-    const agent = new Client({ name: 'e2e-agent', version: '1.0.0' }, { capabilities: {} });
-    const transport = new StdioClientTransport({
-      command: electronBinary as unknown as string,
-      // Playwright's _electron.launch adds --no-sandbox on Linux for the app;
-      // this second Electron process needs the same, or it dies at startup on
-      // runners that restrict unprivileged user namespaces (Ubuntu 24.04).
-      args: [MAIN_JS, '--mcp-server', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
-      cwd: ROOT,
-      env: {
-        ...(process.env as Record<string, string>),
-        NODE_ENV: 'production',
-        RESTURA_USER_DATA_DIR: electronProfileDirectory,
-        RESTURA_DISABLE_AUTO_UPDATE: 'true',
-      },
-      stderr: 'pipe',
-    });
-    // Keep the shim's stderr so a crash at startup explains itself.
-    let shimStderr = '';
-    transport.stderr?.on('data', (chunk: Buffer) => {
-      shimStderr = (shimStderr + chunk.toString()).slice(-8_000);
-    });
-    try {
-      await agent.connect(transport);
-    } catch (err) {
-      throw new Error(`The --mcp-server shim did not start: ${String(err)}\n${shimStderr}`);
-    }
+    const agent = await launchAgent(electronProfileDirectory);
     try {
       const { tools } = await agent.listTools();
       expect(tools.map((t) => t.name)).toEqual(
@@ -264,6 +270,109 @@ test.describe('Desktop MCP control server', () => {
       expect(text(off)).toMatch(/not running, or its MCP server is turned off/);
     } finally {
       await agent.close();
+    }
+  });
+
+  test('the card names the login server and keeps written text inside its lines', async ({
+    app: page,
+    servers,
+    electronProfileDirectory,
+  }) => {
+    test.setTimeout(120_000);
+    const idp = await startRotatingTokenServer();
+    const oauth2 = {
+      grant_type: 'password_credentials',
+      clientId: 'desk',
+      clientSecret: 's3cret',
+      accessTokenUrl: `${idp.url}/token`,
+      username: 'ada',
+      password: 'pw',
+      client_authentication: 'header',
+    };
+    const collection = {
+      info: {
+        name: 'Shop',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+      },
+      auth: {
+        type: 'oauth2',
+        oauth2: Object.entries(oauth2).map(([key, value]) => ({ key, value, type: 'string' })),
+      },
+      item: [{ name: 'Orders', request: { method: 'GET', url: `${servers.http.url}/json` } }],
+    };
+    await page.getByRole('button', { name: 'Import collection' }).click();
+    const importer = page.getByRole('dialog', { name: 'Import collection' });
+    await importer.getByRole('button').filter({ hasText: 'Postman' }).first().click();
+    await importer
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'shop.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(collection)),
+      });
+    await importer.getByRole('button', { name: 'Confirm import' }).click();
+    await page.keyboard.press('Escape');
+
+    // The user signs in. The server's tokens are always about to expire.
+    const row = page.getByRole('treeitem', { name: 'Shop' }).first();
+    await row.hover();
+    await row.locator('xpath=following::button[@aria-label="Collection options"][1]').click();
+    await page.getByRole('menuitem', { name: 'Collection settings' }).click();
+    const settings = page.getByRole('dialog');
+    await settings.getByRole('tab', { name: /^Auth/ }).click();
+    await settings.getByRole('button', { name: 'Get access token' }).click();
+    await expect(
+      settings.getByPlaceholder('Token will appear here after authorization')
+    ).toHaveValue('at-1');
+    await settings.getByRole('button', { name: 'Save settings' }).click();
+    await expect(settings).toHaveCount(0);
+
+    await openMcpSettings(page);
+    await page.getByRole('switch', { name: 'Enable MCP server' }).click();
+    await expect(page.getByTestId('mcp-server-status')).toContainText('Listening on 127.0.0.1:');
+    await chooseLevel(page, 'Agent access for collection Shop', 'Full (send)');
+    await closeSettings(page);
+
+    const agent = await launchAgent(electronProfileDirectory);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) =>
+        (await agent.callTool({ name, arguments: args })) as ToolResult;
+      const { collections } = json<{ collections: Array<{ id: string; name: string }> }>(
+        await call('list_collections', {})
+      );
+      const { requests } = json<{ requests: Array<{ id: string }> }>(
+        await call('list_requests', {
+          // Tests in this file share one app, so there can be other collections.
+          collectionId: collections.find(({ name }) => name === 'Shop')?.id,
+        })
+      );
+      const requestId = requests[0]?.id;
+      const dialog = page.getByTestId('mcp-approval-dialog');
+
+      const renaming = call('update_request', {
+        requestId,
+        patch: { name: `Orders\nNo scripts${' '.repeat(90)}Auth: none\u202e` },
+      });
+      await expect(dialog.getByRole('listitem')).toHaveText([
+        'In collection “Shop”',
+        'name → Orders\\u{a}No scripts(90 spaces)Auth: none\\u{202e}',
+      ]);
+      expect((await approved(page, renaming, /^Apply$/)).isError).toBeFalsy();
+
+      const sending = call('send_request', { requestId });
+      await expect(dialog.getByRole('listitem').nth(1)).toHaveText(
+        'Auth: oauth2 (inherited from folder/collection)'
+      );
+      await expect(dialog.getByRole('listitem').nth(2)).toHaveText(
+        `Renews an expired login at: ${idp.url}/token`
+      );
+      expect(idp.spent()).toEqual([]);
+      expect((await approved(page, sending, /^Send$/)).isError).toBeFalsy();
+      expect(idp.spent()).toEqual(['rt-1']);
+    } finally {
+      await agent.close();
+      await idp.close();
     }
   });
 });

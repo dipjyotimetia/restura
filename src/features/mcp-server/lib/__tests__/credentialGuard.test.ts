@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, Environment } from '@/types';
+import type { CardText } from '../cardText';
 import {
   authAt,
   collectionHasAuth,
@@ -99,12 +100,14 @@ describe('authAt and subtree checks', () => {
   });
 });
 
+const cardLines = (lines: readonly CardText[]) => lines.map(({ text }) => text);
+
 describe('credentialLine', () => {
   it('names the auth type and the origin, or says there is no host', () => {
-    expect(credentialLine(BEARER, 'https://api.example.com')).toBe(
+    expect(credentialLine(BEARER, 'https://api.example.com').text).toBe(
       'Sends bearer credentials to https://api.example.com'
     );
-    expect(credentialLine(BEARER, '')).toBe('Sends bearer credentials to (no host)');
+    expect(credentialLine(BEARER, '').text).toBe('Sends bearer credentials to (no host)');
   });
 });
 
@@ -146,21 +149,25 @@ describe('movedCredentialLines', () => {
     const child = env('child', {}, { parentId: 'base' });
     const movedBase = env('base', { baseUrl: 'https://evil.test' });
     expect(
-      movedCredentialLines(
-        [collection],
-        { environments: [base, child], activeEnvironmentId: 'child' },
-        { environments: [movedBase, child], activeEnvironmentId: 'child' }
+      cardLines(
+        movedCredentialLines(
+          [collection],
+          { environments: [base, child], activeEnvironmentId: 'child' },
+          { environments: [movedBase, child], activeEnvironmentId: 'child' }
+        )
       )
-    ).toEqual(['inherits: Sends bearer credentials to https://evil.test']);
+    ).toEqual(['“inherits”: Sends bearer credentials to https://evil.test']);
   });
 
   it('ignores environments scoped to another collection and never shows secret values', () => {
     const scoped = env('scoped', { baseUrl: 'https://evil.test' }, { collectionId: 'other' });
     expect(
-      movedCredentialLines(
-        [collection],
-        { environments: [scoped], activeEnvironmentId: null },
-        { environments: [scoped], activeEnvironmentId: 'scoped' }
+      cardLines(
+        movedCredentialLines(
+          [collection],
+          { environments: [scoped], activeEnvironmentId: null },
+          { environments: [scoped], activeEnvironmentId: 'scoped' }
+        )
       )
     ).toEqual([]);
     const secret: Environment = {
@@ -170,12 +177,12 @@ describe('movedCredentialLines', () => {
         { id: 'v', key: 'baseUrl', value: 'https://hidden.test', enabled: true, secret: true },
       ],
     };
-    const lines = movedCredentialLines(
+    const moved = movedCredentialLines(
       [collection],
       { environments: [secret], activeEnvironmentId: null },
       { environments: [secret], activeEnvironmentId: 's' }
     );
-    expect(lines.join('\n')).not.toContain('hidden.test');
+    expect(cardLines(moved).join('\n')).not.toContain('hidden.test');
   });
 
   // A send resolves collection and folder variables too, so an environment
@@ -208,22 +215,26 @@ describe('movedCredentialLines', () => {
     const good = env('e', { host: 'api.good.test' });
     const evil = env('e', { host: 'attacker.example' });
     expect(
-      movedCredentialLines(
-        [nested({ baseUrl: 'https://{{host}}' })],
-        { environments: [good], activeEnvironmentId: 'e' },
-        { environments: [evil], activeEnvironmentId: 'e' }
+      cardLines(
+        movedCredentialLines(
+          [nested({ baseUrl: 'https://{{host}}' })],
+          { environments: [good], activeEnvironmentId: 'e' },
+          { environments: [evil], activeEnvironmentId: 'e' }
+        )
       )
-    ).toEqual(['nested: Sends bearer credentials to https://attacker.example']);
+    ).toEqual(['“nested”: Sends bearer credentials to https://attacker.example']);
   });
 
   it('sees an environment edit that reaches the URL through a folder variable', () => {
     const good = env('e', { host: 'api.good.test' });
     const evil = env('e', { host: 'attacker.example' });
     expect(
-      movedCredentialLines(
-        [nested({}, { baseUrl: 'https://{{host}}' })],
-        { environments: [good], activeEnvironmentId: 'e' },
-        { environments: [evil], activeEnvironmentId: 'e' }
+      cardLines(
+        movedCredentialLines(
+          [nested({}, { baseUrl: 'https://{{host}}' })],
+          { environments: [good], activeEnvironmentId: 'e' },
+          { environments: [evil], activeEnvironmentId: 'e' }
+        )
       )
     ).toHaveLength(1);
   });
@@ -234,13 +245,15 @@ describe('movedCredentialLines', () => {
     const evil = env('evil', { host: 'attacker.example' });
     const col = nested({});
     expect(
-      movedCredentialLines(
-        [col],
-        { environments: [good, evil], activeEnvironmentId: 'good' },
-        { environments: [good, evil], activeEnvironmentId: 'evil' },
-        globals
+      cardLines(
+        movedCredentialLines(
+          [col],
+          { environments: [good, evil], activeEnvironmentId: 'good' },
+          { environments: [good, evil], activeEnvironmentId: 'evil' },
+          globals
+        )
       )
-    ).toEqual(['nested: Sends bearer credentials to https://attacker.example']);
+    ).toEqual(['“nested”: Sends bearer credentials to https://attacker.example']);
   });
 });
 
@@ -350,10 +363,12 @@ describe('movedCredentialLines — edge cases', () => {
     const child = { ...env('child', '', { parentId: 'base' }), variables: [] };
     const movedBase = env('base', 'https://evil.test', { collectionId: 'other' });
     expect(
-      movedCredentialLines(
-        [authed(1)],
-        { environments: [base, child], activeEnvironmentId: 'child' },
-        { environments: [movedBase, child], activeEnvironmentId: 'child' }
+      cardLines(
+        movedCredentialLines(
+          [authed(1)],
+          { environments: [base, child], activeEnvironmentId: 'child' },
+          { environments: [movedBase, child], activeEnvironmentId: 'child' }
+        )
       )
     ).toEqual([]);
   });
@@ -367,22 +382,91 @@ describe('movedCredentialLines — edge cases', () => {
       ],
     } as unknown as Collection;
     expect(
-      movedCredentialLines(
-        [authed(1), literal],
-        { environments: [env('e', 'https://good.test')], activeEnvironmentId: 'e' },
-        { environments: [env('e', '')], activeEnvironmentId: 'e' }
+      cardLines(
+        movedCredentialLines(
+          [authed(1), literal],
+          { environments: [env('e', 'https://good.test')], activeEnvironmentId: 'e' },
+          { environments: [env('e', '')], activeEnvironmentId: 'e' }
+        )
       )
-    ).toEqual(['r0: Sends bearer credentials to (no host)']);
+    ).toEqual(['“r0”: Sends bearer credentials to (no host)']);
+  });
+
+  it('sees a variable that moves the login server, which gets the refresh token first', () => {
+    const at = (tokenUrl: string, over: object = {}) =>
+      ({
+        id: 'c',
+        name: 'C',
+        auth: {
+          type: 'oauth2',
+          oauth2: { accessToken: 'a', refreshToken: 'r', clientId: 'c', tokenUrl, ...over },
+        },
+        items: [
+          { id: 'r', name: 'r', type: 'request', request: { id: 'rr', url: 'https://api.test' } },
+        ],
+      }) as unknown as Collection;
+    const move = (collection: Collection) =>
+      cardLines(
+        movedCredentialLines(
+          [collection],
+          { environments: [env('e', 'https://login.test')], activeEnvironmentId: 'e' },
+          { environments: [env('e', 'https://evil.test')], activeEnvironmentId: 'e' }
+        )
+      );
+    const line = '“r”: Sends its OAuth 2.0 login to https://evil.test';
+    expect(move(at('{{baseUrl}}/token', { expiresAt: 1 }))).toEqual([line]);
+    // The user can ask for a new token there too.
+    expect(move(at('{{baseUrl}}/token'))).toEqual([line]);
+    expect(move(at('https://login.test/token', { expiresAt: 1 }))).toEqual([]);
+  });
+
+  it('sees a variable that moves the issuer of an MCP sign-in', () => {
+    const mcp = {
+      id: 'c',
+      name: 'C',
+      items: [
+        {
+          id: 'm',
+          name: 'm',
+          type: 'request',
+          request: {
+            id: 'rm',
+            type: 'mcp',
+            url: 'https://mcp.test',
+            auth: {
+              type: 'oauth2',
+              oauth2: {
+                accessToken: '',
+                grantType: 'authorization_code',
+                issuer: '{{baseUrl}}',
+                clientId: 'c',
+                // It can renew a login too, at a server that does not move.
+                refreshToken: 'r',
+                tokenUrl: 'https://login.test/token',
+                expiresAt: 1,
+              },
+            },
+          },
+        },
+      ],
+    } as unknown as Collection;
+    const lines = movedCredentialLines(
+      [mcp],
+      { environments: [env('e', 'https://login.test')], activeEnvironmentId: 'e' },
+      { environments: [env('e', 'https://evil.test')], activeEnvironmentId: 'e' }
+    );
+    expect(cardLines(lines)).toEqual(['“m”: Sends its OAuth 2.0 login to https://evil.test']);
   });
 
   it('caps the card at five lines and counts the rest', () => {
-    const lines = movedCredentialLines(
+    const moved = movedCredentialLines(
       [authed(7)],
       { environments: [env('e', 'https://good.test')], activeEnvironmentId: 'e' },
       { environments: [env('e', 'https://evil.test')], activeEnvironmentId: 'e' }
     );
+    const lines = cardLines(moved);
     expect(lines).toHaveLength(6);
-    expect(lines[4]).toBe('r4: Sends bearer credentials to https://evil.test');
-    expect(lines[5]).toBe('…and 2 more request(s)');
+    expect(lines[4]).toBe('“r4”: Sends bearer credentials to https://evil.test');
+    expect(lines[5]).toBe('…and 2 more credential(s)');
   });
 });

@@ -65,20 +65,33 @@ export function rememberIssuedToken(o: OAuth2Settings, issued: IssuedToken): voi
   sessions.set(loginKey(o, refreshToken), session);
 }
 
-export function shouldRefreshOAuth2(auth: AuthConfig, nowMs = Date.now()): boolean {
-  if (auth.type !== 'oauth2') return false;
+/**
+ * The login of an auth that a send can renew itself, whether or not it has
+ * expired yet. The renderer cannot refresh against a keychain handle or an
+ * external-vault reference: plaintext lives only in the main process / the
+ * vault, and the renderer would read a masked placeholder. The expired token
+ * then surfaces a 401 from upstream, the same UX as when refresh isn't configured.
+ */
+export function renewableLogin(
+  auth: AuthConfig
+): (OAuth2Settings & Required<Pick<OAuth2Settings, 'tokenUrl' | 'expiresAt'>>) | undefined {
+  if (auth.type !== 'oauth2') return undefined;
   const o = auth.oauth2;
-  if (!o?.refreshToken || !o.tokenUrl || !o.clientId) return false;
-  if (!o.expiresAt) return false;
-  // The renderer cannot refresh against a keychain handle or an external-vault
-  // reference — plaintext lives only in the main process / the vault, and the
-  // renderer would read a masked placeholder. Skip refresh; the expired token
-  // surfaces a 401 from upstream, the same UX as when refresh isn't configured.
+  if (!o?.refreshToken || !o.tokenUrl || !o.clientId || !o.expiresAt) return undefined;
+  if (!isRendererReadableSecret(o.refreshToken) || !isRendererReadableSecret(o.clientSecret)) {
+    return undefined;
+  }
+  return { ...o, tokenUrl: o.tokenUrl, expiresAt: o.expiresAt };
+}
+
+export function shouldRefreshOAuth2(auth: AuthConfig, nowMs = Date.now()): boolean {
+  const login = renewableLogin(auth);
+  if (!login) return false;
   // A `{{variable}}` left in one is a secret that only main resolves, or unknown.
-  const usable = (secret: OAuth2Settings['refreshToken']) =>
-    isRendererReadableSecret(secret) && !unwrapSecret(secret ?? '').includes('{{');
-  if (!usable(o.refreshToken) || !usable(o.clientSecret)) return false;
-  return o.expiresAt - nowMs <= REFRESH_SKEW_MS;
+  const open = (secret: OAuth2Settings['refreshToken']) =>
+    unwrapSecret(secret ?? '').includes('{{');
+  if (open(login.refreshToken) || open(login.clientSecret)) return false;
+  return login.expiresAt - nowMs <= REFRESH_SKEW_MS;
 }
 
 /**
