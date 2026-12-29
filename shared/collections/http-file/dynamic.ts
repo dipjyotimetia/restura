@@ -2,6 +2,7 @@
  * The `{{$…}}` helpers of a `.http` file. Kept apart from `shared/variables/dynamic.ts`,
  * which knows no arguments and brings in faker.
  */
+import { faker } from '@faker-js/faker/locale/en';
 import { v4 as uuid } from 'uuid';
 
 /** A value read from outside the file, which has to be allowed by name. */
@@ -37,7 +38,7 @@ const VALUES: Readonly<Record<string, () => string>> = {
 
 /** The upper bound is left out, as in both editors. */
 function randomInteger(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min));
+  return faker.number.int({ min, max: max - 1 });
 }
 
 /** What `name` (a token's name, `$` first) stands for. */

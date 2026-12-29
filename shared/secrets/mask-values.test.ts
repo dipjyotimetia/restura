@@ -7,11 +7,11 @@ describe('maskText', () => {
 
   it.each([
     ['form', new URLSearchParams({ a: secret }).toString()],
-    ['query', new URL(`https://h/?a=${secret.replace('&', '%26')}`).href],
+    ['query', new URL(`https://h/?a=${secret.replaceAll('&', '%26')}`).href],
     ['component', encodeURIComponent(secret)],
     ['JSON', JSON.stringify({ a: `${secret}"` })],
   ])('hides it as %s', (_kind, text) => {
-    expect(maskText(text, [secret, `${secret}"`, secret.replace('&', '%26')])).toContain(
+    expect(maskText(text, [secret, `${secret}"`, secret.replaceAll('&', '%26')])).toContain(
       '[redacted]'
     );
   });
