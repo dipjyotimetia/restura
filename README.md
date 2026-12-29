@@ -42,19 +42,19 @@ npm install -g restura-cli
 docker pull ghcr.io/dipjyotimetia/restura:latest
 ```
 
-Desktop installers for macOS, Windows, and Linux are on the [latest release](https://github.com/dipjyotimetia/restura/releases/latest). The hosted app is [restura.dev/app](https://restura.dev/app/). How to run each target, including the image, is in [Start in the right place](#start-in-the-right-place).
+Desktop installers for macOS (Apple Silicon), Windows (x64), and Linux (x64) are on the [latest release](https://github.com/dipjyotimetia/restura/releases/latest). The hosted app is [restura.dev/app](https://restura.dev/app/). How to run each target, including the image, is in [Start in the right place](#start-in-the-right-place).
 
 ## How Restura compares
 
 | | Restura | Postman | Insomnia | Bruno | Yaak |
 | --- | --- | --- | --- | --- | --- |
-| **Account** | None, on web, desktop and Docker | Needed to save work; the free plan is one user | Pushed since v8 | None | None |
-| **Where your collections live** | Your machine; optional sync through a folder, git or a bucket you own | Postman's cloud | Cloud, local vault or git | Plain-text files in git | Files on disk, git |
-| **AI agents** | MCP server: agents see only the collections you share, and every edit and send waits for your approval | MCP server and agent plugins | MCP client only | Community add-ons | Agent CLI and an MCP plugin |
-| **Protocols beyond HTTP** | GraphQL, gRPC, WebSocket, Socket.IO, SSE, MCP; Kafka and MQTT on desktop | Most, no Kafka | GraphQL, gRPC, WebSocket | GraphQL, gRPC, WebSocket | GraphQL, gRPC, WebSocket, SSE |
-| **Licence** | MIT, free | Proprietary, paid for teams | Open core | MIT core, paid tiers | MIT source, paid for work use |
+| **Account** | None, on web, desktop and Docker | Needed for collections; the free plan is one user | Needed beyond the local Scratch Pad | None | None |
+| **Where your collections live** | Your machine; optional sync through a folder, git or a bucket you own | Postman's cloud, or YAML files in git from the desktop app | Cloud, local vault or git | Plain-text files in git | Files on disk, git |
+| **AI agents** | MCP server: agents see only the collections you share, and every edit and send waits for your approval | MCP server and agent plugins | MCP client; an agent CLI in preview | Official MCP server that edits and runs collections | Agent CLI and an MCP plugin |
+| **Protocols beyond HTTP** | GraphQL, gRPC, WebSocket, Socket.IO, SSE, MCP; Kafka and MQTT on desktop | Most; Kafka with JSON payloads only | GraphQL, gRPC, WebSocket, Socket.IO, SSE, MCP | GraphQL, gRPC, WebSocket, SSE | GraphQL, gRPC, WebSocket, SSE |
+| **Licence** | MIT, free | Proprietary, paid for teams | Apache-2.0, paid tiers | MIT core, paid tiers | MIT source, paid for work use |
 
-Bruno is the better pick if you only need HTTP and GraphQL in git; Postman if your team needs shared real-time workspaces. The [full comparison](https://docs.restura.dev/overview/comparison/) says where each tool wins, and the [capability matrix](docs/CAPABILITY_MATRIX.md) lists Restura's web and desktop limits.
+Last reviewed 29 December 2026. Bruno is the better pick if you only need HTTP and GraphQL in git; Postman if your team needs shared real-time workspaces. The [full comparison](https://docs.restura.dev/overview/comparison/) says where each tool wins, and the [capability matrix](docs/CAPABILITY_MATRIX.md) lists Restura's web and desktop limits.
 
 ## Everything your API stack speaks
 
@@ -222,7 +222,7 @@ Please report security vulnerabilities privately as described in [SECURITY.md](S
 - [Roadmap](docs/ROADMAP.md) and [changelog](docs/CHANGELOG.md) — planned and shipped work
 - [CLI](cli/README.md) — run collections and workflows in CI
 - [Browser extension](extension/chrome/README.md) — capture browser traffic into a collection
-- [VS Code extension](extension/vscode/README.md) — OpenCollection validation, Test Explorer, and inline send
+- [VS Code extension](extension/vscode/README.md) — OpenCollection validation, Test Explorer, and inline send; not on the Marketplace yet, so build it from source
 
 <div align="center">
 

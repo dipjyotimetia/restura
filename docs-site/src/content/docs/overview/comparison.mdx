@@ -13,36 +13,36 @@ Legend: ✅ supported · ⚠️ partial / paid / behind sign-in · ❌ not suppo
 
 | Feature | **Restura** | Postman | Hoppscotch | Bruno | Insomnia | Thunder Client | Yaak | HTTPie Desktop |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **No account required** | ✅ | ❌ | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
-| **Local-only data (no vendor-hosted sync)** | ✅ | ❌ | ⚠️ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
-| **Open source** | ✅ (MIT) | ❌ | ✅ (MIT) | ✅ (MIT) | ❌ since 2023 | ❌ | ✅ | ⚠️ |
-| **Web app** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ (VS Code) | ❌ | ❌ |
+| **No account required** | ✅ | ⚠️ sending only | ✅ | ✅ | ⚠️ Scratch Pad only | ✅ | ✅ | ✅ |
+| **Local-only data (no vendor-hosted sync)** | ✅ | ⚠️ with Native Git | ⚠️ | ✅ | ⚠️ | ✅ | ✅ | ⚠️ optional sync |
+| **Open source** | ✅ (MIT) | ❌ | ✅ (MIT) | ✅ (MIT) | ✅ (Apache-2.0) | ❌ | ✅ (MIT) | ⚠️ |
+| **Web app** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ (VS Code, JetBrains) | ⚠️ through a proxy | ✅ |
 | **Native desktop app** | ✅ Mac/Win/Linux | ✅ | ⚠️ (Tauri) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | **Self-hostable** | ✅ Docker | ⚠️ Enterprise | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **CLI runner for CI** | ✅ `restura-cli` | ✅ `newman` | ✅ `hopp` | ✅ `bru` | ⚠️ Inso (paid) | ❌ | ⚠️ agent CLI | ❌ |
+| **CLI runner for CI** | ✅ `restura-cli` | ✅ `newman`, Postman CLI | ✅ `hopp` | ✅ `bru` | ✅ Inso | ✅ | ⚠️ agent CLI | ❌ |
 | **HTTP / REST** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **GraphQL** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **gRPC** | ✅ unary + streaming (client/bidi on desktop) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ |
-| **WebSocket** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ |
-| **Socket.IO** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Server-Sent Events** | ✅ | ✅ | ⚠️ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **Kafka** | ✅ desktop | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **MQTT** | ✅ desktop | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **MCP (client)** | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **MCP server mode** | ✅ desktop, approval for every edit and send | ⚠️ cloud MCP server | ❌ | ❌ | ❌ | ❌ | ⚠️ plugin | ❌ |
-| **AI assistant** | ✅ BYOK (desktop) | ⚠️ Postbot (paid tiers) | ❌ | ❌ | ⚠️ paid | ⚠️ paid | ❌ | ❌ |
-| **Pre-request / test scripts** | ✅ QuickJS sandbox | ✅ Node-like | ✅ | ✅ | ✅ | ✅ | ⚠️ | ❌ |
-| **mTLS / custom CA** | ✅ desktop | ✅ | ❌ | ✅ | ✅ | ❌ | ⚠️ | ✅ |
-| **SOCKS / PAC proxies** | ✅ desktop | ✅ | ❌ | ⚠️ | ⚠️ | ❌ | ❌ | ⚠️ |
-| **OS keychain for secrets** | ✅ desktop | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ❌ |
-| **Git-native collection layout** | ✅ OpenCollection dir | ❌ | ❌ | ✅ OpenCollection YAML or `.bru` | ❌ | ⚠️ | ✅ | ❌ |
-| **Postman import** | ✅ v2.x + v3 | — | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **GraphQL** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **gRPC** | ✅ unary + streaming (client/bidi on desktop) | ✅ | ❌ | ✅ | ✅ | ✅ beta | ✅ | ❌ |
+| **WebSocket** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **Socket.IO** | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| **Server-Sent Events** | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **Kafka** | ✅ desktop | ⚠️ JSON payloads only | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **MQTT** | ✅ desktop | ✅ | ⚠️ over WebSocket | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **MCP (client)** | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| **MCP server for agents** | ✅ desktop, approval for every edit and send | ⚠️ account needed | ⚠️ account needed | ✅ | ❌ (agent CLI in preview) | ✅ | ✅ plugin | ❌ |
+| **AI assistant** | ✅ BYOK (desktop) | ⚠️ 100 credits a month | ⚠️ experimental | ✅ BYOK, beta | ⚠️ mocks and commit messages | ❌ | ❌ | ⚠️ account needed |
+| **Pre-request / test scripts** | ✅ QuickJS sandbox | ✅ Node-like | ✅ | ✅ | ✅ | ⚠️ paid | ❌ | ❌ |
+| **mTLS / custom CA** | ✅ desktop | ✅ | ✅ desktop or agent | ✅ | ✅ | ⚠️ client certs | ⚠️ | ❌ |
+| **SOCKS / PAC proxies** | ✅ desktop | ⚠️ SOCKS, HTTP requests only | ❌ | ✅ | ⚠️ | ❌ | ⚠️ SOCKS5, HTTP requests only | ⚠️ |
+| **OS keychain for secrets** | ✅ desktop | ✅ Local Vault key | ❌ | ✅ | ⚠️ | ❌ | ⚠️ opt-in | ❌ |
+| **Git-native collection layout** | ✅ OpenCollection dir | ✅ Native Git (desktop) | ❌ | ✅ OpenCollection YAML or `.bru` | ⚠️ Git Sync, 3 users | ⚠️ | ✅ | ❌ |
+| **Postman import** | ✅ v2.x + v3 | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Real-time team collab** | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Mock servers** | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| **Mock servers** | ❌ | ✅ | ✅ | ✅ local, beta | ✅ | ❌ | ❌ | ❌ |
 | **Scheduled monitoring** | ❌ | ✅ | ❌ | ❌ | ⚠️ | ❌ | ❌ | ❌ |
 
 <Aside type="note" title="Methodology">
-The table covers the **free or open-source tier** of each tool as of late 2026. Features that need a paid plan or a sign-up are marked ⚠️. If a cell is wrong, please open an issue.
+The table covers the **free or open-source tier** of each tool, last reviewed on **29 December 2026** against each project's own docs, pricing page and release notes. Features that are partial, or that need a paid plan or a sign-up, are marked ⚠️. These tools change quickly, so if a cell is wrong, please [open an issue](https://github.com/dipjyotimetia/restura/issues).
 </Aside>
 
 ## Where Restura fits
@@ -52,10 +52,10 @@ The table covers the **free or open-source tier** of each tool as of late 2026. 
     There's no account and no Restura-hosted sync. Sync and sharing are optional, off by default, and use storage you own: a synced folder, git, encrypted share links, or your own S3 bucket. There's no behavioural tracking. The only telemetry is redacted crash and error reports plus, on desktop, session health with a random install ID; one setting turns both off. Desktop AI chat and AI Lab send request context to the provider you configure. Collections, history, and secrets stay on your machine, in plaintext IndexedDB on web and in encrypted Dexie with the OS keychain on desktop. Self-hosted Docker works the same way as web.
   </Card>
   <Card title="You work with multiple protocols" icon="puzzle">
-    HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, **Kafka**, **MQTT**, and **MCP** live in one tool. In the table above, no other free client covers Kafka, and only Postman covers MQTT.
+    HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, **Kafka**, **MQTT**, and **MCP** live in one tool. In the table above, Postman is the only other client with Kafka, and it takes JSON payloads only. Postman and Hoppscotch also cover MQTT, Hoppscotch over WebSocket.
   </Card>
   <Card title="You build with AI agents" icon="seti:notebook">
-    The desktop app has AI chat with your own OpenAI, Anthropic, or OpenRouter key. It reads the current request after redacting secrets. Restura can also run as an [MCP server](/guides/mcp-server-mode/) that agents such as Claude Code and Codex can drive.
+    The desktop app has AI chat with your own OpenAI, Anthropic, or OpenRouter key. It reads the current request after redacting secrets. Restura can also run as an [MCP server](/guides/mcp-server-mode/) that agents such as Claude Code and Codex can drive. Several other clients have an MCP server too; Restura's asks you to approve every edit, delete and send in the app.
   </Card>
   <Card title="You want one tool, three places" icon="laptop">
     The web app on Cloudflare Pages, the desktop app on macOS, Windows, and Linux, and the self-hosted Docker image all run the same React renderer, so the shortcuts and layout match.
@@ -67,92 +67,91 @@ The table covers the **free or open-source tier** of each tool as of late 2026. 
 If any of these is a deal-breaker, pick another tool. Some may be added later and some may never be.
 
 - **Team collaboration and shared workspaces.** There's no real-time sync, no shared cursors, and no comments. If your team needs to edit the same workspace together, **Postman or Hoppscotch Enterprise** are better.
-- **Mock servers.** Restura has none, local or hosted. **Postman, Hoppscotch, and Insomnia** do.
+- **Mock servers.** Restura has none, local or hosted. **Postman, Hoppscotch, Bruno, and Insomnia** do.
 - **Scheduled monitoring and synthetic uptime checks.** You can run the CLI from cron, but there's no scheduling UI and no alerting. **Postman Monitors** or a dedicated tool such as Checkly or Better Stack fits better.
 - **Writing OpenAPI specs.** Restura imports OpenAPI but isn't an editor for designing APIs. **Insomnia (with Inso) or Stoplight** suit that work better.
 - **A public collection gallery.** Postman has a large gallery of collections published by the community. Restura has none.
-- **Third-party plugins.** Postman and Insomnia both support plugins. In Restura you can extend behaviour only through the script sandbox and the import and export formats.
+- **Third-party plugins.** Insomnia and Yaak both support plugins. In Restura you can extend behaviour only through the script sandbox and the import and export formats.
 
 ## Per-tool notes
 
 ### Postman
 
-Postman is the most widely used API client. It has mature mock servers, monitors, and collaboration, and its AI features (Postbot) are on paid tiers. Its CLI runner, Newman, is the one most CI pipelines already use.
+Postman is the most widely used API client. It has mature mock servers, monitors, and collaboration, and an AI Agent Mode with a small monthly allowance on the Free plan. Newman and the newer Postman CLI run its collections in CI. In November 2026 it added a Kafka request type on every plan.
 
-**Trade-off:** Postman is **cloud-first**. Saving work needs an account, and since March 2026 the Free plan covers a single user, so any team collaboration needs a paid plan. Recent releases have moved more state into Postman's cloud, and in October 2026 a desktop update installed Postman plugins into Claude Code and Codex without asking; Postman said it would revert that change.
+**Trade-off:** Postman is **account-first**. You can send requests without signing in, but collections and environments need an account, and since March 2026 the Free plan covers a single user, so any team collaboration needs a paid plan. Native Git keeps collections as YAML files in your repo, in the desktop app only. Its Kafka requests don't support Avro, Protobuf or a Schema Registry yet, and running them in the Collection Runner or CLI needs a paid plan. In October 2026 a desktop update installed Postman plugins into Claude Code and Codex without asking; Postman said it would revert that change.
 
 **Pick Postman if:** you need mature team collaboration, mock servers, monitors, or your team already lives in it.
 
-**Pick Restura if:** you don't want an account, you need Kafka, or you want a self-hosted option.
+**Pick Restura if:** you don't want an account, you need Kafka with a Schema Registry, or you want a self-hosted option.
 
 ### Hoppscotch
 
-Hoppscotch is an open-source web app with real-time collaboration on shared workspaces. It's light, quick to load, and self-hostable, and it has a CLI runner called `hopp`.
+Hoppscotch is an open-source web app with real-time collaboration on shared workspaces. It's light, quick to load, and self-hostable. It has a desktop app, a CLI runner called `hopp`, mock servers, and an MCP server for coding agents.
 
-**Trade-off:** Hoppscotch is **mainly a web app**. Its Tauri desktop wrapper doesn't add the raw-TCP features that Restura's Node-based desktop process has, such as Kafka, mTLS with the OS keychain, or SOCKS proxies.
+**Trade-off:** Hoppscotch is **mainly a web app**, and its Tauri desktop app is built on the same client. It has no gRPC or Kafka, and its MQTT client connects over WebSocket only. Its MCP server runs on your machine but needs a Hoppscotch account, and has no confirmation step of its own.
 
-**Pick Hoppscotch if:** you want a fast collaborative web client and don't need desktop-only capabilities.
+**Pick Hoppscotch if:** you want a fast collaborative web client and don't need gRPC or Kafka.
 
-**Pick Restura if:** you need native networking (Kafka, custom CAs, OS-keychain secrets), or you want a web app *and* a native desktop app from the same project.
+**Pick Restura if:** you need gRPC, Kafka, MQTT over plain TCP, or OS-keychain secrets, or you want to approve what an agent does before it happens.
 
 ### Bruno
 
-Bruno stores every request as a text file (OpenCollection YAML, or the older `.bru`) in a directory you commit, so your API collection lives in the repo next to the code. It's free, open source, and small.
+Bruno stores every request as a text file (OpenCollection YAML, or the older `.bru`) in a directory you commit, so your API collection lives in the repo next to the code. It's open source, needs no account, and has a free edition. In 2026 it added an AI assistant that uses your own key, local mock servers (both in beta), and an official MCP server.
 
-**Trade-off:** Bruno **focuses on HTTP, GraphQL, gRPC and WebSocket**. It has no Kafka, MCP, Socket.IO or SSE support, no web app, and private git providers and some git actions are on its paid Pro and Ultimate plans.
+**Trade-off:** Bruno **focuses on HTTP, GraphQL, gRPC, WebSocket and SSE**. It has no Kafka, MQTT or Socket.IO support, no MCP client and no web app, and private git providers are on its paid Pro and Ultimate plans. Its MCP server writes straight to your collection files and leaves approval to the agent's own prompts.
 
 **Pick Bruno if:** you keep API definitions in git next to the code and its protocols cover what you use.
 
-**Pick Restura if:** you also need SSE, Kafka, MQTT, MCP, an MCP server for your coding agent, or a web app. Restura opens Bruno's OpenCollection folders directly and imports `.bru` collections, post-response variables included.
+**Pick Restura if:** you also need Kafka, MQTT, Socket.IO, an MCP client, in-app approval for your coding agent, or a web app. Restura opens Bruno's OpenCollection folders directly and imports `.bru` collections, post-response variables included.
 
 ### Insomnia
 
-Insomnia has been around for years. It supports gRPC and GraphQL, has plugins, and is built around designing APIs from an OpenAPI spec, with the Inso CLI for CI.
+Insomnia has been around for years. It supports GraphQL, gRPC, WebSocket, Socket.IO, SSE and testing MCP servers, has plugins, and is built around designing APIs from an OpenAPI spec, with the Inso CLI for CI. The app is open source under Apache 2.0.
 
-**Trade-off:** Insomnia moved from MIT to commercial licensing in 2023 and has **required an account, then partly rolled that back, more than once**. Kong owns it and puts enterprise features first. A local-only mode exists, but it has changed between releases.
+**Trade-off:** Without an account you get **only the local Scratch Pad**; everything else asks you to sign in. Git Sync is free for up to three users. It has no Kafka or MQTT, no web app and no MCP server of its own; a CLI for coding agents, Koh, is in preview.
 
 **Pick Insomnia if:** you do API design-first with OpenAPI and want the Inso CLI integration.
 
-**Pick Restura if:** you want a free, MIT-licensed tool, or you need MCP or Kafka.
+**Pick Restura if:** you want every feature without an account, or you need Kafka, MQTT, a web app or an MCP server for your coding agent.
 
-### Thunder Client (VS Code extension)
+### Thunder Client (editor extension)
 
-Thunder Client runs inside VS Code, which is handy if you spend your whole day in the editor. The free tier covers most uses; sync and team features are paid.
+Thunder Client runs inside VS Code, editors based on it, and JetBrains IDEs, which is handy if you spend your whole day in the editor. The free plan now includes WebSocket, SSE, gRPC (in beta), the CLI and an MCP server.
 
-**Trade-off:** It's **only a VS Code extension**, with no standalone or web app. It covers HTTP and GraphQL but not gRPC, WebSocket, or SSE, and its scripting is deliberately light.
+**Trade-off:** It's **only an editor extension**, with no standalone or web app, and it isn't open source. Custom scripting, request chaining and Git Sync are paid, and the free plan limits collection runs in the editor to 50 a month.
 
-**Pick Thunder Client if:** you never leave VS Code and only test HTTP/GraphQL.
+**Pick Thunder Client if:** you never leave your editor and its free limits suit you.
 
-**Pick Restura if:** you need more protocols, or a standalone tool you can hand to people who don't use VS Code.
+**Pick Restura if:** you need Kafka, MQTT, Socket.IO or MCP testing, free scripting, or a standalone tool you can hand to people who don't work in an editor.
 
 ### Yaak
 
 Yaak is a fast desktop client with one YAML file per request, a built-in git UI, and no account. It covers REST, GraphQL, gRPC, WebSocket and SSE, and has an agent CLI and an MCP plugin.
 
-**Trade-off:** The source is MIT, but the prebuilt app **needs a paid licence for work use**. It has no web app, no Kafka or MQTT, and no built-in AI.
+**Trade-off:** The source is MIT, but the prebuilt app **needs a paid licence for work use**. It has no request scripting, no Kafka or MQTT, and by design no built-in AI. Its web version sends requests through a proxy.
 
 **Pick Yaak if:** you want a polished desktop client with git-friendly files and are happy to pay for work use.
 
-**Pick Restura if:** you need Kafka, MQTT or MCP testing, a web app or self-hosting, a CLI that runs collections in CI, or a free licence for work.
+**Pick Restura if:** you need Kafka, MQTT or MCP testing, pre-request and test scripts, self-hosting, CI reports, or a free licence for work.
 
 ### HTTPie Desktop
 
-HTTPie Desktop is a small, polished client built for HTTP and nothing else.
+HTTPie Desktop is a small, polished client for REST and GraphQL over HTTP, with a matching web app. It imports Postman and Insomnia collections.
 
-**Trade-off:** **HTTP only.** There's no GraphQL builder, gRPC, WebSocket, or Kafka. The well-known `http` CLI doesn't run collections.
+**Trade-off:** **HTTP only.** There's no gRPC, WebSocket, SSE, or Kafka, and no scripting or client certificates. The well-known `http` CLI doesn't run collections.
 
 **Pick HTTPie Desktop if:** you only send HTTP requests and want a minimal tool.
 
-**Pick Restura if:** you do anything beyond HTTP.
+**Pick Restura if:** you do anything beyond HTTP, or you need scripts and CI runs.
 
 ## What's unique to Restura
 
-None of the tools above offer these today:
+Going by their public docs, none of the tools above offers these today:
 
-1. **Restura as a consent-first MCP server.** AI agents can read, build, and send collections and environments over MCP, running on your machine. You grant access per collection, approve every edit, delete and send in the app, and secrets never reach the agent. See [MCP server mode](/guides/mcp-server-mode/).
-2. **Wire-level auth signing across protocols.** AWS SigV4, OAuth 1.0a, and WSSE are signed in the Worker or the Electron main process rather than the renderer, so the signature covers the exact bytes the upstream receives. Bruno and Insomnia sign at the client; Postman handles this on its cloud proxy.
+1. **A consent-first MCP server.** Several other clients let agents edit and send too; Hoppscotch's and Bruno's docs leave approval to the agent's own prompts. In Restura, AI agents can read, build, and send collections and environments over MCP, running on your machine. You grant access per collection, approve every edit, delete and send in the app, and secrets never reach the agent. See [MCP server mode](/guides/mcp-server-mode/).
+2. **Wire-level auth signing across protocols.** AWS SigV4, OAuth 1.0a, and WSSE are signed in the Worker or the Electron main process rather than the renderer, so the signature covers the exact bytes the upstream receives.
 3. **`SecretRef` handle pattern.** On desktop, the renderer never sees a stored secret in plaintext. The main process resolves it just before sending, using `safeStorage` and the OS keychain. See [ADR 0007](/architecture/adrs/0007-secret-ref-pattern/).
-4. **One renderer to three backends.** The same React SPA ships to Cloudflare Pages (web), Electron (desktop), and a Node container in Docker (self-hosted). The [architecture overview](/architecture/overview/) shows how.
 
 ## Related
 

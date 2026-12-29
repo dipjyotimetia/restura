@@ -11,6 +11,16 @@ If your team commits [OpenCollection](/reference/opencollection/) files to the r
 This is **not** the full Restura app in a panel. Test runs shell out to the `restura` CLI (so local results match CI), and inline sends go through the same shared protocol core the app uses. Nothing about execution or assertions is reimplemented.
 </Aside>
 
+## Install
+
+The extension isn't on the VS Code Marketplace or Open VSX yet. Build it from a checkout of the repo and install the file:
+
+```bash
+npm ci
+npm run package --workspace restura-vscode
+code --install-extension extension/vscode/restura-vscode-<version>.vsix
+```
+
 ## Three offerings
 
 ### 1. OpenCollection language support
