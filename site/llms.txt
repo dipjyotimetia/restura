@@ -11,13 +11,13 @@ Key facts:
 - Scripts: pre-request and test scripts run in a QuickJS WebAssembly sandbox with Postman-compatible `pm.*` APIs.
 - Import: Postman (v2.x and v3), Insomnia, OpenAPI and Bruno collections.
 - CI: `restura-cli` runs collections with JUnit, HTML and JSON reporters (`npx restura-cli run ./my-collection`).
-- Compared with Postman, Hoppscotch and Insomnia: none of them supports Kafka; Postman also supports MQTT and MCP; Hoppscotch and Insomnia support neither. Restura is free and open source with no account; Postman requires an account and syncs to its cloud.
+- Compared with Postman, Hoppscotch and Insomnia (checked 29 December 2026): Postman supports Kafka with JSON payloads only, plus MQTT and MCP; Hoppscotch supports MQTT over WebSocket and has an MCP server, but no Kafka or gRPC; Insomnia has an MCP client, but no Kafka or MQTT. Restura is free and open source with no account; Postman needs an account for collections, and Insomnia needs one beyond its local Scratch Pad.
 - Not offered: real-time team collaboration, mock servers, scheduled monitoring.
 
 ## Use it
 
 - [Web app](https://restura.dev/app/): open and start sending requests, no install.
-- [Desktop downloads](https://github.com/dipjyotimetia/restura/releases/latest): macOS, Windows and Linux builds.
+- [Desktop downloads](https://github.com/dipjyotimetia/restura/releases/latest): macOS (Apple Silicon), Windows (x64) and Linux (x64) builds.
 - [Self-hosting with Docker](https://docs.restura.dev/self-hosting/docker/)
 
 ## Docs

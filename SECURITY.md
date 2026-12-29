@@ -115,7 +115,7 @@ These scanners are examples; any tool that reads CycloneDX works.
 
 ### VS Code and Chrome extensions
 
-Install the extensions only from the official Visual Studio Marketplace, Open VSX or Chrome Web Store listings linked from this repository. The VS Code publisher id is `dipjyotimetia`. The `.vsix` and `.zip` files attached to `vscode-v*` and `chrome-v*` GitHub releases are the same bytes uploaded to the stores.
+Neither extension is in a store yet, so build them from this repository. Treat any store listing as unofficial until this page links to it. Once they are published, the VS Code publisher id will be `dipjyotimetia`, and the `.vsix` and `.zip` files attached to `vscode-v*` and `chrome-v*` GitHub releases will be the same bytes uploaded to the stores.
 
 ## Security Best Practices
 
